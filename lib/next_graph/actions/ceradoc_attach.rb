@@ -4,7 +4,7 @@ module NextGraph
   # ceradoc.attach — attach generated attachment models (for example the
   # EXPRESS schema clauses) to a document model at its declared anchor,
   # carrying the attachment's provides and needs into the document scope.
-  class CeradocAttach < GraphProcessAction
+  class CeradocAttach < CeradocDocumentAction
     method_name "attach"
 
     def call
