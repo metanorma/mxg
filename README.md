@@ -13,8 +13,8 @@ The pilot corpora the runner was developed against —
 `1-site-manifest/`, `2-bipm-si-brochure/`, `2-bipm-si-brochure-includes/`,
 `3-suma-iso-10303/`, `4-pdfa-site/`, `5-iso-10303-2/` and `6-iho-s4/` — live
 in [metanorma/mxg-pilot-data](https://github.com/metanorma/mxg-pilot-data);
-clone it beside this repository (the commands below write
-`<case>/input.yml`) and run a case with
+clone it beside this repository (the commands below address the cases as
+`../mxg-pilot-data/<case>/...`) and run a case with
 `bundle exec mxg ../mxg-pilot-data/6-iho-s4/input.yml`.
 
 The normative spec is `SPEC.md`; machine-readable schemas are in
@@ -31,7 +31,7 @@ The pilot corpora (in metanorma/mxg-pilot-data) are:
 | `2-bipm-si-brochure/` | SI Brochure en: source file → document model (ceradoc) → Metanorma XML → Metanorma HTML |
 | `2-bipm-si-brochure-includes/` | SI Brochure en, the include layer: the 13 includes declared as sources; edoxen → Liquid → ceradoc → bipm document model → XML → HTML |
 | `3-suma-iso-10303/` | nested part descriptors (ISO 10303 Parts 41–43), each with its Relaton record, document and `express:schema-manifest@1` schema source (`attach_to: _schemas`); the parts' documents and schema clause sets expanded from components; the collection site and complete-edition PDF through the document-collection pipeline (`smol-views.yaml`) |
-| `4-pdfa-site/` | source-repository descriptors (`pdfa-documents`, `pdf-reference`); `NEEDS.md` — views, layouts, profiles, outputs, site, aliases |
+| `4-pdfa-site/` | source-repository descriptors (`pdfa-documents`, `pdf-reference`); `NEEDS.md` and `DESIGN.md` — views, layouts, profiles, outputs, site, aliases |
 | `5-iso-10303-2/` | glossarist concept roots, YAML data sources, generic Liquid templates (STEP Vocabulary); `processes.yml` — `glossarist.concepts`, `datastruct.data2text`, the ceradoc → metanorma XML → HTML chain |
 | `6-iho-s4/` | a two-level collection of loose-leaf documents: S-4 → Parts A/B/C (nested `metanorma:collection@1` descriptors) → individually numbered Metanorma documents; every level's bibliographic record is a Relaton `relaton:bibdata@1` data source (`s4-bibdata`, `part-a/bibdata`, …); one `part` component expands over the parts; the collection graph drives the SPA site (left nav S-4 > Parts > Sections, right in-document contents, cross-document anchors routed) and the single complete-edition PDF (`s4-views.yaml`) |
 
@@ -302,8 +302,9 @@ kind the same way.
 Beside its data-source `input.yml`, a collection has `processes.yml` — the
 workflow (`models:` the model graph, `processes:` steps) — and `output.yml`
 — the output definition (`outputs:` artifact definitions — process
-instances over the `files.write` engine). See `2-bipm-si-brochure/processes.yml` and
-`output.yml`. They name data sources by `id` only — never a source file.
+instances over the `files.write` engine). See
+`../mxg-pilot-data/2-bipm-si-brochure/processes.yml` and
+`../mxg-pilot-data/2-bipm-si-brochure/output.yml`. They name data sources by `id` only — never a source file.
 The flow:
 
 ```
@@ -524,9 +525,9 @@ directory to write it into.
 
 ### SI Brochure — the driving case
 
-`2-bipm-si-brochure/` processes the English brochure (`si-brochure-en.adoc`)
-through three explicit stages — source file, ceradoc document model,
-Metanorma HTML:
+`../mxg-pilot-data/2-bipm-si-brochure/` processes the English brochure
+(`si-brochure-en.adoc`) through three explicit stages — source file,
+ceradoc document model, Metanorma HTML:
 
 ```
 target                   produced by          kind
@@ -554,14 +555,14 @@ Run it — the reference runner `mxg` type-checks the graph against
 `processors.yml`, then runs the steps:
 
 ```
-bundle exec mxg 2-bipm-si-brochure/input.yml
+bundle exec mxg ../mxg-pilot-data/2-bipm-si-brochure/input.yml
 ```
 
 (The root `Gemfile` pins `metanorma`, `metanorma-bipm` and `ceradoc`.)
 
-Result: `2-bipm-si-brochure/si-brochure-en/si-brochure-en.html` (1.6 MB) and
-`.xml` (1.5 MB); intermediate target outputs stay in
-`2-bipm-si-brochure/build/targets/<target-name>/`.
+Result: `../mxg-pilot-data/2-bipm-si-brochure/si-brochure-en/si-brochure-en.html`
+(1.6 MB) and `.xml` (1.5 MB); intermediate target outputs stay in
+`../mxg-pilot-data/2-bipm-si-brochure/build/targets/<target-name>/`.
 
 Both metanorma steps pass `args: {validate: false}`: the compile method
 declares `validate` (default true) and metanorma's validation gate reports
@@ -600,10 +601,10 @@ and its 13 `include::` targets are declared as data sources:
   what `metanorma.html` compiles — the Liquid-rendered Annex 1 reaches
   the HTML (unlike the checked-in annex files).
 
-Run it: `bundle exec mxg 2-bipm-si-brochure-includes/input.yml`
+Run it: `bundle exec mxg ../mxg-pilot-data/2-bipm-si-brochure-includes/input.yml`
 (its `source_root:` is `/tmp/bipm-src` — a source root whose `sources/`
 holds both the brochure sources and the `bipm-resolutions` checkout) →
-`build: ok`, `2-bipm-si-brochure-includes/si-brochure-en/si-brochure-en.html`.
+`build: ok`, `../mxg-pilot-data/2-bipm-si-brochure-includes/si-brochure-en/si-brochure-en.html`.
 
 ## Components and expansions — parameterized subgraphs
 
@@ -725,9 +726,11 @@ Both are written as artifacts by `files.write` (`_site/`, the PDF). The
 pipeline's own `pdf` serializer draws plain text only; the XSL-FO render is
 supplied through its `renderer:` seam, which is what the edition envelope is.
 
-Run the S-4 case: `bundle exec mxg 6-iho-s4/input.yml` → `6-iho-s4/_site/`
-(the SPA) and `6-iho-s4/s4-complete-edition.pdf`. The SMOL case is the same
-shape with one document per part: `bundle exec mxg 3-suma-iso-10303/input.yml`.
+Run the S-4 case: `bundle exec mxg ../mxg-pilot-data/6-iho-s4/input.yml` →
+`../mxg-pilot-data/6-iho-s4/_site/` (the SPA) and
+`../mxg-pilot-data/6-iho-s4/s4-complete-edition.pdf`. The SMOL case is the
+same shape with one document per part:
+`bundle exec mxg ../mxg-pilot-data/3-suma-iso-10303/input.yml`.
 
 Known refinements: the right-hand contents is derived by the runtime from
 the entry's headings (`content.headings`) or the rendered clause markup;
@@ -755,8 +758,8 @@ plantuml/mermaid), and the spec §4.1 vocabularies.
 - The SI Brochure data source path `sources/bipm-resolutions/resolutions`
   stands in for the `~/src/edoxen/bipm-resolutions/resolutions` checkout
   (156 `DecisionCollection` files: CGPM 23 meetings, CIPM, etc.).
-- `processes.yml` / `output.yml` for `1-site-manifest` and `4-pdfa-site` are
-  not written yet — `2-bipm-si-brochure/` is the document-level start
+- `processes.yml` / `output.yml` for `1-site-manifest` and `4-pdfa-site` (in
+  `mxg-pilot-data`) are not written yet — `2-bipm-si-brochure/` is the document-level start
   (source file → ceradoc document model → Metanorma HTML),
   `2-bipm-si-brochure-includes/` adds the include layer, and `3-suma-iso-10303/`
   and `6-iho-s4/` are complete collections (documents → collection graph →

@@ -64,7 +64,7 @@ module NextGraph
         return unless node.is_a?(Ceradoc::CoreModel::Base)
 
         targets << node.target if node.is_a?(Ceradoc::CoreModel::Include)
-        next unless node.respond_to?(:children)
+        next unless node.is_a?(Ceradoc::CoreModel::HasChildren)
 
         Array(node.children).each { |c| walk.call(c) }
       end

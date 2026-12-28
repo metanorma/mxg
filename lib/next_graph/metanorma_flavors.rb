@@ -62,7 +62,7 @@ module NextGraph
     def flavors_from_profiles(configuration)
       flavors = []
       Array(configuration.profiles).each do |profile|
-        options = profile.options.is_a?(Hash) ? profile.options : {}
+        options = profile.options || {}
         options = options.each_with_object({}) do |(key, value), map|
           map[key.to_s] = value
         end

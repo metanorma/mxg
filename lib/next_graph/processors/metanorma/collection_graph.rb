@@ -151,8 +151,32 @@ module NextGraph
         (list.find(&:primary) || list.first)&.content.to_s.to_s
       end
 
+      # the part number of a record's identifier: the identifier is parsed
+      # with the PubID grammar its docidentifier type names (an IHO record's
+      # `type: iho` identifier "IHO S-4 Part A" parses to part "A")
       def part_number(record)
-        identifier_of(record)[/Part\s+([A-Z0-9]+)\z/i, 1].to_s
+        return "" unless record
+
+        Array(record.docidentifier).each do |identifier|
+          number = pubid_part_number(identifier)
+          return number unless number.empty?
+        end
+        ""
+      end
+
+      def pubid_part_number(identifier)
+        require "pubid"
+
+        type = identifier.type.to_s
+        return "" if type.empty?
+
+        flavor = Pubid::TypeResolver.flavor_module(type)
+        return "" unless flavor
+
+        parsed = flavor.parse(identifier.content.to_s)
+        parsed.part.to_s
+      rescue StandardError
+        ""
       end
 
       def published_date(record)

@@ -154,7 +154,7 @@ module NextGraph
       return path if !path.empty? && File.file?(path)
 
       options = profile&.options
-      stylesheet = resolve_reference(options.is_a?(Hash) ? options["stylesheet"] : nil)
+      stylesheet = resolve_reference(options && options["stylesheet"])
       unless stylesheet
         reason = resolution&.diagnostics&.select(&:error?)&.map(&:message)&.join("; ")
         message = "metanorma.collection-pdf: profile #{output&.profile.inspect} resolves no stylesheet"

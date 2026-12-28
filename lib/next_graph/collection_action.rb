@@ -174,10 +174,12 @@ module NextGraph
       end
     end
 
+    # the leaf's presentation model read from its presentation XML in the
+    # flavor the compile step recorded on the leaf's output attributes
+    # (the compile default when the document declares none)
     def document_model(xml_path, sections: false, flavor: nil)
       xml = File.read(xml_path)
       name = flavor.to_s
-      name = xml[/\bflavor="([^"]+)"/, 1].to_s if name.empty?
       name = "standoc" if name.empty?
       step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
       root = step.flavor_class(name).from_xml(xml)

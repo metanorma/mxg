@@ -149,10 +149,6 @@ module NextGraph
       return nil unless File.file?(xml_path)
 
       name = flavor.to_s
-      if name.empty?
-        head = File.open(xml_path, "rb") { |file| file.read(4096).to_s }
-        name = head[/\bflavor="([^"]+)"/, 1].to_s
-      end
       name = "standoc" if name.empty?
       step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
       step.flavor_class(name).from_xml(File.read(xml_path))

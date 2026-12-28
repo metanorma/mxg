@@ -23,6 +23,17 @@ module NextGraph
         map "models", to: :models
         map "processes", to: :processes
       end
+
+      # the declared input ports as typed Config::Port declarations
+      def input_ports
+        (inputs || {}).each_with_object({}) do |(name, declaration), memo|
+          memo[name.to_s] = if declaration.is_a?(Port)
+                              declaration
+                            else
+                              Port.from_hash(declaration || {})
+                            end
+        end
+      end
     end
   end
 end

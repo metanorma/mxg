@@ -15,7 +15,10 @@ Machine-readable schemas: `schemas/data-source.schema.json`,
 `README.md`; the model-kind catalogue is `models.yml`. This spec supersedes
 earlier collection-design iterations — nothing from them is normative.
 
-Samples (acceptance corpora):
+Samples (acceptance corpora) — directories in
+[metanorma/mxg-pilot-data](https://github.com/metanorma/mxg-pilot-data),
+cloned beside this repository (`../mxg-pilot-data/<sample>/`; run a sample
+with `bundle exec mxg ../mxg-pilot-data/<sample>/input.yml`):
 
 | sample | directory | what it exercises |
 |---|---|---|
@@ -24,7 +27,7 @@ Samples (acceptance corpora):
 | SI Brochure (en) include layer | `2-bipm-si-brochure-includes/` | the 13 includes as sources; edoxen → Liquid → ceradoc → bipm document model → Metanorma HTML |
 | ISO 10303 SRL | `3-suma-iso-10303/` | nested part descriptors with Relaton records (`relaton:bibdata@1`); `express:schema-manifest@1`, `attach_to`; the collection site + complete-edition PDF through the document-collection pipeline |
 | ISO 10303-2 STEP Vocabulary | `5-iso-10303-2/` | glossarist concept roots, YAML data sources, generic Liquid |
-| PDFA site | `4-pdfa-site/` (`NEEDS.md`) | views, layouts, profiles, outputs, site, aliases |
+| PDFA site | `4-pdfa-site/` (`NEEDS.md`, `DESIGN.md`) | views, layouts, profiles, outputs, site, aliases |
 | IHO S-4 | `6-iho-s4/` | two-level collection: S-4 → Parts A/B/C → individually numbered loose-leaf documents; every level's record is a Relaton `relaton:bibdata@1` data source; one `part` component expanded over the parts; the SPA site and the complete-edition PDF through the document-collection pipeline (`s4-views.yaml`) |
 
 ---
@@ -224,12 +227,15 @@ data_sources:
 
 ## 1.6 What each sample declares
 
+The sample directories live in `metanorma/mxg-pilot-data` (see the samples
+table above).
+
 | sample | kinds tracked |
 |---|---|
 | `1-site-manifest` | 68 × `metanorma:document@1` (self-declared adoc headers) |
 | `2-bipm-si-brochure` | `file:metanorma+adoc` (si-brochure-en) |
 | `3-suma-iso-10303` | nested descriptors (`metanorma:collection@1`) — per part `document` (`file:metanorma+adoc`), `schemas` (`express:schema-manifest@1`, `attach_to: _schemas`) and `bibdata` (`relaton:bibdata@1`); the collection record `smol-bibdata` and the rendering configuration `smol-views` (`file:yaml`) at the root |
-| `iso-10303-2` | document; glossarist concept root (`glossarist:managed-concept@3`); YAML data (`file:yaml`); Liquid templates |
+| `5-iso-10303-2` | document; glossarist concept root (`glossarist:managed-concept@3`); YAML data (`file:yaml`); Liquid templates |
 | `4-pdfa-site` | nested descriptors `pdfa-documents` (`attributes: {role: members}`), `pdf-reference` (`attributes: {role: spine}`, `aliases: [ISO 32000-2]`) |
 | `6-iho-s4` | two-level nested descriptors (`metanorma:collection@1` root → part descriptors → `file:metanorma+adoc` leaves, ids `part-a/a-100`); every level's bibliographic record is a Relaton model data source — `s4-bibdata` at the root, `part-x/bibdata` in each part (`relaton:bibdata@1`) |
 

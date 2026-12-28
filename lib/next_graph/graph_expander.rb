@@ -123,7 +123,7 @@ module NextGraph
     end
 
     def component_inputs(component)
-      component.inputs || {}
+      component.input_ports
     end
 
     def component_outputs(component)
@@ -171,9 +171,7 @@ module NextGraph
     end
 
     def port_kinds(decl)
-      return [] unless decl.respond_to?(:[])
-
-      Array(decl["kind"] || decl[:kind])
+      Array(decl.kind)
     end
 
     def resolve_binding_value(value, prior_outputs)
@@ -266,11 +264,12 @@ module NextGraph
       end
 
       expansion_id, port = parts[1], parts[2]
-      matching = if prior_outputs.respond_to?(:expansion_outputs)
-                   prior_outputs.expansion_outputs[expansion_id]
-                 else
-                   prior_outputs.find { |id, _| id == expansion_id }&.last
-                 end
+      outputs = if prior_outputs.is_a?(Result)
+                  prior_outputs.expansion_outputs
+                else
+                  GraphRecord.new(prior_outputs || [])
+                end
+      matching = outputs[expansion_id]
       targets = matching && matching[port]
       if targets.nil?
         raise GraphConfigError, "unknown expansion output #{token.inspect}"

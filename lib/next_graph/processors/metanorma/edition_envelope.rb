@@ -109,16 +109,10 @@ module NextGraph
       end
 
       def parse_leaf(path, flavor)
-        flavor = flavor_from_xml(path) if flavor.to_s.empty?
+        flavor = "standoc" if flavor.to_s.empty?
         MetanormaFlavors.load_document_classes([flavor])
         parser = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
         parser.flavor_class(flavor).from_xml(File.read(path))
-      end
-
-      def flavor_from_xml(path)
-        head = File.open(path, "rb") { |file| file.read(4096).to_s }
-        match = head.match(/<metanorma\b[^>]*\bflavor="([^"]+)"/)
-        match ? match[1].to_s : "standoc"
       end
 
       # --- bibliography ----------------------------------------------------

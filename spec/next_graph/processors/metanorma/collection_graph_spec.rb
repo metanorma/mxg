@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "relaton"
 
 RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
   def section(title, level:, id: nil, children: [], attributes: nil)
@@ -102,5 +103,90 @@ RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
     expect(numbered.metadata["model_id"]).to eq("A-101")
     scope = clauses.find { |node| node.title == "Scope" }
     expect(scope.metadata["model_id"]).to be_nil
+  end
+
+  describe "the spine collection" do
+    def bibdata(title:, identifier:, edition: "4.10.0")
+      Relaton::Bib::Bibdata.from_yaml(<<~YAML)
+        title:
+          - language: en
+            type: title-main
+            content: #{title}
+        type: standard
+        docidentifier:
+          - type: iho
+            primary: true
+            content: #{identifier}
+        edition:
+          content: "#{edition}"
+        language:
+          - en
+      YAML
+    end
+
+    def spine_document(source_id:, title:)
+      document = Ceradoc::CoreModel::DocumentElement.new(
+        title: title,
+        children: [section("Scope", level: 1)],
+      )
+      NextGraph::GraphModel.new(
+        id: source_id, kind: "ceradoc:document@1", content: document,
+        attributes: NextGraph::GraphRecord.new(
+          [["source_id", source_id], ["relative_path", "#{source_id}.adoc"],
+           ["flavor", "standoc"]]
+        ),
+      )
+    end
+
+    let(:part_a) { bibdata(title: "Regulations", identifier: "IHO S-4 Part A") }
+    let(:part_b) do
+      bibdata(title: "Chart Specifications", identifier: "IHO S-4 Part B")
+    end
+
+    subject(:spine) do
+      described_class.new(
+        bibdata: bibdata(title: "IHO S-4", identifier: "IHO S-4 (all parts)"),
+        parts: [part_a, part_b],
+        documents: [
+          spine_document(source_id: "part-a/a-100", title: "S-4 Section 100"),
+          spine_document(source_id: "part-b/b-100", title: "S-4 Section 100"),
+        ],
+        collection: "iho-s4", edition: "4.10.0",
+      ).build
+    end
+
+    it "builds publication -> edition -> part -> clause from the records and PubID parts" do
+      publication = spine.nodes.find { |node| node.kind == "publication" }
+      edition = spine.nodes.find { |node| node.kind == "edition" }
+      parts = spine.nodes.select { |node| node.kind == "part" }
+
+      expect(publication.id).to eq("iho-s4-en")
+      expect(publication.canonical_id).to eq("urn:collection:iho-s4")
+      expect(publication.title).to eq("IHO S-4")
+      expect(edition.id).to eq("edition-4.10.0-en")
+      expect(edition.canonical_id).to eq("urn:collection:iho-s4:edition:4.10.0")
+      expect(parts.map(&:id)).to eq(%w[part-a-en part-b-en])
+      expect(parts.map(&:canonical_id)).to eq(
+        %w[urn:collection:iho-s4:part:a urn:collection:iho-s4:part:b]
+      )
+      expect(parts.map { |node| node.metadata["partnumber"] }).to eq(%w[A B])
+      expect(parts.map(&:title)).to eq(
+        ["Part A: Regulations", "Part B: Chart Specifications"]
+      )
+      expect(parts.map { |node| node.payload.ref }).to eq(
+        %w[part-a/a-100 part-b/b-100]
+      )
+
+      edition_relation = spine.relations.find { |rel| rel.role == "edition" }
+      expect([edition_relation.from, edition_relation.to, edition_relation.order])
+        .to eq([publication.id, edition.id, 1])
+      part_relations = spine.relations.select { |rel| rel.role == "part" }
+      expect(part_relations.map(&:to)).to eq(%w[part-a-en part-b-en])
+      expect(part_relations.map(&:order)).to eq([1, 2])
+
+      clauses = spine.nodes.select { |node| node.kind == "clause" }
+      expect(clauses.map(&:title)).to eq(%w[Scope Scope])
+      expect(spine.relations.count { |rel| rel.role == "clause" }).to eq(2)
+    end
   end
 end
