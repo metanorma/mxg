@@ -7,6 +7,8 @@ gem "metanorma", github: "metanorma/metanorma", branch: "feat/mxg-stack"
 gem "metanorma-iso", github: "metanorma/metanorma-iso",
     branch: "feat/mxg-stack"
 gem "metanorma-iho", github: "metanorma/metanorma-iho", branch: "feat/mxg-stack"
+gem "metanorma-pdfa", github: "metanorma/metanorma-pdfa",
+    branch: "feat/mxg-stack"
 
 gem "metanorma-bipm"
 gem "ceradoc"
