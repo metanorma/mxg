@@ -126,10 +126,8 @@ module NextGraph
     end
 
     def load_metanorma!
-      return if defined?(Metanorma::Compile)
-
-      require "relaton"
-      require "metanorma"
+      require "relaton" unless defined?(Relaton)
+      require "metanorma" unless defined?(Metanorma::Compile)
       require "metanorma/document"
       require "ceradoc"
     end
