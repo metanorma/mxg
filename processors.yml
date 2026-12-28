@@ -187,6 +187,15 @@
           output:
             type: string
             description: the site output the configuration declares (site_spa, site_static)
+          payload:
+            type: enum
+            values: [document, sections]
+            description: >
+              the payload grain: document carries each leaf's whole document
+              root (bibdata, preface, sections, bibliography), sections
+              carries the document's sections; omitted, the grain follows the
+              node kind (document leaves carry the root, section/annex leaves
+              their sections)
 
       collection-pdf:
         description: >

@@ -17,7 +17,7 @@ module NextGraph
 
       configuration = configuration(inputs.fetch("configuration").path)
       name = process.args.fetch("output")
-      payloads, roots = leaf_payloads
+      payloads, roots = leaf_payloads(payload: process.args["payload"])
       raise GraphActionError, "metanorma.collection-site: no leaf document among the html sets" if payloads.empty?
 
       result = pipeline(inputs.fetch("graph"), configuration,

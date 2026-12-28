@@ -78,14 +78,17 @@ module NextGraph
     # typed Metanorma document model (the flavor's document root), keyed by
     # the leaf's target id — the collection node's payload reference; the
     # site model renders the content from the model and indexes its anchors.
-    # A leaf that is one section of a larger publication (S-4's loose-leaf
-    # booklets) is payloaded as the document's sections: the page carries
-    # the section's native content, not the booklet's standalone cover,
-    # boilerplate and contents page. A leaf that is itself the node (a
-    # part's whole document) is payloaded as the document root.
+    # The payload grain follows the node kind unless the site method's
+    # `payload` arg selects it explicitly: a `document` leaf (or the
+    # explicit `payload: document`) is payloaded as the whole document root
+    # — bibdata, preface, sections, bibliography; a `section` or `annex`
+    # leaf (or the explicit `payload: sections`) is payloaded as the
+    # document's sections — the S-4 loose-leaf booklets' native content,
+    # not the booklet's standalone cover, boilerplate and contents page.
     # Returns the payloads and their roots (the assets directories).
-    def leaf_payloads
-      section_refs = leaf_refs_by_kind("section", "annex")
+    def leaf_payloads(payload: nil)
+      grain = payload.to_s
+      section_refs = grain == "sections" ? nil : leaf_refs_by_kind("section", "annex")
       payloads = {}
       roots = {}
       leaf_children.each do |child|
@@ -93,7 +96,9 @@ module NextGraph
         xml = child.attributes["presentation_xml"].to_s
         next if ref.empty? || xml.empty? || !File.file?(xml)
 
-        payloads[ref] = document_model(xml, sections: section_refs.include?(ref))
+        sections = grain == "document" ? false : (section_refs.nil? || section_refs.include?(ref))
+        payloads[ref] = document_model(xml, sections: sections,
+                                            flavor: child.attributes["flavor"].to_s)
         roots[ref] = File.dirname(xml)
       end
       [payloads, roots]
@@ -109,12 +114,18 @@ module NextGraph
       end
     end
 
-    def document_model(xml_path, sections: false)
+    def document_model(xml_path, sections: false, flavor: nil)
       xml = File.read(xml_path)
-      flavor = xml[/\bflavor="([^"]+)"/, 1] || "standoc"
+      name = flavor.to_s
+      name = xml[/\bflavor="([^"]+)"/, 1].to_s if name.empty?
+      name = "standoc" if name.empty?
       step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
-      root = step.flavor_class(flavor).from_xml(xml)
-      sections && root.respond_to?(:sections) && root.sections ? root.sections : root
+      root = step.flavor_class(name).from_xml(xml)
+      if sections && root.class.attributes.key?(:sections) && root.sections
+        root.sections
+      else
+        root
+      end
     end
 
     # the compiled children of the html sets (one per leaf document)
