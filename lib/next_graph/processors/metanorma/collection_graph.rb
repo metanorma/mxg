@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "ceradoc"
+require "digest"
 
 module NextGraph
   class MetanormaProcessor < Processor
@@ -28,6 +29,20 @@ module NextGraph
         edition revdate published-date language title-intro title-main
         title-part committee committee-type mn-document-class
       ].freeze
+
+      # a clause heading's own numbering: a leading number token written
+      # into the heading caption (A-101, A-101.1, 7.3, 3.2.1)
+      CLAUSE_NUMBER_TOKEN =
+        /\A([A-Z]{1,3}-\d+(?:\.\d+)*[A-Za-z]?|\d+(?:\.\d+)*[A-Za-z]?)(?=\s|\z)/
+
+      # a terms-and-definitions container: its nested headings are term
+      # entries, not clauses
+      TERMS_TITLE = /\Aterms?\b.*\bdefinitions?\b/i
+
+      # a bounded clause id segment (the authored anchor truncated, or the
+      # digest of the qualified clause path when the heading has no anchor)
+      MAX_CLAUSE_KEY = 64
+      CLAUSE_DIGEST_LENGTH = 12
 
       def initialize(bibdata: nil, parts: nil, documents: [], collection: "",
                      edition: nil)
@@ -323,9 +338,9 @@ module NextGraph
           entries = attrs ? Array(attrs.entries) : []
           entries.each_with_object({}) do |entry, map|
             key = entry.key.to_s
-            next if key.empty? || entry.value.nil?
+            next if key.empty?
 
-            map[key] = entry.value.to_s
+            map[key] = entry.value.nil? ? "" : entry.value.to_s
           end
         end
       end
@@ -470,49 +485,161 @@ module NextGraph
       end
 
       def add_clauses(section_node, document, path)
-        walk = lambda do |parent_node, children, depth|
+        generated = generated_section_ids(document)
+        header = header_attributes(document)
+        counters = sectnums?(header) ? {} : nil
+        walk = lambda do |parent_node, children, depth, ancestor_titles|
           order = 0
           children.each do |child|
-            next unless child.class.name.end_with?("SectionElement")
+            next unless section_element?(child)
 
-            anchor = child.id.to_s
-            number = child.title.to_s.split(/\s+/, 2).first.to_s
-            key = anchor.empty? ? child.title.to_s : anchor
-            # clause ids and identities are qualified by their part and
-            # section (and parent clause): clause titles repeat across parts
-            clause_id, clause_canonical =
-              if parent_node.kind.to_s == "section"
-                [node_id("part", section_node.metadata["part"], "section",
-                         section_node.metadata["number"], "clause", key),
-                 canonical("part", section_node.metadata["part"],
-                           section_node.metadata["number"], "clause", key)]
-              else
-                ["#{parent_node.id}-#{slug(key)}",
-                 "#{parent_node.identity.canonical}:#{key}"]
-              end
+            attributes = section_attributes(child)
+            next if discrete_section?(attributes)
+
+            anchor = authored_anchor(child, generated)
+            titles = ancestor_titles + [child.title.to_s]
+            number = clause_number(child, attributes, counters, depth, anchor)
+            key = clause_key(anchor, section_node, titles)
+            clause_id, clause_canonical = clause_ids(section_node, parent_node, key)
             metadata = {
-              "anchor" => anchor, "number" => number,
+              "anchor" => anchor,
               "heading_level" => depth,
               "source_order" => order + 1,
             }
+            metadata["number"] = number unless number.to_s.empty?
             if section_node.kind.to_s == "section"
               metadata["part"] = section_node.metadata["part"]
               metadata["section"] = section_node.metadata["number"]
             end
+            locator = anchor.empty? ? "section:#{slug(child.title)}" : "anchor:#{anchor}"
             clause_node = node(
               id: clause_id, kind: "clause", title: child.title.to_s,
               canonical: clause_canonical,
               aliases: anchor.empty? ? [] : [anchor],
               metadata: metadata,
-              bindings: [binding(path: path, locator: "anchor:#{anchor}")],
+              bindings: [binding(path: path, locator: locator)],
             )
             order += 1
             contains(parent_node, clause_node, order: order,
                      role: depth >= 4 ? "subclause" : "clause")
-            walk.call(clause_node, Array(child.children), depth + 1)
+            # a terms-and-definitions container's nested headings are term
+            # entries, not clauses: do not walk into them
+            next if terms_container?(child, attributes)
+
+            walk.call(clause_node, Array(child.children), depth + 1, titles)
           end
         end
-        walk.call(section_node, Array(document.children), 2)
+        walk.call(section_node, Array(document.children), 2, [])
+      end
+
+      def section_element?(child)
+        child.is_a?(Ceradoc::CoreModel::SectionElement)
+      end
+
+      def section_attributes(child)
+        attrs = child.attributes
+        return {} unless attrs
+
+        Array(attrs.entries).each_with_object({}) do |entry, map|
+          key = entry.key.to_s
+          next if key.empty?
+
+          map[key] = entry.value.to_s
+        end
+      end
+
+      def discrete_section?(attributes)
+        %w[discrete float].include?(attributes["style"].to_s)
+      end
+
+      def terms_container?(child, attributes)
+        heading = attributes["heading"].to_s
+        return true if heading.match?(TERMS_TITLE)
+
+        style = attributes["style"].to_s
+        return true if %w[terms glossary].include?(style.downcase)
+
+        child.title.to_s.strip.match?(TERMS_TITLE)
+      end
+
+      # the section ids ceradoc generated from the headings: only ids the
+      # source authored are anchors
+      def generated_section_ids(document)
+        walk = lambda do |node, parent_id|
+          Array(node.children).grep(Ceradoc::CoreModel::SectionElement)
+            .each_with_object([]) do |section, ids|
+              auto = Ceradoc::CoreModel::IdGenerator.generate_from_title(
+                section.title, parent_id: parent_id,
+              )
+              ids << section.id.to_s if section.id && section.id.to_s == auto
+              ids.concat(walk.call(section, section.id))
+            end
+        end
+        walk.call(document, nil).each_with_object({}) { |id, seen| seen[id] = true }
+      end
+
+      def authored_anchor(child, generated)
+        id = child.id.to_s
+        (id.empty? || generated[id]) ? "" : id
+      end
+
+      # the clause's number, when the document itself has one: an explicit
+      # section number attribute, a number token written into the heading
+      # caption (IHO's authored A-101), or the document's own structural
+      # numbering when it declares sectnums; otherwise omitted
+      def clause_number(child, attributes, counters, depth, anchor)
+        explicit = attributes["number"].to_s.strip
+        return explicit unless explicit.empty?
+
+        number_anchor = anchor.match?(/\A[A-Z]{1,3}-\d+(?:\.\d+)*[A-Za-z]?\z|\A\d+(?:\.\d+)*[A-Za-z]?\z/)
+        return anchor if number_anchor
+
+        token = child.title.to_s.match(CLAUSE_NUMBER_TOKEN)
+        return token[1] if token
+
+        return "" if counters.nil?
+
+        level = child.level.to_i
+        level = depth if level <= 0
+        counters[level] = counters[level].to_i + 1
+        counters.delete_if { |key, _| key > level }
+        parts = (counters.keys.min..level).filter_map { |key| counters[key] }
+        parts.join(".")
+      end
+
+      def sectnums?(header)
+        value = header["sectnums"]
+        !value.nil? && !%w[false 0].include?(value.to_s.downcase)
+      end
+
+      # a bounded, stable clause key: the authored anchor when present,
+      # otherwise a digest of the qualified clause path
+      def clause_key(anchor, section_node, titles)
+        unless anchor.empty?
+          return slug(anchor)[0, MAX_CLAUSE_KEY].gsub(/-+\z/, "")
+        end
+
+        Digest::SHA256.hexdigest(
+          [section_node.identity.canonical, titles.join(" / ")].join(" "),
+        )[0, CLAUSE_DIGEST_LENGTH]
+      end
+
+      def clause_ids(section_node, parent_node, key)
+        if section_node.kind.to_s == "section" && parent_node.kind.to_s == "section"
+          [node_id("part", section_node.metadata["part"], "section",
+                   section_node.metadata["number"], "clause", key),
+           canonical("part", section_node.metadata["part"],
+                     section_node.metadata["number"], "clause", key)]
+        elsif section_node.kind.to_s == "section"
+          ["#{parent_node.id}-#{slug(key)}",
+           "#{parent_node.identity.canonical}:#{key}"]
+        elsif section_node.kind.to_s == "document"
+          ["#{section_node.id}-clause-#{key}",
+           "#{section_node.identity.canonical}:clause:#{key}"]
+        else
+          ["#{parent_node.id}-clause-#{key}",
+           "#{parent_node.identity.canonical}:clause:#{key}"]
+        end
       end
     end
   end
