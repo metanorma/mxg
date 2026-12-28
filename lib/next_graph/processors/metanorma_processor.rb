@@ -11,6 +11,7 @@ module NextGraph
     autoload :Anchor,      "next_graph/processors/metanorma/anchor"
     autoload :BibEntry,    "next_graph/processors/metanorma/bib_entry"
     autoload :CollectionGraph, "next_graph/processors/metanorma/collection_graph"
+    autoload :DocumentPdf, "next_graph/processors/metanorma/document_pdf"
     autoload :EditionEnvelope, "next_graph/processors/metanorma/edition_envelope"
     autoload :SiteNavigation, "next_graph/processors/metanorma/site_navigation"
     autoload :XrefTargets, "next_graph/processors/metanorma/xref_targets"

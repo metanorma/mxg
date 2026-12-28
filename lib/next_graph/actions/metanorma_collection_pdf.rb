@@ -1,19 +1,32 @@
 # frozen_string_literal: true
 
+require "digest"
+require "pathname"
+
 module NextGraph
-  # metanorma.collection-pdf — the collection's publication PDF (the
-  # complete edition) rendered through the Metanorma document-collection
-  # pipeline: the pipeline's view and layout decide which leaf documents a
-  # route's envelope carries (grouped by edition root, in structural
-  # order); the envelope — the leaves' presentation XML composed under the
-  # collection's bibliographic record, one clause per part, one per leaf —
-  # is rendered through the flavor's XSL-FO stylesheet by mn2pdf. The
-  # `output` arg names the pdf output the configuration declares; its
+  # metanorma.collection-pdf — the collection's PDF deliverable rendered
+  # through the Metanorma document-collection pipeline: the pipeline's view
+  # and layout decide the routes and the leaf documents each route carries.
+  #
+  # - A per-entry layout (`one-entry-per-route` / `one-entry-per-file`,
+  #   e.g. the flat collection's `{slug}.pdf` deliverable) renders each
+  #   document as its own PDF: the document's compiled presentation XML
+  #   converted through the profile's XSL — identical to the document's
+  #   own PDF output.
+  # - The whole-publication envelope (`single-publication` / `grouped`, an
+  #   opt-in layout) composes a route's leaves through the Metanorma
+  #   document model (collection bibliographic record, one clause per
+  #   part/leaf carrying the leaf's sections, unique ids, a table of
+  #   contents) and renders it through the flavor's XSL-FO stylesheet.
+  #
+  # The `output` arg names the pdf output the configuration declares; its
   # profile's stylesheet is the XSL.
   class MetanormaCollectionPdf < GraphProcessAction
     include CollectionAction
 
     method_name "collection-pdf"
+
+    PER_ENTRY_STRATEGIES = %w[one-entry-per-route one-entry-per-file].freeze
 
     def call
       require_metanorma!
@@ -25,12 +38,14 @@ module NextGraph
       xmls = presentation_xmls
       raise GraphActionError, "metanorma.collection-pdf: no presentation XML among the html sets" if xmls.empty?
 
-      bibdata = relaton_record(inputs.fetch("bibdata"))
+      bibdata = inputs.key?("bibdata") ? relaton_record(inputs["bibdata"]) : nil
+      flavors = presentation_flavors
+      base_dirs = presentation_base_dirs
+      per_entry = per_entry_layout?(configuration, name)
       renderer = lambda do |route:, model:, **_|
-        MetanormaProcessor::EditionEnvelope.new(
-          entries: model.entries_for_route(route), xmls: xmls, bibdata: bibdata,
-          stylesheet: stylesheet, work_dir: step_dir,
-        ).pdf
+        render_route(route: route, model: model, xmls: xmls,
+                     flavors: flavors, base_dirs: base_dirs, bibdata: bibdata,
+                     stylesheet: stylesheet, per_entry: per_entry)
       end
       result = pipeline(inputs.fetch("graph"), configuration,
                         serializer_options: { stylesheet: stylesheet,
@@ -56,8 +71,10 @@ module NextGraph
                        path: paths.first, provenance: provenance)
       else
         children = paths.map do |path|
-          GraphModel.new(id: "#{result_id}/#{File.basename(path)}",
+          relative = Pathname.new(path).relative_path_from(Pathname.new(root)).to_s
+          GraphModel.new(id: "#{result_id}/#{relative}",
                          kind: process.method.output_kind, path: path,
+                         attributes: GraphRecord.new([["relative_path", relative]]),
                          provenance: provenance)
         end
         GraphModel.new(id: result_id, kind: process.method.output_kind,
@@ -67,6 +84,61 @@ module NextGraph
     end
 
     private
+
+    # the output's layout strategy: per-entry layouts deliver one PDF per
+    # document; single-publication and grouped layouts deliver the composed
+    # whole-publication envelope.
+    def per_entry_layout?(configuration, name)
+      output = configuration.output(name)
+      layout = output && configuration.layout(output.layout)
+      layout && PER_ENTRY_STRATEGIES.include?(layout.strategy.to_s)
+    end
+
+    def render_route(route:, model:, xmls:, flavors:, base_dirs:, bibdata:,
+                     stylesheet:, per_entry:)
+      entries = model.entries_for_route(route)
+      work_dir = route_work_dir(route, model)
+      if per_entry && entries.size == 1
+        entry = entries.first
+        xml = leaf_xml(entry, xmls)
+        unless xml
+          raise GraphActionError,
+                "metanorma.collection-pdf: route #{route.path} entry " \
+                "#{entry.id} has no compiled presentation XML"
+        end
+        MetanormaProcessor::DocumentPdf.new(
+          xml_path: xml, stylesheet: stylesheet, work_dir: work_dir,
+          asset_path: base_dir_for(entry, base_dirs),
+        ).pdf
+      else
+        MetanormaProcessor::EditionEnvelope.new(
+          entries: entries, xmls: xmls, flavors: flavors, bibdata: bibdata,
+          stylesheet: stylesheet, work_dir: work_dir, asset_path: step_dir,
+        ).pdf
+      end
+    end
+
+    def base_dir_for(entry, base_dirs)
+      ref = entry.payload&.ref.to_s
+      base = ref.empty? ? nil : base_dirs[ref]
+      base || base_dirs[entry.id.to_s]
+    end
+
+    def leaf_xml(entry, xmls)
+      ref = entry.payload&.ref.to_s
+      path = ref.empty? ? nil : xmls[ref]
+      path ||= xmls[entry.id.to_s]
+      path && File.file?(path) ? path : nil
+    end
+
+    # one working directory per rendered route when the output emits several
+    # PDFs; a single-route output keeps the step directory
+    def route_work_dir(route, model)
+      return step_dir if model.routes.length == 1
+
+      key = Digest::SHA256.hexdigest(route.file_path.to_s)[0, 12]
+      File.join(step_dir, "routes", key)
+    end
 
     # the pdf output's profile stylesheet (the XSL): the pipeline's
     # ProfileResolver resolves the profile (a taste/flavor package or a

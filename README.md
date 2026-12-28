@@ -689,19 +689,24 @@ print design); the PDF profile's `stylesheet` option names the XSL
 view + layout + profile + destination (`site_spa`, `site_static`,
 `complete_edition`); `site` carries the base URL and start route.
 
-**Compiling the leaves** (`metanorma.compile-documents`). The parse step is
-the single point of include resolution: a source that still carries
-`include::` directives is compiled from its resolved document model
-(Ceradoc's AsciiDoc serialization, written beside the outputs) — Metanorma's
-compile jails includes inside the document's directory and prefixes every
-target with it, so a cross-directory or absolute include can only be
-resolved before the compile. A flat source (a preprocessed document, a
+**Compiling the leaves** (`metanorma.compile-documents`). A source whose
+include tree stays inside the document directory compiles as the original
+file — Asciidoctor resolves those includes itself, as the production
+`SourceCompiler` does — so compile errors of the original are reported as
+such. Only a source whose include tree leaves the document directory (the
+compile's include jail) compiles from the ceradoc-resolved document model
+serialized beside the outputs — and only after the **fidelity gate**:
+parse → serialize → parse must give the same ceradoc document model
+(`Ceradoc::Fidelity`), so the ceradoc#727 losses (tables, block titles,
+bibliography anchor punctuation, inline markup, slug ids) cannot reach
+compiled output; a document failing the gate is a step error naming the
+constructs that changed. A flat source (a preprocessed document, a
 generated schema document) compiles as it is. Relative assets (`imagesdir`,
 image targets) resolve against the directory of the document the compiled
-file derives from (`source_path`), never the step directory: the preprocess
-step and the serialized compile copy rebase the header's file references
-(the `imagesdir`, the LutaML express index) to absolute paths against that
-directory.
+file derives from (`source_path`), never the step directory: the
+preprocess step and the serialized compile copy rebase the header's file
+references (the `imagesdir`, the LutaML express index) to absolute paths
+against that directory.
 
 **The outputs.** Each is a step over the graph, the configuration and the
 parts' compiled HTML sets (`$expansion.parts.html`):
@@ -709,7 +714,7 @@ parts' compiled HTML sets (`$expansion.parts.html`):
 | step | what it does | kind |
 |---|---|---|
 | `metanorma.collection-site` | `Pipeline.load(configuration:, graph:)` with `builder_options: {payloads:, payload_roots:}` — each leaf's presentation XML loaded into its typed Metanorma document model (`ParseXml#flavor_class`, keyed by the leaf's target id; a section or annex leaf is payloaded as the document's `sections` — the page carries the section's native content, not the booklet's standalone cover, boilerplate and contents page, while a leaf that is itself a whole document carries the root) — then `build(output: site_spa)`: the site model renders every entry's content from the model with the flavor's HTML engine, indexes the nested anchors and rewrites cross-document links to `route#anchor`, extracts the in-document headings for the right-hand contents, builds the navigation tree from the entries' breadcrumbs (S-4 → Parts → Sections), and the `SpaSerializer` emits the bundle: `index.html`, `site-bundle.json` (routes, entries, navigation, search, `site_profile`, `theme`, `theme_tokens`, profile assets), per-route `data/*.json`, the Vue runtime assets | `metanorma:site-spa@1` |
-| `metanorma.collection-pdf` | the same pipeline with `serializer_options: {stylesheet:, presentation_xmls:, renderer:}`; the view and layout decide the route's leaf documents (grouped by edition root, in structural order); the renderer is next-graph's `EditionEnvelope` (`processors/metanorma/edition_envelope.rb`): the leaves' presentation XML composed under the collection's Relaton record (one clause per part, one per leaf carrying the leaf's sections, every leaf's element ids qualified by the leaf so the merged document's ids stay unique), rendered by mn2pdf through the profile's XSL — one PDF for the whole edition, cross-references resolved inside it | `file:metanorma+pdf` |
+| `metanorma.collection-pdf` | the same pipeline with `serializer_options: {stylesheet:, presentation_xmls:, renderer:}`; the view and layout decide the routes and each route's leaf documents. A per-entry layout (`one-entry-per-route` / `one-entry-per-file`, the flat collection's `{slug}.pdf` deliverable) renders each document as its own PDF — `MetanormaProcessor::DocumentPdf`, the document's compiled presentation XML through the profile's XSL, identical to the document's own PDF output. A `single-publication` or `grouped` layout (the whole-publication envelope, an opt-in layout) renders next-graph's `EditionEnvelope`, which composes the leaves through the Metanorma document model (`Metanorma::<Flavor>::Document::Root`, serialized with `to_xml`): the collection's Relaton record as the bibdata title/identifier/edition, a preface carrying the table-of-contents clause, one clause per part/leaf carrying the leaf's sections, leaf element ids qualified on the model, leaf annexes at the document-level annex — rendered by mn2pdf through the profile's XSL | `file:metanorma+pdf` (or a set of them for the per-document deliverable) |
 
 Both are written as artifacts by `files.write` (`_site/`, the PDF). The
 pipeline's own `pdf` serializer draws plain text only; the XSL-FO render is
@@ -720,8 +725,8 @@ Run the S-4 case: `bundle exec mxg 6-iho-s4/input.yml` → `6-iho-s4/_site/`
 shape with one document per part: `bundle exec mxg 3-suma-iso-10303/input.yml`.
 
 Known refinements: the right-hand contents is derived by the runtime from
-the entry's headings (`content.headings`) or the rendered clause markup; the
-edition envelope carries no table of contents yet; the SMOL "all parts"
+the entry's headings (`content.headings`) or the rendered clause markup;
+the SMOL "all parts"
 deliverable needs descriptors for parts 44–51 (the legacy manifest files are
 no longer read).
 

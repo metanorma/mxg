@@ -200,5 +200,24 @@ module NextGraph
         map[ref] = xml unless ref.empty? || xml.empty?
       end
     end
+
+    # the flavors of the leaf presentation XMLs keyed by the leaf's target id
+    def presentation_flavors
+      leaf_children.each_with_object({}) do |child, map|
+        ref = child.attributes["source_id"].to_s
+        flavor = child.attributes["flavor"].to_s
+        map[ref] = flavor unless ref.empty? || flavor.empty?
+      end
+    end
+
+    # the base directories (asset roots) of the leaf presentation XMLs
+    # keyed by the leaf's target id
+    def presentation_base_dirs
+      leaf_children.each_with_object({}) do |child, map|
+        ref = child.attributes["source_id"].to_s
+        base = child.attributes["base_dir"].to_s
+        map[ref] = base unless ref.empty? || base.empty?
+      end
+    end
   end
 end

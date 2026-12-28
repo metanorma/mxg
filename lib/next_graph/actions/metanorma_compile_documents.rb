@@ -28,6 +28,69 @@ module NextGraph
                      provenance: provenance)
     end
 
+    # The include tree of an AsciiDoc source, resolved with Asciidoctor's
+    # rule: a target is relative to the directory of the file that carries
+    # the directive (not the top-level document), and globs expand to their
+    # matches. The tree stays inside the compile's include jail when every
+    # target resolves inside the jail directory (the document directory);
+    # a target with a document attribute reference or a remote URI cannot
+    # be resolved here and counts as outside.
+    class IncludeTree
+      INCLUDE_DIRECTIVE = /\Ainclude::([^\[]*)\[/.freeze
+
+      attr_reader :outside, :unresolved
+
+      def initialize(source_path, base_dir)
+        @base = File.expand_path(base_dir)
+        @outside = []
+        @unresolved = []
+        walk(File.expand_path(source_path), {}.compare_by_identity)
+      end
+
+      def in_tree?
+        @outside.empty? && @unresolved.empty?
+      end
+
+      private
+
+      def walk(path, visited)
+        return if visited[path]
+
+        visited[path] = true
+        return unless File.file?(path)
+
+        File.foreach(path) do |line|
+          match = line.match(INCLUDE_DIRECTIVE) or next
+
+          resolve(match[1].to_s.strip, File.dirname(path), visited)
+        end
+      end
+
+      def resolve(target, dir, visited)
+        if target.empty? || target.match?(/\{|\}|:\/\//) ||
+            target.start_with?("//", "/")
+          @unresolved << target
+          return
+        end
+
+        expanded = File.expand_path(target, dir)
+        unless inside?(expanded)
+          @outside << expanded
+          return
+        end
+
+        if expanded.match?(/[*?]/)
+          Dir.glob(expanded).sort.each { |match| walk(match, visited) }
+        else
+          walk(expanded, visited)
+        end
+      end
+
+      def inside?(path)
+        path == @base || path.start_with?("#{@base}#{File::SEPARATOR}")
+      end
+    end
+
     private
 
     # compile the document where it lives (its include:: directives and
@@ -37,23 +100,24 @@ module NextGraph
       relative = relative_path(child, documents)
       out_dir = File.join(step_dir, File.dirname(relative))
       FileUtils.mkdir_p(out_dir)
-      src = compile_source(child, relative)
-      # relative assets (images, imagesdir) resolve against the directory of
-      # the document the compiled file derives from — the preprocessed
-      # document is written under the step directory, its origin is not
-      base_dir = if process.args["base_dir"]
-                   File.expand_path(process.args["base_dir"], workspace.sample)
-                 else
-                   File.dirname(child.source_path || child.path)
-                 end
+      base_dir = compile_base_dir(child)
+      src = compile_source(child, relative, base_dir)
       compiler = Metanorma::Compile.new
-      compiler.compile(src,
-                       extension_keys: %i[html xml],
-                       output_dir: out_dir,
-                       base_dir: base_dir,
-                       novalid: !process.args.fetch("validate"),
-                       agree_to_terms: true,
-                       continue_without_fonts: true)
+      begin
+        compiler.compile(src,
+                         extension_keys: %i[html xml],
+                         output_dir: out_dir,
+                         base_dir: base_dir,
+                         novalid: !process.args.fetch("validate"),
+                         agree_to_terms: true,
+                         continue_without_fonts: true)
+      rescue SystemExit => e
+        unless e.success?
+          raise GraphActionError,
+                "metanorma.compile-documents failed for #{child.id}: " \
+                "#{e.message.to_s.strip}"
+        end
+      end
       unless compiler.errors.empty?
         raise GraphActionError, "metanorma.compile-documents failed for #{child.id}: #{compiler.errors.inspect}"
       end
@@ -67,6 +131,7 @@ module NextGraph
       flavor = MetanormaFlavors.document_flavor(child.content, path: child.path)
       attrs = child.attributes.map { |k, v| [k, v] } +
               [["relative_path", html_relative], ["presentation_xml", presentation],
+               ["base_dir", base_dir],
                ["source_id", child.attributes["source_id"].to_s.empty? ? child.id : child.attributes["source_id"]]]
       attrs << ["flavor", flavor] unless flavor.empty?
       GraphModel.new(id: "#{result_id}/#{child.id}",
@@ -82,29 +147,95 @@ module NextGraph
       documents.kind.to_s == "metanorma:document-set@1" && documents.children.any?
     end
 
-    # the file compiled: a document whose source still carries include::
-    # directives is compiled from its resolved document model serialized
-    # beside the outputs — the parse step resolved the includes, and the
-    # compile's include jail refuses any include reaching outside the
-    # document's own directory; a flat source file compiles as it is. The
-    # serialized copy is not at the source's directory, so the header's
-    # file references (the imagesdir) are rebased onto it.
-    def compile_source(child, relative)
+    # The compile's include jail: the explicit base_dir arg, else the
+    # document's own directory (the directory relative assets and includes
+    # resolve against).
+    def compile_base_dir(child)
+      if process.args["base_dir"]
+        File.expand_path(process.args["base_dir"], workspace.sample)
+      else
+        File.expand_path(File.dirname(child.source_path || child.path))
+      end
+    end
+
+    # the file compiled: a source whose include:: tree stays inside the
+    # compile's include jail (the document directory) compiles as the
+    # ORIGINAL source file — Asciidoctor resolves those includes itself,
+    # what the production Metanorma::Document::Collection::SourceCompiler
+    # does. Only an include that leaves the jail is resolved through the
+    # parsed document model and compiled from its AsciiDoc serialization,
+    # and only after the serialization passes the fidelity gate below. A
+    # source without include:: directives compiles as it is.
+    def compile_source(child, relative, base_dir)
       path = child.path
       content = child.content
       return path unless path && File.file?(path) &&
-        content.is_a?(Ceradoc::CoreModel::DocumentElement) &&
-        File.read(path).match?(/^include::/)
+        content.is_a?(Ceradoc::CoreModel::DocumentElement)
+      return path unless File.read(path).match?(/^include::/)
 
+      original = original_source(child, path)
+      tree = IncludeTree.new(original, base_dir)
+      return original if tree.in_tree?
+
+      serialized_source(child, original, relative)
+    end
+
+    # the original source file a parse copy was derived from (the commentless
+    # parse copy under the step directory was never a compile input)
+    def original_source(child, fallback)
+      source = child.source_path.to_s
+      !source.empty? && File.file?(source) ? source : fallback
+    end
+
+    # a document whose include tree leaves its document directory: compile
+    # from the parse step's resolved document model serialized beside the
+    # outputs. The serialized copy is not at the source's directory, so the
+    # header's file references (the imagesdir) are rebased onto it. The
+    # serialization must pass the fidelity gate first.
+    def serialized_source(child, original, relative)
       require "ceradoc"
+
       src = File.join(step_dir, relative)
       FileUtils.mkdir_p(File.dirname(src))
-      text = MetanormaDocumentPreprocessor.rebase_file_references(
-        Ceradoc.serialize(content, to: :asciidoc),
-        File.dirname(path), File.dirname(src),
+      text = Ceradoc.serialize(child.content, to: :asciidoc)
+      verify_fidelity!(child, text)
+      rebased = MetanormaDocumentPreprocessor.rebase_file_references(
+        text, File.dirname(original), File.dirname(src),
       )
-      File.write(src, text)
+      File.write(src, rebased)
       src
+    end
+
+    # The fidelity gate: parse -> serialize -> parse must give the same
+    # Ceradoc document model before the serialization may be compiled
+    # (ceradoc#727: the AsciiDoc serializer loses tables and block titles,
+    # drops bibliography anchor punctuation, corrupts inline markup, and
+    # replaces Metanorma's section ids with slug anchors — none of which
+    # may reach compiled output). Every dropped or downgraded construct
+    # fails the gate; the error names the constructs that changed.
+    def verify_fidelity!(child, text)
+      report = Ceradoc::Fidelity.report(child.content, from: :asciidoc,
+                                        to: :asciidoc, output: text)
+      return if report.lossless?
+
+      raise GraphActionError, fidelity_error_message(child, report)
+    end
+
+    def fidelity_error_message(child, report)
+      if report.unknown?
+        "metanorma.compile-documents: cannot verify the serialized source " \
+          "of #{child.id} (its includes leave the document directory): " \
+          "#{report.note}"
+      else
+        losses = report.losses.reject(&:added?)
+        constructs = losses.group_by { |loss| [loss.treatment, loss.element_class] }
+                           .map { |(treatment, klass), items| "#{items.size} #{treatment} #{klass}" }
+                           .join(", ")
+        examples = losses.first(6).map(&:to_s).join("; ")
+        "metanorma.compile-documents: the serialized source of #{child.id} " \
+          "failed the fidelity gate (parse -> serialize -> parse: " \
+          "#{report.summary}: #{constructs}): #{examples}"
+      end
     end
 
     def relative_path(child, documents)

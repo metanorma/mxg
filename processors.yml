@@ -117,7 +117,12 @@
       compile-documents:
         description: >
           Compile every document in a metanorma:document-set@1 — or a single
-          ceradoc document model — to Metanorma HTML (and XML).
+          ceradoc document model — to Metanorma HTML (and XML). A source with
+          include:: directives whose include tree stays inside the document
+          directory compiles as the original file (Asciidoctor resolves the
+          in-tree includes); an include leaving the directory compiles from
+          the ceradoc-resolved serialization only after a fidelity gate
+          (parse → serialize → parse gives the same model) passes.
         input:
           documents:
             kind: [metanorma:document-set@1, ceradoc:document@1]
@@ -230,12 +235,15 @@
 
       collection-pdf:
         description: >
-          Render the collection's publication PDF (the complete edition)
-          through the Metanorma document-collection pipeline: the view and
-          layout decide the route's leaf documents; the envelope composes
-          their presentation XML under the collection's Relaton record — one
-          clause per part, one per leaf — and renders it through the
-          flavor's XSL-FO stylesheet.
+          Render the collection's PDF deliverable through the Metanorma
+          document-collection pipeline: the view and layout decide the
+          routes and the leaf documents each route carries. A per-entry
+          layout renders one PDF per document (the document's own PDF); a
+          single-publication or grouped layout composes the leaf documents
+          through the Metanorma document model — the collection's Relaton
+          record as the bibdata, one clause per part/leaf carrying the
+          leaf's sections, unique ids, a table of contents — and renders it
+          through the flavor's XSL-FO stylesheet.
         input:
           graph:
             kind: metanorma:collection-graph@1
@@ -248,11 +256,12 @@
             description: the compiled HTML sets of the leaf documents (presentation XML)
           bibdata:
             kind: relaton:bibdata@1
-            description: the collection's Relaton record (the edition bibdata)
+            optional: true
+            description: the collection's Relaton record (the edition bibdata; needed by the whole-publication envelope)
         output:
           pdf:
             kind: file:metanorma+pdf
-            description: the publication PDF
+            description: the publication PDF, or the per-document PDF set
         args:
           output:
             type: string

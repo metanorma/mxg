@@ -646,15 +646,21 @@ collection compose/attach/render) is removed from this workspace.
   `outputs` (`site_spa`, `site_static`, `complete_edition`) and `site`
   (base URL, start route). Flavor/taste gems are loaded from the profiles
   and from the documents' `:mn-document-class:`, never hardcoded.
-- **`metanorma.compile-documents`** — the parse step is the single point of
-  include resolution: a source that still carries `include::` directives is
-  compiled from its resolved document model (serialized beside the
-  outputs), because Metanorma's compile jails includes inside the document
-  directory and prefixes every target with it; a flat source compiles as it
-  is. Relative assets resolve against the directory of the document the
-  compiled file derives from (`source_path`), never the step directory; the
-  preprocess step and the serialized compile copy rebase the header's file
-  references (`imagesdir`, the LutaML express index) to absolute paths.
+- **`metanorma.compile-documents`** — a source whose `include::` tree stays
+  inside the document directory (the compile's include jail) compiles as the
+  ORIGINAL file: Asciidoctor resolves those includes itself (the production
+  `SourceCompiler` path), and compile errors of the original are reported as
+  such. Only an include that leaves the directory compiles from the parse
+  step's resolved document model serialized beside the outputs, and only
+  after the **fidelity gate**: parse → serialize → parse must give the same
+  Ceradoc document model; a document failing the gate is a step error
+  naming the constructs that changed (dropped/downgraded element classes,
+  paths and lines), never a silent compile (ceradoc#727). A flat source
+  compiles as it is. Relative assets resolve against the directory of the
+  document the compiled file derives from (`source_path`), never the step
+  directory; the preprocess step and the serialized compile copy rebase the
+  header's file references (`imagesdir`, the LutaML express index) to
+  absolute paths.
 - **`metanorma.collection-site`** (`metanorma:site-spa@1` /
   `metanorma:site-static@1`) — `Pipeline.load(configuration:, graph:)` with
   the leaves' presentation XML loaded into their typed Metanorma document
@@ -675,13 +681,23 @@ collection compose/attach/render) is removed from this workspace.
   `data/*.json`, runtime assets) or the static pages.
 - **`metanorma.collection-pdf`** (`file:metanorma+pdf`) — the same pipeline
   with `serializer_options: {stylesheet:, presentation_xmls:, renderer:}`:
-  the view and layout decide the route's leaf documents; the renderer is
-  `MetanormaProcessor::EditionEnvelope` — the leaves' presentation XML
-  composed under the collection's Relaton record (one clause per part, one
-  per leaf carrying the leaf's sections, each leaf's element ids qualified
-  by the leaf so the merged document's ids stay unique), rendered by mn2pdf
-  through the profile's XSL: one PDF for the whole edition, cross-references
-  resolved.
+  the view and layout decide the routes and each route's leaf documents. A
+  per-entry layout (`one-entry-per-route` / `one-entry-per-file`, the flat
+  collection's `{slug}.pdf` deliverable) renders each document as its own
+  PDF (`MetanormaProcessor::DocumentPdf`: the document's compiled
+  presentation XML through the profile's XSL, identical to the document's
+  own PDF output). A `single-publication` or `grouped` layout (the
+  whole-publication envelope, an opt-in layout) renders
+  `MetanormaProcessor::EditionEnvelope`: the leaves composed through the
+  Metanorma document model (`Metanorma::<Flavor>::Document::Root`,
+  serialized with `to_xml` — no DOM surgery) — the collection's Relaton
+  record as the bibdata title/identifier/edition over the leaf's bibdata,
+  a preface carrying the table-of-contents placeholder clause the flavor's
+  XSL expands, one clause per part/leaf carrying the leaf model's sections
+  (a leaf that is itself a part is that clause; flat leaves sit directly
+  under the sections), leaf element ids qualified by the leaf entry id on
+  the model (targets and semx-ids following), leaf annexes at the
+  document-level annex — rendered by mn2pdf through the profile's XSL.
 - **`files.write`** writes the site directory (`_site/`, a directory
   model's contents copied entry by entry into the destination) and the PDF.
 
