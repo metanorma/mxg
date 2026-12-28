@@ -1,13 +1,18 @@
 # frozen_string_literal: true
 
+require "ceradoc"
+
 module NextGraph
   class MetanormaProcessor < Processor
     # Builds the collection graph (Metanorma::Document::Collection::Graph)
     # of a collection from its descriptor tree: the collection's Relaton
     # record, its parts' records and each part's parsed documents (the
-    # ceradoc document models). The spine follows the collection model —
-    # publication → edition → part → section → clause — as `contains`
-    # relations with order and role. A leaf document is a section node whose
+    # ceradoc document models). When parts are declared the spine follows
+    # the collection model — publication → edition → part → section →
+    # clause — as `contains` relations with order and role. With no parts
+    # declared the collection is flat: an optional publication node and one
+    # `document` node per document in declaration order, the documents'
+    # titles and identifiers read from their own headers. A leaf document's
     # payload reference is the leaf's target id; its anchored headings are
     # clause nodes (the anchor as an identity alias and metadata.anchor).
     # Numbers and titles come from the records and the documents' own
@@ -15,7 +20,17 @@ module NextGraph
     class CollectionGraph
       COLLECTION = Metanorma::Document::Collection
 
-      def initialize(bibdata:, parts:, documents:, collection:, edition:)
+      # the document header attributes carried on a document node (the
+      # ceradoc CoreModel document attributes), queryable by views and nav
+      # groups
+      DOCUMENT_ATTRIBUTE_KEYS = %w[
+        doctype docnumber docnumberx docidentifier docidentifierx status
+        edition revdate published-date language title-intro title-main
+        title-part committee committee-type mn-document-class
+      ].freeze
+
+      def initialize(bibdata: nil, parts: nil, documents: [], collection: "",
+                     edition: nil)
         @bibdata = bibdata
         @parts = Array(parts)
         @documents = Array(documents)
@@ -23,18 +38,16 @@ module NextGraph
         @edition = edition.to_s
         @nodes = []
         @relations = []
+        @header_attributes = {}.compare_by_identity
       end
 
       attr_reader :nodes, :relations
 
       def build
-        publication = build_publication
-        edition_node = build_edition(publication)
-        part_nodes = @parts.each_with_index.map do |record, index|
-          build_part(record, edition_node, index + 1)
-        end
-        @documents.each do |set|
-          attach_documents(set, find_part(set, part_nodes) || edition_node)
+        if @parts.any?
+          build_spine
+        else
+          build_flat
         end
         demote_shared_aliases
         COLLECTION::Graph.new(nodes: @nodes, relations: @relations,
@@ -58,31 +71,56 @@ module NextGraph
 
       def locale
         @locale ||= begin
-          value = Array(@bibdata.language).first.to_s
+          value = @bibdata ? Array(@bibdata.language).first.to_s : ""
+          value = first_document_attribute("language") if value.empty?
           value.empty? ? "en" : value
         end
       end
 
+      def first_document_attribute(key)
+        @documents.each do |set|
+          documents_of(set).each do |child|
+            next unless document_model?(child)
+
+            value = header_attributes(child.content)[key].to_s
+            return value unless value.empty?
+          end
+        end
+        ""
+      end
+
       def edition_value
-        @edition_value ||= @edition.empty? ? @bibdata.edition&.content.to_s : @edition
+        @edition_value ||= begin
+          value = @edition
+          value = @bibdata.edition&.content.to_s if value.empty? && @bibdata
+          value.to_s
+        end
       end
 
       def title_of(record, type)
+        return "" unless record
+
         Array(record.title).find { |t| t.type.to_s == type }&.content.to_s
       end
 
       def main_title(record)
+        return "" unless record
+
         value = title_of(record, "title-main")
-        value.empty? ? Array(record.title).first&.content.to_s : value
+        value.empty? ? Array(record.title).first&.content.to_s.to_s : value
       end
 
       def intro_title(record)
+        return "" unless record
+
         title_of(record, "title-intro")
       end
 
       def identifier_of(record)
+        return "" unless record
+
         list = Array(record.docidentifier)
-        (list.find(&:primary) || list.first)&.content.to_s
+        (list.find(&:primary) || list.first)&.content.to_s.to_s
       end
 
       def part_number(record)
@@ -90,21 +128,27 @@ module NextGraph
       end
 
       def published_date(record)
-        Array(record.date).find { |d| d.type.to_s == "published" }&.text.to_s
+        return "" unless record
+
+        Array(record.date).find { |d| d.type.to_s == "published" }&.text.to_s.to_s
       end
 
       def language_of(record)
+        return "" unless record
+
         Array(record.language).first.to_s
       end
 
       def organization_name
+        return "" unless @bibdata
+
         owner = Array(Array(@bibdata.copyright).first&.owner).first
         org = owner&.organization
         org = Array(org).first if org.is_a?(Array)
         return "" unless org
 
         abbreviation = org.abbreviation&.content.to_s
-        abbreviation.empty? ? Array(org.name).first&.content.to_s : abbreviation
+        abbreviation.empty? ? Array(org.name).first&.content.to_s.to_s : abbreviation
       end
 
       def graph_metadata
@@ -166,6 +210,20 @@ module NextGraph
 
       # --- spine ------------------------------------------------------------
 
+      def build_spine
+        raise ArgumentError,
+              "collection-graph: parts require a bibdata collection record" unless @bibdata
+
+        publication = build_publication
+        edition_node = build_edition(publication)
+        part_nodes = @parts.each_with_index.map do |record, index|
+          build_part(record, edition_node, index + 1)
+        end
+        @documents.each do |set|
+          attach_documents(set, find_part(set, part_nodes) || edition_node)
+        end
+      end
+
       def build_publication
         node(id: node_id(@collection), kind: "publication",
              title: main_title(@bibdata), canonical: canonical,
@@ -223,6 +281,109 @@ module NextGraph
         part_node
       end
 
+      # --- flat collection ---------------------------------------------------
+
+      # a flat collection has no spine: each document is a `document` node
+      # in declaration order, under the publication node when a collection
+      # record was supplied, otherwise at the root
+      def build_flat
+        publication = @bibdata ? build_publication : nil
+        order = 0
+        @documents.each do |set|
+          documents_of(set).each do |child|
+            next unless document_model?(child)
+
+            order += 1
+            document_node = build_document_node(child, order)
+            contains(publication, document_node, order: order,
+                     role: "document") if publication
+            attach_document(document_node, child)
+          end
+        end
+      end
+
+      def build_document_node(child, order)
+        document = child.content
+        header = header_attributes(document)
+        identifier = document_identifier(header)
+        key = document_key(child, header)
+        node(
+          id: node_id("document", key), kind: "document",
+          title: document_title(document, header),
+          canonical: canonical("document", key),
+          metadata: document_metadata(child, header, identifier, order),
+          variant: variant_of(language: header["language"].to_s),
+        )
+      end
+
+      # the document header's own attributes (ceradoc CoreModel Metadata)
+      def header_attributes(document)
+        @header_attributes[document] ||= begin
+          attrs = document.attributes
+          entries = attrs ? Array(attrs.entries) : []
+          entries.each_with_object({}) do |entry, map|
+            key = entry.key.to_s
+            next if key.empty? || entry.value.nil?
+
+            map[key] = entry.value.to_s
+          end
+        end
+      end
+
+      def document_title(document, header)
+        title = document.title.to_s.strip
+        return title unless title.empty?
+
+        language = header["language"].to_s
+        candidates = []
+        candidates << header["title-main-#{language}"] unless language.empty?
+        candidates << header["title-main"]
+        candidates << header["title"]
+        candidates.find { |value| !value.to_s.strip.empty? }.to_s
+      end
+
+      # the document's identifying attributes: docidentifier first, then
+      # docidentifierx, then the docnumber
+      def document_identifier(header)
+        %w[docidentifier docidentifierx docnumber].map { |key| header[key].to_s }
+          .find { |value| !value.empty? }.to_s
+      end
+
+      # the document node's identity key: from the header identifier, else
+      # the source target's own leaf segment
+      def document_key(child, header)
+        identifier = %w[docnumber docnumberx docidentifier docidentifierx]
+                     .map { |key| header[key].to_s }
+                     .find { |value| !value.empty? }.to_s
+        key = slug(identifier).downcase
+        key = slug(leaf_ref(child).to_s.split("/").last.to_s).downcase if key.empty?
+        key = slug(child.id.to_s.split("/").last.to_s).downcase if key.empty?
+        key
+      end
+
+      def document_metadata(child, header, identifier, order)
+        metadata = {}
+        DOCUMENT_ATTRIBUTE_KEYS.each do |key|
+          value = header[key].to_s
+          metadata[key] = value unless value.empty?
+        end
+        metadata["docidentifier"] = identifier unless identifier.empty?
+        metadata["published_date"] ||= metadata["published-date"] if metadata["published-date"]
+        metadata["manifest_index"] = order
+        source_id = child.attributes["source_id"].to_s
+        metadata["source_id"] = source_id unless source_id.empty?
+        child.attributes.each do |key, value|
+          name = key.to_s
+          next if %w[source_id relative_path flavor].include?(name)
+          next if metadata.key?(name)
+          next unless value.is_a?(String) || value.is_a?(Numeric) ||
+                      value == true || value == false
+
+          metadata[name] = value.to_s
+        end
+        metadata
+      end
+
       # --- documents ---------------------------------------------------------
 
       # the part a document set belongs to: the descriptor id prefixing its
@@ -250,6 +411,10 @@ module NextGraph
         set.kind.to_s == "metanorma:document-set@1" && set.children.any? ? set.children : [set]
       end
 
+      def document_model?(child)
+        child.content.is_a?(Ceradoc::CoreModel::DocumentElement)
+      end
+
       # a part with a single document is that document: the part node carries
       # the payload and the document's clauses; otherwise every document is
       # a section node under the part (or under the edition when no part
@@ -262,7 +427,7 @@ module NextGraph
         end
 
         documents.each_with_index.map do |child, index|
-          next nil unless child.content.respond_to?(:title)
+          next nil unless document_model?(child)
 
           section_node = build_section(child.content, child, parent, index + 1)
           contains(parent, section_node, order: index + 1, role: "section")
@@ -325,17 +490,20 @@ module NextGraph
                 ["#{parent_node.id}-#{slug(key)}",
                  "#{parent_node.identity.canonical}:#{key}"]
               end
+            metadata = {
+              "anchor" => anchor, "number" => number,
+              "heading_level" => depth,
+              "source_order" => order + 1,
+            }
+            if section_node.kind.to_s == "section"
+              metadata["part"] = section_node.metadata["part"]
+              metadata["section"] = section_node.metadata["number"]
+            end
             clause_node = node(
               id: clause_id, kind: "clause", title: child.title.to_s,
               canonical: clause_canonical,
               aliases: anchor.empty? ? [] : [anchor],
-              metadata: {
-                "anchor" => anchor, "number" => number,
-                "heading_level" => depth,
-                "part" => section_node.metadata["part"],
-                "section" => section_node.metadata["number"],
-                "source_order" => order + 1,
-              },
+              metadata: metadata,
               bindings: [binding(path: path, locator: "anchor:#{anchor}")],
             )
             order += 1

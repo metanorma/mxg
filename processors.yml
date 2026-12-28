@@ -138,16 +138,19 @@
           Build the collection graph (Metanorma::Document::Collection::Graph)
           of a descriptor tree from the collection's Relaton record, its
           parts' Relaton records and each part's parsed document set — the
-          spine publication → edition → part → section → clause, each leaf
-          document a section node whose payload reference is the leaf's
+          spine publication → edition → part → section → clause when parts
+          are declared; a flat graph of document nodes when no parts are
+          declared. Each leaf document's payload reference is the leaf's
           target id.
         input:
           bibdata:
             kind: relaton:bibdata@1
-            description: the collection's own Relaton record
+            optional: true
+            description: the collection's own Relaton record (optional for a flat collection)
           parts:
             kind: [relaton:bibdata@1]
-            description: the parts' Relaton records, in descriptor order
+            optional: true
+            description: the parts' Relaton records, in descriptor order (optional; no parts builds a flat graph)
           documents:
             kind: [metanorma:document-set@1, ceradoc:document@1]
             description: the parts' parsed document sets (or documents), in member order

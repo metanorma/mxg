@@ -249,7 +249,8 @@ module NextGraph
       ports.map do |port_name, port_hash|
         declaration = Config::Port.from_hash(port_hash)
         ProcessorInput.new(name: port_name, kinds: declaration.kind,
-                           description: declaration.description)
+                           description: declaration.description,
+                           optional: declaration.optional == true)
       end
     end
 

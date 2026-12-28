@@ -75,12 +75,14 @@ module NextGraph
     end
 
     # bind every declared input port to a target whose model kind the port
-    # ingests; an unbound port, an unknown port or a type mismatch is an error
+    # ingests; an unbound required port, an unknown port or a type mismatch
+    # is an error
     def check_ports(label, ports, given)
       names = ports.map(&:name)
       (names | given.keys).each do |port_name|
         if !given.key?(port_name)
-          @errors << "#{label}: input port #{port_name.inspect} is not bound"
+          port = ports.find { |p| p.name == port_name }
+          @errors << "#{label}: input port #{port_name.inspect} is not bound" unless port&.optional?
         elsif !names.include?(port_name)
           @errors << "#{label}: unknown input port #{port_name.inspect} (declared: #{names.join(', ')})"
         else
