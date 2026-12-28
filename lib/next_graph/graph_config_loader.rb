@@ -229,6 +229,8 @@ module NextGraph
     def merge_attributes(inherited, own)
       inherited_record = inherited.is_a?(GraphRecord) ? inherited : GraphRecord.from(inherited)
       own_record = own.is_a?(GraphRecord) ? own : GraphRecord.from(own)
+      return own_record unless inherited_record
+
       inherited_record.merge(own_record)
     end
 
