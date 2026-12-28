@@ -12,7 +12,7 @@ GIT
 GIT
   remote: https://github.com/metanorma/metanorma-iso.git
   revision: 3971ceef9dad8b4026d8ff6af8fa365716b6acb6
-  branch: feat/ceradoc-metadata-front-end
+  branch: feat/mxg-stack
   specs:
     metanorma-iso (3.5.76)
       asciidoctor
