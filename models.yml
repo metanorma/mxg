@@ -1,0 +1,1873 @@
+---
+schema_version: '1'
+id: models
+kinds:
+- kind: file:adoc
+  namespace: file
+  name: adoc
+  category: file-model
+  description: AsciiDoc file model — a plain AsciiDoc source file (.adoc)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/asciidoc
+- kind: file:md
+  namespace: file
+  name: md
+  category: file-model
+  description: Markdown file model — a Markdown source file (.md)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/markdown
+- kind: file:yaml
+  namespace: file
+  name: yaml
+  category: file-model
+  description: YAML file model — a YAML data file (.yaml / .yml)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/yaml
+- kind: file:json
+  namespace: file
+  name: json
+  category: file-model
+  description: JSON file model — a JSON data file (.json)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/json
+- kind: file:lml
+  namespace: file
+  name: lml
+  category: file-model
+  description: LutaML file model — a LutaML model (definitions .lml / .xsd) or instance
+    (.lml / .yaml / .json / .xml) file
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/vnd.metanorma.lml
+- kind: file:xml
+  namespace: file
+  name: xml
+  category: file-model
+  description: XML file model — a plain XML file (.xml)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/xml
+- kind: file:html
+  namespace: file
+  name: html
+  category: file-model
+  description: HTML file model — a plain HTML file (.html)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/html
+- kind: file:csv
+  namespace: file
+  name: csv
+  category: file-model
+  description: CSV file model — a comma-separated values table (.csv)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/csv
+- kind: file:xsd
+  namespace: file
+  name: xsd
+  category: file-model
+  description: XML Schema file model — an XML Schema source file (.xsd)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/xml
+- kind: file:exp
+  namespace: file
+  name: exp
+  category: file-model
+  description: EXPRESS source file model — an ISO 10303-11 EXPRESS schema source file
+    (.exp)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/vnd.metanorma.express
+- kind: file:xmi
+  namespace: file
+  name: xmi
+  category: file-model
+  description: XMI file model — an Enterprise Architect XMI export file (.xmi)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/vnd.omg.xmi+xml
+- kind: file:qea
+  namespace: file
+  name: qea
+  category: file-model
+  description: QEA file model — an Enterprise Architect QEA file (.qea)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/vnd.enterprise-architect.qea
+- kind: file:gml
+  namespace: file
+  name: gml
+  category: file-model
+  description: GML file model — a GML dictionary file (.gml)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/gml+xml
+- kind: file:svg
+  namespace: file
+  name: svg
+  category: file-model
+  description: SVG image file model (.svg)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: image/svg+xml
+- kind: file:png
+  namespace: file
+  name: png
+  category: file-model
+  description: PNG image file model (.png)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: image/png
+- kind: file:metanorma+adoc
+  namespace: file
+  name: metanorma+adoc
+  category: file-model
+  description: 'Metanorma AsciiDoc source file model — a Metanorma document source
+    (.adoc) with its include:: tree (sections, blocks, needs, provides); was metanorma:source-file@1'
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4; ~/src/mn/next-graph/processors.yml"
+  mime: text/vnd.metanorma.asciidoc
+- kind: file:metanorma+xml
+  namespace: file
+  name: metanorma+xml
+  category: file-model
+  description: Metanorma XML file model — the semantic XML serialization of the document
+    model (root <bipm-standard> for the bipm flavour); was metanorma:xml@1
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4; ~/src/mn/next-graph/processors.yml"
+  mime: application/vnd.metanorma+xml
+- kind: file:metanorma+html
+  namespace: file
+  name: metanorma+html
+  category: file-model
+  description: Metanorma HTML file model — the rendered HTML document; was metanorma:html@1
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4; ~/src/mn/next-graph/processors.yml"
+  mime: text/vnd.metanorma.html
+- kind: file:metanorma+pdf
+  namespace: file
+  name: metanorma+pdf
+  category: file-model
+  description: Metanorma PDF file model — the rendered PDF document (the publication PDF of a collection, or a document's)
+  defined_in: "~/src/mn/next-graph/processors.yml (metanorma.collection-pdf)"
+  mime: application/pdf
+- kind: file:liquid+adoc
+  namespace: file
+  name: liquid+adoc
+  category: file-model
+  description: Liquid adoc template file model — a Liquid template that generates
+    AsciiDoc
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4; ~/src/mn/next-graph/2-bipm-si-brochure-includes/"
+  mime: text/vnd.metanorma.liquid+asciidoc
+- kind: file:liquid+md
+  namespace: file
+  name: liquid+md
+  category: file-model
+  description: Liquid md template file model — a Liquid template that generates Markdown
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/vnd.metanorma.liquid+markdown
+- kind: file:liquid+json
+  namespace: file
+  name: liquid+json
+  category: file-model
+  description: Liquid json template file model — a Liquid template that generates
+    JSON
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/vnd.metanorma.liquid+json
+- kind: file:liquid+yaml
+  namespace: file
+  name: liquid+yaml
+  category: file-model
+  description: Liquid yaml template file model — a Liquid template that generates
+    YAML
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: application/vnd.metanorma.liquid+yaml
+- kind: ceradoc:document@1
+  namespace: ceradoc
+  name: document
+  version: '1'
+  category: document-model
+  description: 'Ceradoc document model — the ceradoc CoreModel document: sections,
+    blocks, bibliography, needs/provides (what ceradoc.parse and ceradoc.incorporate
+    produce)'
+  defined_in: 'ceradoc gem: lib/ceradoc/core_model; ~/src/mn/next-graph/processors.yml'
+- kind: metanorma:collection@1
+  namespace: metanorma
+  name: collection
+  version: '1'
+  category: collection-model
+  description: Collection model node — the collection root of the input model tree;
+    children are the data-source model nodes
+  defined_in: "~/src/mn/next-graph/README.md; ~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md
+    §4.1, §4.9"
+- kind: metanorma:document@1
+  namespace: metanorma
+  name: document
+  version: '1'
+  category: document-model
+  description: Metanorma document model (documents are models too) — bibdata + typed
+    content objects; self-declared in the adoc header
+  defined_in: "~/src/mn/next-graph/README.md; ~/src/mn/standoc-models/bipm/models/BipmStandardDocument.lml"
+- kind: metanorma:doc@1
+  namespace: metanorma
+  name: doc
+  version: '1'
+  category: document-model
+  description: Document model, spec-demo spelling (names the same model as metanorma:document@1
+    — naming drift flagged in REVIEW.md item 4)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    ~/src/mn/collection-demo/modspec-demo/needs-provides/document.adoc"
+- kind: metanorma:clause@1
+  namespace: metanorma
+  name: clause
+  version: '1'
+  category: content-object
+  description: Clause content object
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/sections/ClauseSection.lml"
+- kind: metanorma:term@1
+  namespace: metanorma
+  name: term
+  version: '1'
+  category: content-object
+  description: Term content object
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: metanorma:bib@1
+  namespace: metanorma
+  name: bib
+  version: '1'
+  category: content-object
+  description: Bibliographic content object
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: metanorma:req@1
+  namespace: metanorma
+  name: req
+  version: '1'
+  category: content-object
+  description: Requirement object (requirement text role resolution)
+  defined_in: "~/src/mn/collection-demo/modspec-demo/roles.yml"
+- kind: metanorma:needs@1
+  namespace: metanorma
+  name: needs
+  version: '1'
+  category: graph-interface
+  description: 'Graph-object/process needs map: <kind> → [typed need]'
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.9"
+- kind: metanorma:provides@1
+  namespace: metanorma
+  name: provides
+  version: '1'
+  category: graph-interface
+  description: 'Graph-object/process provides map: <kind> → [graph object]'
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.9"
+- kind: metanorma:anchor@1
+  namespace: metanorma
+  name: anchor
+  version: '1'
+  category: reference
+  description: 'Referenceable anchor {id} — the need (xref) and the provide (anchored node) share this class'
+  defined_in: "~/src/mn/next-graph/lib/next_graph/processors/metanorma/anchor.rb"
+- kind: metanorma:bib-entry@1
+  namespace: metanorma
+  name: bib-entry
+  version: '1'
+  category: reference
+  description: 'Referenceable bibliographic entry {id} — the citation need and the bibliography entry provide share this class'
+  defined_in: "~/src/mn/next-graph/lib/next_graph/processors/metanorma/bib_entry.rb"
+- kind: metanorma:provenance@1
+  namespace: metanorma
+  name: provenance
+  version: '1'
+  category: graph-interface
+  description: Provenance {format, method} — recorded, not part of the model
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.9"
+- kind: metanorma:file-set@1
+  namespace: metanorma
+  name: file-set
+  version: '1'
+  category: output-model
+  description: File-set model (adapter output)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:node-set@1
+  namespace: metanorma
+  name: node-set
+  version: '1'
+  category: output-model
+  description: Node-set model (config load output)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:clause-model-set@1
+  namespace: metanorma
+  name: clause-model-set
+  version: '1'
+  category: output-model
+  description: Parsed AsciiDoc clause-model set
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:collection-graph@1
+  namespace: metanorma
+  name: collection-graph
+  version: '1'
+  category: collection-model
+  description: 'Collection graph — the Metanorma::Document::Collection::Graph: typed information nodes (publication, edition, part, section, clause) and ordered contains relations, with identity, locale variants, source bindings and payload references'
+  defined_in: 'metanorma 3.6.17 gem: lib/metanorma/document/collection/graph.rb; ~/src/mn/next-graph/lib/next_graph/processors/metanorma/collection_graph.rb'
+- kind: metanorma:require-set@1
+  namespace: metanorma
+  name: require-set
+  version: '1'
+  category: output-model
+  description: Open requires set (unfilled needs)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:collection-presentation@1
+  namespace: metanorma
+  name: collection-presentation
+  version: '1'
+  category: output-model
+  description: Collection presentation model (routes, nav, pages)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:collection-xml@1
+  namespace: metanorma
+  name: collection-xml
+  version: '1'
+  category: output-model
+  description: Metanorma XML — collection (documents-inline)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:presentation-xml@1
+  namespace: metanorma
+  name: presentation-xml
+  version: '1'
+  category: output-model
+  description: Presentation XML
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:html-set@1
+  namespace: metanorma
+  name: html-set
+  version: '1'
+  category: output-model
+  description: Rendered HTML set
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: metanorma:yaml-load@1
+  namespace: metanorma
+  name: yaml-load
+  version: '1'
+  category: process-type
+  description: 'Process: YAML load'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:fs-read@1
+  namespace: metanorma
+  name: fs-read
+  version: '1'
+  category: process-type
+  description: 'Process: filesystem read (file set)'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:ceradoc-parse@1
+  namespace: metanorma
+  name: ceradoc-parse
+  version: '1'
+  category: process-type
+  description: 'Process: ceradoc AsciiDoc parse (clause models)'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:glossarist-load@1
+  namespace: metanorma
+  name: glossarist-load
+  version: '1'
+  category: process-type
+  description: 'Process: Glossarist concept load'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:modspec-load@1
+  namespace: metanorma
+  name: modspec-load
+  version: '1'
+  category: process-type
+  description: 'Process: ModSpec suite load'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:collection-stitch@1
+  namespace: metanorma
+  name: collection-stitch
+  version: '1'
+  category: process-type
+  description: 'Process: stitch document models into the collection graph'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:relaton-fetch@1
+  namespace: metanorma
+  name: relaton-fetch
+  version: '1'
+  category: process-type
+  description: 'Process: Relaton bibliography fetch'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:collection-present@1
+  namespace: metanorma
+  name: collection-present
+  version: '1'
+  category: process-type
+  description: 'Process: collection presentation model'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:metanorma-xml@1
+  namespace: metanorma
+  name: metanorma-xml
+  version: '1'
+  category: process-type
+  description: 'Process: document/collection model → Metanorma XML'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:metanorma-presentation@1
+  namespace: metanorma
+  name: metanorma-presentation
+  version: '1'
+  category: process-type
+  description: 'Process: Metanorma XML → presentation XML'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:metanorma-html@1
+  namespace: metanorma
+  name: metanorma-html
+  version: '1'
+  category: process-type
+  description: 'Process: presentation XML → HTML'
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/pipeline.rb"
+- kind: metanorma:site-spa@1
+  namespace: metanorma
+  name: site-spa
+  version: '1'
+  category: output-model
+  description: 'Collection site SPA bundle — the Metanorma::Document::SiteModel::SpaSerializer output: the index.html shell, site-bundle.json, per-route data chunks and the Vue runtime assets'
+  defined_in: 'metanorma 3.6.17 gem: lib/metanorma/document/site_model/spa_serializer.rb; ~/src/mn/next-graph/lib/next_graph/actions/metanorma_collection_site.rb'
+- kind: metanorma:site-static@1
+  namespace: metanorma
+  name: site-static
+  version: '1'
+  category: output-model
+  description: 'Collection site static bundle — the Metanorma::Document::SiteModel::StaticSerializer output: one self-contained HTML page per route (left navigation tree, right in-document contents)'
+  defined_in: 'metanorma 3.6.17 gem: lib/metanorma/document/site_model/static_serializer.rb; ~/src/mn/next-graph/lib/next_graph/actions/metanorma_collection_site.rb'
+- kind: edoxen:action@1
+  namespace: edoxen
+  name: action
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Action model
+  defined_in: "~/src/edoxen/edoxen-model/models/action.lutaml"
+- kind: edoxen:action-type@1
+  namespace: edoxen
+  name: action-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ActionType model
+  defined_in: "~/src/edoxen/edoxen-model/models/action_type.lutaml"
+- kind: edoxen:agenda@1
+  namespace: edoxen
+  name: agenda
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Agenda model
+  defined_in: "~/src/edoxen/edoxen-model/models/agenda.lutaml"
+- kind: edoxen:agenda-item@1
+  namespace: edoxen
+  name: agenda-item
+  version: '1'
+  category: edoxen-model
+  description: Edoxen AgendaItem model
+  defined_in: "~/src/edoxen/edoxen-model/models/agenda_item.lutaml"
+- kind: edoxen:agenda-item-kind@1
+  namespace: edoxen
+  name: agenda-item-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen AgendaItemKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/agenda_item_kind.lutaml"
+- kind: edoxen:agenda-item-outcome@1
+  namespace: edoxen
+  name: agenda-item-outcome
+  version: '1'
+  category: edoxen-model
+  description: Edoxen AgendaItemOutcome model
+  defined_in: "~/src/edoxen/edoxen-model/models/agenda_item_outcome.lutaml"
+- kind: edoxen:agenda-status@1
+  namespace: edoxen
+  name: agenda-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen AgendaStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/agenda_status.lutaml"
+- kind: edoxen:approval@1
+  namespace: edoxen
+  name: approval
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Approval model
+  defined_in: "~/src/edoxen/edoxen-model/models/approval.lutaml"
+- kind: edoxen:approval-degree@1
+  namespace: edoxen
+  name: approval-degree
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ApprovalDegree model
+  defined_in: "~/src/edoxen/edoxen-model/models/approval_degree.lutaml"
+- kind: edoxen:approval-type@1
+  namespace: edoxen
+  name: approval-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ApprovalType model
+  defined_in: "~/src/edoxen/edoxen-model/models/approval_type.lutaml"
+- kind: edoxen:attendance@1
+  namespace: edoxen
+  name: attendance
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Attendance model
+  defined_in: "~/src/edoxen/edoxen-model/models/attendance.lutaml"
+- kind: edoxen:attendance-response@1
+  namespace: edoxen
+  name: attendance-response
+  version: '1'
+  category: edoxen-model
+  description: Edoxen AttendanceResponse model
+  defined_in: "~/src/edoxen/edoxen-model/models/attendance_response.lutaml"
+- kind: edoxen:attendance-role@1
+  namespace: edoxen
+  name: attendance-role
+  version: '1'
+  category: edoxen-model
+  description: Edoxen AttendanceRole model
+  defined_in: "~/src/edoxen/edoxen-model/models/attendance_role.lutaml"
+- kind: edoxen:body@1
+  namespace: edoxen
+  name: body
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Body model — a committee, subcommittee, working group, or other
+    organised body that owns meetings and decisions.
+  defined_in: "~/src/edoxen/edoxen-model/models/body.lutaml"
+- kind: edoxen:body-register@1
+  namespace: edoxen
+  name: body-register
+  version: '1'
+  category: edoxen-model
+  description: Edoxen BodyRegister model — authoritative register of Bodies (committees,
+    subcommittees, working groups).
+  defined_in: "~/src/edoxen/edoxen-model/models/body_register.lutaml"
+- kind: edoxen:body-vocabulary-entry@1
+  namespace: edoxen
+  name: body-vocabulary-entry
+  version: '1'
+  category: edoxen-model
+  description: Edoxen BodyVocabularyEntry model — one entry in a per-dataset body_vocabulary
+    list (1.0, TODO.refactor/1.0-design).
+  defined_in: "~/src/edoxen/edoxen-model/models/body_vocabulary_entry.lutaml"
+- kind: edoxen:component-kind@1
+  namespace: edoxen
+  name: component-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ComponentKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/component_kind.lutaml"
+- kind: edoxen:consideration@1
+  namespace: edoxen
+  name: consideration
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Consideration model
+  defined_in: "~/src/edoxen/edoxen-model/models/consideration.lutaml"
+- kind: edoxen:consideration-type@1
+  namespace: edoxen
+  name: consideration-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ConsiderationType model
+  defined_in: "~/src/edoxen/edoxen-model/models/consideration_type.lutaml"
+- kind: edoxen:contact@1
+  namespace: edoxen
+  name: contact
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Contact model — VCARD-like abstract contact.
+  defined_in: "~/src/edoxen/edoxen-model/models/contact.lutaml"
+- kind: edoxen:contact-identifier@1
+  namespace: edoxen
+  name: contact-identifier
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ContactIdentifier model — one polymorphic external identifier
+    for a Contact.
+  defined_in: "~/src/edoxen/edoxen-model/models/contact_identifier.lutaml"
+- kind: edoxen:contact-identifier-kind@1
+  namespace: edoxen
+  name: contact-identifier-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ContactIdentifierKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/contact_identifier_kind.lutaml"
+- kind: edoxen:contact-method@1
+  namespace: edoxen
+  name: contact-method
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ContactMethod model — one polymorphic communication channel.
+  defined_in: "~/src/edoxen/edoxen-model/models/contact_method.lutaml"
+- kind: edoxen:contact-method-kind@1
+  namespace: edoxen
+  name: contact-method-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ContactMethodKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/contact_method_kind.lutaml"
+- kind: edoxen:contact-register@1
+  namespace: edoxen
+  name: contact-register
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ContactRegister model — registry of Contacts, indexed by scoped
+    URN.
+  defined_in: "~/src/edoxen/edoxen-model/models/contact_register.lutaml"
+- kind: edoxen:date-range@1
+  namespace: edoxen
+  name: date-range
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DateRange model
+  defined_in: "~/src/edoxen/edoxen-model/models/date_range.lutaml"
+- kind: edoxen:date-time-range@1
+  namespace: edoxen
+  name: date-time-range
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DateTimeRange model — start + end pair with sub-day precision.
+  defined_in: "~/src/edoxen/edoxen-model/models/date_time_range.lutaml"
+- kind: edoxen:deadline@1
+  namespace: edoxen
+  name: deadline
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Deadline model
+  defined_in: "~/src/edoxen/edoxen-model/models/deadline.lutaml"
+- kind: edoxen:decision@1
+  namespace: edoxen
+  name: decision
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Decision model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision.lutaml"
+- kind: edoxen:decision-collection@1
+  namespace: edoxen
+  name: decision-collection
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionCollection model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_collection.lutaml"
+- kind: edoxen:decision-date@1
+  namespace: edoxen
+  name: decision-date
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionDate model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_date.lutaml"
+- kind: edoxen:decision-date-type@1
+  namespace: edoxen
+  name: decision-date-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionDateType model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_date_type.lutaml"
+- kind: edoxen:decision-kind@1
+  namespace: edoxen
+  name: decision-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_kind.lutaml"
+- kind: edoxen:decision-metadata@1
+  namespace: edoxen
+  name: decision-metadata
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionMetadata model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_metadata.lutaml"
+- kind: edoxen:decision-relation@1
+  namespace: edoxen
+  name: decision-relation
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionRelation model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_relation.lutaml"
+- kind: edoxen:decision-relation-type@1
+  namespace: edoxen
+  name: decision-relation-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionRelationType model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_relation_type.lutaml"
+- kind: edoxen:decision-status@1
+  namespace: edoxen
+  name: decision-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DecisionStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/decision_status.lutaml"
+- kind: edoxen:declaration@1
+  namespace: edoxen
+  name: declaration
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Declaration model — a formal declaration made by one or more
+    meeting members.
+  defined_in: "~/src/edoxen/edoxen-model/models/declaration.lutaml"
+- kind: edoxen:declaration-kind@1
+  namespace: edoxen
+  name: declaration-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen DeclarationKind model — discriminates the two BS 0:2006 declaration
+    types.
+  defined_in: "~/src/edoxen/edoxen-model/models/declaration_kind.lutaml"
+- kind: edoxen:entity-ref@1
+  namespace: edoxen
+  name: entity-ref
+  version: '1'
+  category: edoxen-model
+  description: Edoxen EntityRef model — a typed cross-reference between entities.
+  defined_in: "~/src/edoxen/edoxen-model/models/entity_ref.lutaml"
+- kind: edoxen:extension-attribute@1
+  namespace: edoxen
+  name: extension-attribute
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ExtensionAttribute model — one typed key/value pair within a
+    MeetingExtension.
+  defined_in: "~/src/edoxen/edoxen-model/models/extension_attribute.lutaml"
+- kind: edoxen:host-ref@1
+  namespace: edoxen
+  name: host-ref
+  version: '1'
+  category: edoxen-model
+  description: Edoxen HostRef model
+  defined_in: "~/src/edoxen/edoxen-model/models/host_ref.lutaml"
+- kind: edoxen:host-type@1
+  namespace: edoxen
+  name: host-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen HostType model
+  defined_in: "~/src/edoxen/edoxen-model/models/host_type.lutaml"
+- kind: edoxen:localized-name@1
+  namespace: edoxen
+  name: localized-name
+  version: '1'
+  category: edoxen-model
+  description: Edoxen LocalizedName model — one language-specific value of a translatable
+    Name field.
+  defined_in: "~/src/edoxen/edoxen-model/models/localized_name.lutaml"
+- kind: edoxen:localized-string@1
+  namespace: edoxen
+  name: localized-string
+  version: '1'
+  category: edoxen-model
+  description: Edoxen LocalizedString model — one language-specific value of a translatable
+    String field.
+  defined_in: "~/src/edoxen/edoxen-model/models/localized_string.lutaml"
+- kind: edoxen:location@1
+  namespace: edoxen
+  name: location
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Location model — Superseded by the Venue hierarchy (venue.lutaml,
+    physical_venue.lutaml, virtual_venue.lutaml).
+  defined_in: "~/src/edoxen/edoxen-model/models/location.lutaml"
+- kind: edoxen:meeting@1
+  namespace: edoxen
+  name: meeting
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Meeting model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting.lutaml"
+- kind: edoxen:meeting-collection@1
+  namespace: edoxen
+  name: meeting-collection
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingCollection model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_collection.lutaml"
+- kind: edoxen:meeting-collection-metadata@1
+  namespace: edoxen
+  name: meeting-collection-metadata
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingCollectionMetadata model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_collection_metadata.lutaml"
+- kind: edoxen:meeting-component@1
+  namespace: edoxen
+  name: meeting-component
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingComponent model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_component.lutaml"
+- kind: edoxen:meeting-extension@1
+  namespace: edoxen
+  name: meeting-extension
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingExtension model — the profile mechanism (ISO 8601-2 §15).
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_extension.lutaml"
+- kind: edoxen:meeting-identifier@1
+  namespace: edoxen
+  name: meeting-identifier
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingIdentifier model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_identifier.lutaml"
+- kind: edoxen:meeting-relation@1
+  namespace: edoxen
+  name: meeting-relation
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingRelation model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_relation.lutaml"
+- kind: edoxen:meeting-relation-type@1
+  namespace: edoxen
+  name: meeting-relation-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingRelationType model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_relation_type.lutaml"
+- kind: edoxen:meeting-series@1
+  namespace: edoxen
+  name: meeting-series
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingSeries model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_series.lutaml"
+- kind: edoxen:meeting-status@1
+  namespace: edoxen
+  name: meeting-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_status.lutaml"
+- kind: edoxen:meeting-type@1
+  namespace: edoxen
+  name: meeting-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MeetingType model
+  defined_in: "~/src/edoxen/edoxen-model/models/meeting_type.lutaml"
+- kind: edoxen:minutes@1
+  namespace: edoxen
+  name: minutes
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Minutes model
+  defined_in: "~/src/edoxen/edoxen-model/models/minutes.lutaml"
+- kind: edoxen:minutes-section@1
+  namespace: edoxen
+  name: minutes-section
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MinutesSection model
+  defined_in: "~/src/edoxen/edoxen-model/models/minutes_section.lutaml"
+- kind: edoxen:motion@1
+  namespace: edoxen
+  name: motion
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Motion model
+  defined_in: "~/src/edoxen/edoxen-model/models/motion.lutaml"
+- kind: edoxen:motion-status@1
+  namespace: edoxen
+  name: motion-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen MotionStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/motion_status.lutaml"
+- kind: edoxen:name@1
+  namespace: edoxen
+  name: name
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Name model — structured personal/organisational name.
+  defined_in: "~/src/edoxen/edoxen-model/models/name.lutaml"
+- kind: edoxen:officer@1
+  namespace: edoxen
+  name: officer
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Officer model
+  defined_in: "~/src/edoxen/edoxen-model/models/officer.lutaml"
+- kind: edoxen:officer-role@1
+  namespace: edoxen
+  name: officer-role
+  version: '1'
+  category: edoxen-model
+  description: Edoxen OfficerRole model
+  defined_in: "~/src/edoxen/edoxen-model/models/officer_role.lutaml"
+- kind: edoxen:participation-status@1
+  namespace: edoxen
+  name: participation-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ParticipationStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/participation_status.lutaml"
+- kind: edoxen:person@1
+  namespace: edoxen
+  name: person
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Person model — a Contact that is specifically an individual
+    human.
+  defined_in: "~/src/edoxen/edoxen-model/models/person.lutaml"
+- kind: edoxen:physical-venue@1
+  namespace: edoxen
+  name: physical-venue
+  version: '1'
+  category: edoxen-model
+  description: Edoxen PhysicalVenue model — Ruby-only type marker for a Venue with
+    kind == "physical".
+  defined_in: "~/src/edoxen/edoxen-model/models/physical_venue.lutaml"
+- kind: edoxen:recurrence@1
+  namespace: edoxen
+  name: recurrence
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Recurrence model
+  defined_in: "~/src/edoxen/edoxen-model/models/recurrence.lutaml"
+- kind: edoxen:recurrence-by-day@1
+  namespace: edoxen
+  name: recurrence-by-day
+  version: '1'
+  category: edoxen-model
+  description: Edoxen RecurrenceByDay model
+  defined_in: "~/src/edoxen/edoxen-model/models/recurrence_by_day.lutaml"
+- kind: edoxen:recurrence-freq@1
+  namespace: edoxen
+  name: recurrence-freq
+  version: '1'
+  category: edoxen-model
+  description: Edoxen RecurrenceFreq model
+  defined_in: "~/src/edoxen/edoxen-model/models/recurrence_freq.lutaml"
+- kind: edoxen:reference@1
+  namespace: edoxen
+  name: reference
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Reference model
+  defined_in: "~/src/edoxen/edoxen-model/models/reference.lutaml"
+- kind: edoxen:resolution-type@1
+  namespace: edoxen
+  name: resolution-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ResolutionType model — Superseded by decision_kind.lutaml.
+  defined_in: "~/src/edoxen/edoxen-model/models/resolution_type.lutaml"
+- kind: edoxen:schedule-item@1
+  namespace: edoxen
+  name: schedule-item
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ScheduleItem model — Superseded by the MeetingComponent hierarchy
+    (meeting_component.lutaml, component_localization.lutaml).
+  defined_in: "~/src/edoxen/edoxen-model/models/schedule_item.lutaml"
+- kind: edoxen:schedule-item-localization@1
+  namespace: edoxen
+  name: schedule-item-localization
+  version: '1'
+  category: edoxen-model
+  description: Edoxen ScheduleItemLocalization model — Superseded by component_localization.lutaml.
+  defined_in: "~/src/edoxen/edoxen-model/models/schedule_item_localization.lutaml"
+- kind: edoxen:source-url@1
+  namespace: edoxen
+  name: source-url
+  version: '1'
+  category: edoxen-model
+  description: Edoxen SourceUrl model — Per-language canonical source URL (e.g.
+  defined_in: "~/src/edoxen/edoxen-model/models/source_url.lutaml"
+- kind: edoxen:source-url-kind@1
+  namespace: edoxen
+  name: source-url-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen SourceUrlKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/source_url_kind.lutaml"
+- kind: edoxen:statement@1
+  namespace: edoxen
+  name: statement
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Statement model — one remark made by one or more meeting members
+    on a topic or a minutes section.
+  defined_in: "~/src/edoxen/edoxen-model/models/statement.lutaml"
+- kind: edoxen:statement-kind@1
+  namespace: edoxen
+  name: statement-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen StatementKind model — discriminates the three BS 0:2006 statement
+    types.
+  defined_in: "~/src/edoxen/edoxen-model/models/statement_kind.lutaml"
+- kind: edoxen:structured-identifier@1
+  namespace: edoxen
+  name: structured-identifier
+  version: '1'
+  category: edoxen-model
+  description: Edoxen StructuredIdentifier model
+  defined_in: "~/src/edoxen/edoxen-model/models/structured_identifier.lutaml"
+- kind: edoxen:topic@1
+  namespace: edoxen
+  name: topic
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Topic model
+  defined_in: "~/src/edoxen/edoxen-model/models/topic.lutaml"
+- kind: edoxen:topic-asset@1
+  namespace: edoxen
+  name: topic-asset
+  version: '1'
+  category: edoxen-model
+  description: Edoxen TopicAsset model
+  defined_in: "~/src/edoxen/edoxen-model/models/topic_asset.lutaml"
+- kind: edoxen:topic-document@1
+  namespace: edoxen
+  name: topic-document
+  version: '1'
+  category: edoxen-model
+  description: Edoxen TopicDocument model
+  defined_in: "~/src/edoxen/edoxen-model/models/topic_document.lutaml"
+- kind: edoxen:topic-status@1
+  namespace: edoxen
+  name: topic-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen TopicStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/topic_status.lutaml"
+- kind: edoxen:url@1
+  namespace: edoxen
+  name: url
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Url model — URL with a kind (access / report) and an optional
+    format hint.
+  defined_in: "~/src/edoxen/edoxen-model/models/url.lutaml"
+- kind: edoxen:url-kind@1
+  namespace: edoxen
+  name: url-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen UrlKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/url_kind.lutaml"
+- kind: edoxen:venue@1
+  namespace: edoxen
+  name: venue
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Venue model — polymorphic by discriminator, flat on the wire.
+  defined_in: "~/src/edoxen/edoxen-model/models/venue.lutaml"
+- kind: edoxen:venue-kind@1
+  namespace: edoxen
+  name: venue-kind
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VenueKind model
+  defined_in: "~/src/edoxen/edoxen-model/models/venue_kind.lutaml"
+- kind: edoxen:venue-register@1
+  namespace: edoxen
+  name: venue-register
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VenueRegister model — registry of Venues, indexed by scoped
+    URN.
+  defined_in: "~/src/edoxen/edoxen-model/models/venue_register.lutaml"
+- kind: edoxen:virtual-feature@1
+  namespace: edoxen
+  name: virtual-feature
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VirtualFeature model
+  defined_in: "~/src/edoxen/edoxen-model/models/virtual_feature.lutaml"
+- kind: edoxen:virtual-venue@1
+  namespace: edoxen
+  name: virtual-venue
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VirtualVenue model — Ruby-only type marker for a Venue with
+    kind == "virtual".
+  defined_in: "~/src/edoxen/edoxen-model/models/virtual_venue.lutaml"
+- kind: edoxen:visibility@1
+  namespace: edoxen
+  name: visibility
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Visibility model
+  defined_in: "~/src/edoxen/edoxen-model/models/visibility.lutaml"
+- kind: edoxen:vote-record@1
+  namespace: edoxen
+  name: vote-record
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VoteRecord model
+  defined_in: "~/src/edoxen/edoxen-model/models/vote_record.lutaml"
+- kind: edoxen:vote-type@1
+  namespace: edoxen
+  name: vote-type
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VoteType model
+  defined_in: "~/src/edoxen/edoxen-model/models/vote_type.lutaml"
+- kind: edoxen:voting@1
+  namespace: edoxen
+  name: voting
+  version: '1'
+  category: edoxen-model
+  description: Edoxen Voting model
+  defined_in: "~/src/edoxen/edoxen-model/models/voting.lutaml"
+- kind: edoxen:voting-counts@1
+  namespace: edoxen
+  name: voting-counts
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VotingCounts model
+  defined_in: "~/src/edoxen/edoxen-model/models/voting_counts.lutaml"
+- kind: edoxen:voting-method@1
+  namespace: edoxen
+  name: voting-method
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VotingMethod model
+  defined_in: "~/src/edoxen/edoxen-model/models/voting_method.lutaml"
+- kind: edoxen:voting-outcome@1
+  namespace: edoxen
+  name: voting-outcome
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VotingOutcome model
+  defined_in: "~/src/edoxen/edoxen-model/models/voting_outcome.lutaml"
+- kind: edoxen:voting-status@1
+  namespace: edoxen
+  name: voting-status
+  version: '1'
+  category: edoxen-model
+  description: Edoxen VotingStatus model
+  defined_in: "~/src/edoxen/edoxen-model/models/voting_status.lutaml"
+- kind: edoxen:decision-collection-schema@1
+  namespace: edoxen
+  name: decision-collection-schema
+  version: '1'
+  category: edoxen-model
+  description: JSON Schema for the DecisionCollection instance format (YAML)
+  defined_in: "~/src/edoxen/edoxen-model/schema/decision-collection.yaml"
+- kind: relaton:bibitem@1
+  namespace: relaton
+  name: bibitem
+  version: '1'
+  category: relaton-model
+  description: Relaton bibliographic item (Relaton::Bib::Bibitem)
+  defined_in: 'relaton 3.1.61 gem: lib/relaton/bib/model/bibitem.rb'
+- kind: relaton:bibdata@1
+  namespace: relaton
+  name: bibdata
+  version: '1'
+  category: relaton-model
+  description: Relaton bibliographic data block (Bibdata)
+  defined_in: 'relaton 3.1.61 gem: lib/relaton/bib/model/bibdata.rb'
+- kind: relaton:bibitem-set@1
+  namespace: relaton
+  name: bibitem-set
+  version: '1'
+  category: relaton-model
+  description: Bibliographic item set (Relaton fetch output)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: relaton:bipm@1
+  namespace: relaton
+  name: bipm
+  version: '1'
+  category: relaton-model
+  description: BIPM bibliographic item (BipmBibliographicItem)
+  defined_in: "~/src/relaton/relaton-models/bipm/models/BipmBibliographicItem.lml"
+- kind: relaton:iso@1
+  namespace: relaton
+  name: iso
+  version: '1'
+  category: relaton-model
+  description: Relaton ISO profile sub-namespace
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: relaton:ccsds@1
+  namespace: relaton
+  name: ccsds
+  version: '1'
+  category: relaton-model
+  description: Relaton CCSDS profile sub-namespace
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: pubid:pfs@1
+  namespace: pubid
+  name: pfs
+  version: '1'
+  category: pubid-model
+  description: Pubid PFS grammar
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    ~/src/pubid/pubid/lib/pubid/bsi_pfs"
+- kind: modspec:suite@1
+  namespace: modspec
+  name: suite
+  version: '1'
+  category: modspec-model
+  description: OGC ModSpec suite (Modspec::Suite)
+  defined_in: 'modspec 0.2.6 gem: lib/modspec/suite.rb'
+- kind: modspec:normative-statement@1
+  namespace: modspec
+  name: normative-statement
+  version: '1'
+  category: modspec-model
+  description: ModSpec normative statement (Modspec::NormativeStatement)
+  defined_in: 'modspec 0.2.6 gem: lib/modspec/normative_statement.rb'
+- kind: modspec:conformance-class@1
+  namespace: modspec
+  name: conformance-class
+  version: '1'
+  category: modspec-model
+  description: ModSpec conformance class (Modspec::ConformanceClass)
+  defined_in: 'modspec 0.2.6 gem: lib/modspec/conformance_class.rb'
+- kind: modspec:conformance-test@1
+  namespace: modspec
+  name: conformance-test
+  version: '1'
+  category: modspec-model
+  description: ModSpec conformance test (Modspec::ConformanceTest)
+  defined_in: 'modspec 0.2.6 gem: lib/modspec/conformance_test.rb'
+- kind: modspec:identifier@1
+  namespace: modspec
+  name: identifier
+  version: '1'
+  category: modspec-model
+  description: ModSpec identifier (Modspec::Identifier)
+  defined_in: 'modspec 0.2.6 gem: lib/modspec/identifier.rb'
+- kind: glossarist:managed-concept@3
+  namespace: glossarist
+  name: managed-concept
+  version: '3'
+  category: glossarist-model
+  description: Glossarist V3 managed concept (Glossarist::V3::ManagedConcept)
+  defined_in: 'glossarist 2.14.21 gem: lib/glossarist/v3/managed_concept.rb; glossarist
+    2.14.21 gem: data/concept-model/glossarist.ttl; ~/src/glossarist/concept-model/models/concepts/ManagedConcept.lutaml'
+- kind: glossarist:localized-concept@3
+  namespace: glossarist
+  name: localized-concept
+  version: '3'
+  category: glossarist-model
+  description: Glossarist V3 localized concept (Glossarist::V3::LocalizedConcept)
+  defined_in: 'glossarist 2.14.21 gem: lib/glossarist/v3/localized_concept.rb'
+- kind: glossarist:concept-system@3
+  namespace: glossarist
+  name: concept-system
+  version: '3'
+  category: glossarist-model
+  description: Glossarist V3 concept system (Glossarist::V3::ConceptSystem)
+  defined_in: 'glossarist 2.14.21 gem: lib/glossarist/v3/concept_system.rb'
+- kind: glossarist:concept-set@1
+  namespace: glossarist
+  name: concept-set
+  version: '1'
+  category: glossarist-model
+  description: Glossarist concept set (glossarist-load output)
+  defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: glossarist:managed-concept@2
+  namespace: glossarist
+  name: managed-concept
+  version: '2'
+  category: glossarist-model
+  description: Glossarist V2 managed concept
+  defined_in: 'glossarist 2.14.21 gem: lib/glossarist/v2'
+- kind: revix:revision-history@1
+  namespace: revix
+  name: revision-history
+  version: '1'
+  category: revix-model
+  description: RevisionHistory (revisions, amendments)
+  defined_in: "~/src/mn/revix/lib/revix/revix.lml"
+- kind: revix:revision@1
+  namespace: revix
+  name: revision
+  version: '1'
+  category: revix-model
+  description: Revision (date, edition, contributor, amend)
+  defined_in: "~/src/mn/revix/lib/revix/revix.lml"
+- kind: revix:amend@1
+  namespace: revix
+  name: amend
+  version: '1'
+  category: revix-model
+  description: Amendment (description, location, classification, change)
+  defined_in: "~/src/mn/revix/lib/revix/revix.lml"
+- kind: express:collection@1
+  namespace: express
+  name: collection
+  version: '1'
+  category: express-model
+  description: EXPRESS schema collection (Expressir::Model::Repository)
+  defined_in: 'expressir 2.5.30 gem: lib/expressir/model/repository.rb'
+- kind: express:schema@1
+  namespace: express
+  name: schema
+  version: '1'
+  category: express-model
+  description: EXPRESS schema (express:schema@1)
+  defined_in: 'expressir 2.5.30 gem: lib/expressir/schema_manifest.rb; lib/expressir/express'
+- kind: express:schema-manifest@1
+  namespace: express
+  name: schema-manifest
+  version: '1'
+  category: express-model
+  description: EXPRESS schema manifest (Expressir::SchemaManifest — schemas.yaml)
+  defined_in: 'expressir 2.5.30 gem: lib/expressir/schema_manifest.rb; expressir 2.5.30
+    gem: lib/expressir/manifest.rb'
+- kind: lml:document@2
+  namespace: lml
+  name: document
+  version: '2'
+  category: lml-model
+  description: 'LutaML Model Language document (lml: 2 envelope)'
+  defined_in: "~/src/mn/lutaml-model; lutaml 0.12.x gem: lib/lutaml/lml"
+- kind: xmi:model@20161101
+  namespace: xmi
+  name: model
+  version: '20161101'
+  category: vocabulary
+  description: XMI/UML model (dated version)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-uml"
+- kind: xsd:schema@1.0
+  namespace: xsd
+  name: schema
+  version: '1.0'
+  category: vocabulary
+  description: XML Schema 1.0 (lutaml-xsd)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-xsd gem"
+- kind: xsd:schema@1.1
+  namespace: xsd
+  name: schema
+  version: '1.1'
+  category: vocabulary
+  description: XML Schema 1.1 (lutaml-xsd)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-xsd gem"
+- kind: jsonschema:dialect@2020-12
+  namespace: jsonschema
+  name: dialect
+  version: 2020-12
+  category: vocabulary
+  description: JSON Schema dialect 2020-12
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: metaschema:model@1.0
+  namespace: metaschema
+  name: model
+  version: '1.0'
+  category: vocabulary
+  description: OSCAL Metaschema model
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: genericode:codelist@1.0
+  namespace: genericode
+  name: codelist
+  version: '1.0'
+  category: vocabulary
+  description: OASIS Code List (genericode)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: openapi:document@3.0
+  namespace: openapi
+  name: document
+  version: '3.0'
+  category: vocabulary
+  description: OpenAPI document 3.0 (lutaml-openapi)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-openapi gem; ~/src/mn/metanorma-plugin-openapi"
+- kind: openapi:document@3.1
+  namespace: openapi
+  name: document
+  version: '3.1'
+  category: vocabulary
+  description: OpenAPI document 3.1 (lutaml-openapi)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-openapi gem"
+- kind: asyncapi:document@2
+  namespace: asyncapi
+  name: document
+  version: '2'
+  category: vocabulary
+  description: AsyncAPI document 2 (lutaml-asyncapi)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-asyncapi gem; ~/src/mn/metanorma-plugin-asyncapi"
+- kind: asyncapi:document@3
+  namespace: asyncapi
+  name: document
+  version: '3'
+  category: vocabulary
+  description: AsyncAPI document 3 (lutaml-asyncapi)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-asyncapi gem"
+- kind: gml:dictionary@3.2
+  namespace: gml
+  name: dictionary
+  version: '3.2'
+  category: vocabulary
+  description: GML dictionary (ogc-gml / lutaml_gml_dictionary)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: uml:model@2
+  namespace: uml
+  name: model
+  version: '2'
+  category: vocabulary
+  description: UML model (lutaml-uml)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    lutaml-uml gem"
+- kind: plantuml:diagram@1
+  namespace: plantuml
+  name: diagram
+  version: '1'
+  category: vocabulary
+  description: PlantUML diagram source — a file path; etassia renders it to SVG
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1;
+    ~/src/mn/metanorma-plugin-plantuml; ~/src/etassia"
+- kind: datastruct:data@1
+  namespace: datastruct
+  name: data
+  version: '1'
+  category: vocabulary
+  description: Raw JSON/YAML data (data2text/yaml2text/json2text)
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1"
+- kind: acme:requirement@1
+  namespace: acme
+  name: requirement
+  version: '1'
+  category: vocabulary
+  description: 'User-defined namespace example (namespaces: {acme: ./} → requirement.lml)'
+  defined_in: "~/src/mn/collection-demo/modspec-demo/user-schema/requirement.lml"
+- kind: standoc:standard-document@1
+  namespace: standoc
+  name: standard-document
+  version: '1'
+  category: standoc-model
+  description: 'Standoc StandardDocument model — document root: sections, blocks,
+    inline, terms, metadata'
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/StandardDocument.lml"
+- kind: standoc:basic-document@1
+  namespace: standoc
+  name: basic-document
+  version: '1'
+  category: standoc-model
+  description: BasicDocument model — shared base of every document model
+  defined_in: "~/src/mn/standoc-models/standoc/models/basic_document/BasicDocument.lml"
+- kind: standoc:bipm-standard-document@1
+  namespace: standoc
+  name: bipm-standard-document
+  version: '1'
+  category: standoc-model
+  description: bipm flavour document model (BipmStandardDocument) — overlay on the
+    standoc model
+  defined_in: "~/src/mn/standoc-models/bipm/models/BipmStandardDocument.lml"
+- kind: standoc:bsi-standard-document@1
+  namespace: standoc
+  name: bsi-standard-document
+  version: '1'
+  category: standoc-model
+  description: bsi flavour document model (BsiStandardDocument) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/bsi/models/BsiStandardDocument.lml"
+- kind: standoc:cc-document@1
+  namespace: standoc
+  name: cc-document
+  version: '1'
+  category: standoc-model
+  description: cc flavour document model (CcDocument) — overlay on the standoc model
+  defined_in: "~/src/mn/standoc-models/cc/models/CcDocument.lml"
+- kind: standoc:csa-normal-document@1
+  namespace: standoc
+  name: csa-normal-document
+  version: '1'
+  category: standoc-model
+  description: csa flavour document model (Csand_StandardDocument) — overlay on the
+    standoc model
+  defined_in: "~/src/mn/standoc-models/csa/models/Csand_NormalDocument.lml"
+- kind: standoc:gb-document@1
+  namespace: standoc
+  name: gb-document
+  version: '1'
+  category: standoc-model
+  description: gb flavour document model (gb document model) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/gb/models/document.lml"
+- kind: standoc:ieee-standard-document@1
+  namespace: standoc
+  name: ieee-standard-document
+  version: '1'
+  category: standoc-model
+  description: ieee flavour document model (IeeeStandardDocument) — overlay on the
+    standoc model
+  defined_in: "~/src/mn/standoc-models/ieee/models/IeeeStandardDocument.lml"
+- kind: standoc:iho-standard-document@1
+  namespace: standoc
+  name: iho-standard-document
+  version: '1'
+  category: standoc-model
+  description: iho flavour document model (IhoStandardDocument) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/iho/models/IhoStandardDocument.lml"
+- kind: standoc:iso-standard-document@1
+  namespace: standoc
+  name: iso-standard-document
+  version: '1'
+  category: standoc-model
+  description: iso flavour document model (IsoStandardDocument) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/iso/models/IsoStandardDocument.lml"
+- kind: standoc:itu-standard-document@1
+  namespace: standoc
+  name: itu-standard-document
+  version: '1'
+  category: standoc-model
+  description: itu flavour document model (ItuStandardDocument) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/itu/models/ItuStandardDocument.lml"
+- kind: standoc:m3aawg-document@1
+  namespace: standoc
+  name: m3aawg-document
+  version: '1'
+  category: standoc-model
+  description: m3aawg flavour document model (M3aawgDocument) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/m3aawg/models/M3aawg_M3aawgDocument.lml"
+- kind: standoc:offering-document@1
+  namespace: standoc
+  name: offering-document
+  version: '1'
+  category: standoc-model
+  description: mpfa flavour document model (OfferingDocument) — overlay on the standoc
+    model
+  defined_in: "~/src/mn/standoc-models/mpfa/models/OfferingDoc_OfferingDocument.lml"
+- kind: standoc:nist-standard-document@1
+  namespace: standoc
+  name: nist-standard-document
+  version: '1'
+  category: standoc-model
+  description: nist flavour document model (nist standard document model) — overlay
+    on the standoc model
+  defined_in: "~/src/mn/standoc-models/nist/models/nist-standard-document.lml"
+- kind: standoc:ogc-standard-document@1
+  namespace: standoc
+  name: ogc-standard-document
+  version: '1'
+  category: standoc-model
+  description: ogc flavour document model (OGC_StandardDocument) — overlay on the
+    standoc model
+  defined_in: "~/src/mn/standoc-models/ogc/models/OGC_StandardDocument.lml"
+- kind: standoc:ribose-standard-document@1
+  namespace: standoc
+  name: ribose-standard-document
+  version: '1'
+  category: standoc-model
+  description: ribose flavour document model (Rsd_StandardDocument) — overlay on the
+    standoc model
+  defined_in: "~/src/mn/standoc-models/ribose/models/Rsd_StandardDocument.lml"
+- kind: standoc:un-document@1
+  namespace: standoc
+  name: un-document
+  version: '1'
+  category: standoc-model
+  description: un flavour document model (UnDocument) — overlay on the standoc model
+  defined_in: "~/src/mn/standoc-models/un/models/UnDocument.lml"
+- kind: standoc:figure-block@1
+  namespace: standoc
+  name: figure-block
+  version: '1'
+  category: standoc-model
+  description: StandardFigureBlock — figure block (source, name, number, key)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardFigureBlock.lml"
+- kind: standoc:table-block@1
+  namespace: standoc
+  name: table-block
+  version: '1'
+  category: standoc-model
+  description: StandardTableBlock — table block (colgroup, source, number)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardTableBlock.lml"
+- kind: relaton:bibliographic-item@1
+  namespace: relaton
+  name: bibliographic-item
+  version: '1'
+  category: relaton-model
+  description: Relaton base BibliographicItem model (RelBib base)
+  defined_in: "~/src/relaton/relaton-models/relaton/models/BibliographicItem.lml"
+- kind: relaton:contributor@1
+  namespace: relaton
+  name: contributor
+  version: '1'
+  category: relaton-model
+  description: Relaton Contributor model
+  defined_in: "~/src/relaton/relaton-models/relaton/models/Contributor.lml"
+- kind: relaton:document-identifier@1
+  namespace: relaton
+  name: document-identifier
+  version: '1'
+  category: relaton-model
+  description: Relaton DocumentIdentifier model
+  defined_in: "~/src/relaton/relaton-models/relaton/models/DocumentIdentifier.lml"
+- kind: relaton:document-relation@1
+  namespace: relaton
+  name: document-relation
+  version: '1'
+  category: relaton-model
+  description: Relaton DocumentRelation model
+  defined_in: "~/src/relaton/relaton-models/relaton/models/DocumentRelation.lml"
+- kind: relaton:document-status@1
+  namespace: relaton
+  name: document-status
+  version: '1'
+  category: relaton-model
+  description: Relaton DocumentStatus model
+  defined_in: "~/src/relaton/relaton-models/relaton/models/DocumentStatus.lml"
+- kind: relaton:edition@1
+  namespace: relaton
+  name: edition
+  version: '1'
+  category: relaton-model
+  description: Relaton Edition model
+  defined_in: "~/src/relaton/relaton-models/relaton/models/Edition.lml"
+- kind: relaton:localized-string@1
+  namespace: relaton
+  name: localized-string
+  version: '1'
+  category: relaton-model
+  description: Relaton LocalizedString model
+  defined_in: "~/src/relaton/relaton-models/relaton/models/LocalizedString.lml"
+- kind: relaton:bibindex@1
+  namespace: relaton
+  name: bibindex
+  version: '1'
+  category: relaton-model
+  description: Relaton BibliographicIndex — an ordered reference list (bibitems +
+    collation/grouping)
+  defined_in: "~/src/relaton/relaton-models/citation/models/BibliographicIndex.lml"
+- kind: pubid:bipm@2
+  namespace: pubid
+  name: bipm
+  version: '2'
+  category: pubid-grammar
+  description: BIPM identifier grammar (PubidBipm, edition 2) — SI Brochure, MEP,
+    Guide, meetings, Metrologia, committees
+  defined_in: "~/src/pubid/pubid-grammar/grammars/bipm.parg; ~/src/pubid/pubid-grammar/artifacts/bipm.json"
+- kind: ladl:label-style@1
+  namespace: ladl
+  name: label-style
+  version: '1'
+  category: ladl-model
+  description: LADL LabelStyle profile (MN 112) — labellers, sequences, templates,
+    contexts; instance spec/fixtures/iso_iec_label_style.lml
+  defined_in: "~/src/kaleidl/kaleidl/lib/kaleidl/label_style.rb; ~/src/kaleidl/kaleidl/spec/fixtures/iso_iec_label_style.lml"
+- kind: metanorma:figure@1
+  namespace: metanorma
+  name: figure
+  version: '1'
+  category: content-object
+  description: Figure content object (source image or diagram model, name, note)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardFigureBlock.lml"
+- kind: metanorma:table@1
+  namespace: metanorma
+  name: table
+  version: '1'
+  category: content-object
+  description: Table content object (colgroup, source data, number)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardTableBlock.lml"
+- kind: datastruct:csv@1
+  namespace: datastruct
+  name: csv
+  version: '1'
+  category: vocabulary
+  description: CSV data table — comma-separated-values tabular data rendered as a
+    table
+  defined_in: "~/src/mn/sota-roadmap/collection-config-query-outputs-spec.md §4.1
+    (datastruct); ~/src/mn/metanorma-plugin-datastruct"
+- kind: metanorma:section@1
+  namespace: metanorma
+  name: section
+  version: '1'
+  category: content-object
+  description: Section content object (clause / annex / section hierarchy of the document
+    model)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/sections"
+- kind: metanorma:block@1
+  namespace: metanorma
+  name: block
+  version: '1'
+  category: content-object
+  description: Block content object (paragraph, figure, table, sourcecode, formula,
+    note, example, …)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block"
+- kind: mermaid:diagram@1
+  namespace: mermaid
+  name: diagram
+  version: '1'
+  category: vocabulary
+  description: Mermaid diagram source — a file path; etassia renders it to SVG (like
+    plantuml)
+  defined_in: "~/src/etassia/etassia-grammar/mermaid/mermaid.parg"
+- kind: metanorma:annex@1
+  namespace: metanorma
+  name: annex
+  version: '1'
+  category: content-object
+  description: Annex section content object (AnnexSection) — annex/appendix section
+    of the document
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/sections/AnnexSection.lml"
+- kind: metanorma:paragraph@1
+  namespace: metanorma
+  name: paragraph
+  version: '1'
+  category: content-object
+  description: Paragraph block content object (StandardParagraphBlock)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardParagraphBlock.lml"
+- kind: metanorma:formula@1
+  namespace: metanorma
+  name: formula
+  version: '1'
+  category: content-object
+  description: Formula block content object (StandardFormulaBlock / FormulaBlock)
+    — a mathematical expression block
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardFormulaBlock.lml;
+    ~/src/mn/standoc-models/standoc/models/basic_document/block/FormulaBlock.lml"
+- kind: metanorma:math@1
+  namespace: metanorma
+  name: math
+  version: '1'
+  category: content-object
+  description: Inline math / MathML (StandardStemElement, MathML) — stem math or MathML
+    value
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/elements/StandardStemElement.lml;
+    ~/src/mn/standoc-models/grammars/basicdoc-models/models/inline/text/MathML.lml"
+- kind: glossarist:concept@3
+  namespace: glossarist
+  name: concept
+  version: '3'
+  category: glossarist-model
+  description: 'Glossarist Concept — terminological entry: designations, definition,
+    domain (concept-model)'
+  defined_in: "~/src/glossarist/concept-model/models/concepts/Concept.lutaml; ~/src/glossarist/concept-model/schemas/v3/concept.yaml"
+- kind: glossarist:designation@3
+  namespace: glossarist
+  name: designation
+  version: '3'
+  category: glossarist-model
+  description: Glossarist Designation — a name under which a managed term is known
+    (concept-model)
+  defined_in: "~/src/glossarist/concept-model/models/concepts/Designation.lutaml"
+- kind: glossarist:concept-source@3
+  namespace: glossarist
+  name: concept-source
+  version: '3'
+  category: glossarist-model
+  description: Glossarist ConceptSource — bibliographic source of a term (concept-model)
+  defined_in: "~/src/glossarist/concept-model/models/concepts/ConceptSource.lutaml"
+- kind: iho:validation-check@1
+  namespace: iho
+  name: validation-check
+  version: '1'
+  category: vocabulary
+  description: User-defined LML schema example (IHO S-102 validation checks) — custom
+    LML model + LML instance data
+  defined_in: "~/src/mn/S-102-Product-Specification/sources_S158/1.0.0/data/iho_s102_check.lml;
+    ~/src/mn/S-102-Product-Specification/sources_S158/1.0.0/data/data_s102_check.lml"
+- kind: metanorma:lutaml-express@1
+  namespace: metanorma
+  name: lutaml-express
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-diagram@1
+  namespace: metanorma
+  name: lutaml-diagram
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-ea-xmi@1
+  namespace: metanorma
+  name: lutaml-ea-xmi
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-ea-uml@1
+  namespace: metanorma
+  name: lutaml-ea-uml
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-gml-dictionary@1
+  namespace: metanorma
+  name: lutaml-gml-dictionary
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-xsd@1
+  namespace: metanorma
+  name: lutaml-xsd
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-jsonschema@1
+  namespace: metanorma
+  name: lutaml-jsonschema
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:lutaml-data@1
+  namespace: metanorma
+  name: lutaml-data
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-lutaml)
+  defined_in: "~/src/mn/metanorma-plugin-lutaml"
+- kind: metanorma:datastruct@1
+  namespace: metanorma
+  name: datastruct
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-datastruct)
+  defined_in: "~/src/mn/metanorma-plugin-datastruct"
+- kind: metanorma:openapi@1
+  namespace: metanorma
+  name: openapi
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-openapi)
+  defined_in: "~/src/mn/metanorma-plugin-openapi"
+- kind: metanorma:asyncapi@1
+  namespace: metanorma
+  name: asyncapi
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-asyncapi)
+  defined_in: "~/src/mn/metanorma-plugin-asyncapi"
+- kind: metanorma:glossarist@1
+  namespace: metanorma
+  name: glossarist
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-glossarist)
+  defined_in: "~/src/mn/metanorma-plugin-glossarist"
+- kind: metanorma:plantuml@1
+  namespace: metanorma
+  name: plantuml
+  version: '1'
+  category: process-type
+  description: Plugin processor rewritten as a graph process (metanorma-plugin-plantuml)
+  defined_in: "~/src/mn/metanorma-plugin-plantuml"
+- kind: metanorma:expressir-parse@1
+  namespace: metanorma
+  name: expressir-parse
+  version: '1'
+  category: process-type
+  description: 'Process: EXPRESS parse (expressir model tree + remarks carrying AsciiDoc
+    document text)'
+  defined_in: 'expressir 2.5.30 gem: lib/expressir; ~/src/mn/metanorma-plugin-lutaml/lib/metanorma/plugin/lutaml/express_remark_adapter.rb'
+- kind: express:plain-schema-set@1
+  namespace: express
+  name: plain-schema-set
+  version: '1'
+  category: express-model
+  description: Set of exported plain EXPRESS schema files
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_export.rb"
+- kind: metanorma:document-set@1
+  namespace: metanorma
+  name: document-set
+  version: '1'
+  category: document-model
+  description: Ordered set of Metanorma documents (metanorma:document-set@1)
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_schema_documents.rb"
+- kind: file:liquid+html
+  namespace: file
+  name: liquid+html
+  category: file-model
+  description: Liquid HTML template file model — a Liquid template that generates HTML
+  defined_in: "~/src/mn/next-graph/models.yml"
+  mime: text/vnd.metanorma.liquid+html

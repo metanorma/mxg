@@ -1,0 +1,626 @@
+# processors.yml — the processor catalogue: every processor, its methods,
+# and each method's input ports (kinds), output port (kind) and args
+# options.
+#
+# A workflow step (processes.yml) names a processor and calls one of its
+# methods, binds each input port to the target it requires, and names the
+# target its `output` produces:
+#
+#   - processor: metanorma
+#     method: html
+#     input:
+#       document: si-brochure-en-document
+#     output: si-brochure-en-html
+#
+# A target is a model node id — a data-source model from input.yml, or a
+# target a step produces. The kinds are declared here, once: each method's
+# input ports say which kinds they accept; its single output port says
+# which kind the produced target has. The step never repeats a kind;
+# validate checks the target's kind (declared in `models:`) against the
+# method's output-port kind and every input edge against the input-port
+# kind. The step may pass method options in `args`, omitted when there is
+# nothing to pass.
+#
+# DECLARATION SHAPE
+#   processors:
+  #     - name:         the name a step's `processor:` uses
+  #       description:  what the tool is
+  #       methods:      method name → declaration
+  #         description: what the method does
+  #         input:      port name → {kind, description}
+  #         output:     output name → {kind, description}  (one output port:
+  #                     the step's `output` target is the node it produces)
+  #         args:       option name → {type, default, description}
+  #
+  # `kind` is a kind reference from models.yml (ceradoc:document@1, …);
+  # a list of kinds means the port accepts any of them. Arg types:
+  # string | boolean | integer | path | enum (with `values`).
+  #
+  # The CWL shape: the method (processor + method) is the typed process that
+  # declares its inputs, output and options; the step runs it, wiring
+  # targets to ports. validate / plan type-check every edge against these
+  # declarations.
+
+  schema_version: "1"
+  id: processors
+
+  processors:
+  - name: metanorma
+    description: >
+      The Metanorma toolchain: compile a document model into the Metanorma
+      output the user asks for.
+    methods:
+      html:
+        description: >
+          Compile the document model into the Metanorma HTML document.
+        input:
+          document:
+            kind: [ceradoc:document@1, standoc:bipm-standard-document@1]
+            description: the document model
+        output:
+          html:
+            kind: file:metanorma+html
+            description: the Metanorma HTML document
+        args:
+          validate:
+            type: boolean
+            default: true
+            description: validate the document model before compiling
+          base_dir:
+            type: path
+            description: the base directory for relative includes (default the document's directory)
+
+      preprocess:
+        description: >
+          Expand the document's LutaML/EXPRESS and data2text template
+          blocks through the real Metanorma/LutaML preprocessors bound to
+          the graph's Expressir schema collection, into concrete AsciiDoc.
+        input:
+          document:
+            kind: file:metanorma+adoc
+            description: the source document with template blocks
+          collection:
+            kind: express:collection@1
+            description: the Expressir schema collection
+        output:
+          document:
+            kind: file:metanorma+adoc
+            description: the preprocessed AsciiDoc document
+        args:
+          base_dir:
+            type: path
+            description: the base directory for relative includes (default the document's directory)
+
+      preprocess-documents:
+        description: >
+          Expand every document in a metanorma:document-set@1 through the
+          real Metanorma/LutaML preprocessors bound to the graph's Expressir
+          collection.
+        input:
+          documents:
+            kind: metanorma:document-set@1
+            description: the document set to preprocess
+          collection:
+            kind: express:collection@1
+            description: the Expressir schema collection
+        output:
+          documents:
+            kind: metanorma:document-set@1
+            description: the preprocessed document set
+        args:
+          base_dir:
+            type: path
+            description: base directory for relative includes
+
+      compile-documents:
+        description: >
+          Compile every document in a metanorma:document-set@1 — or a single
+          ceradoc document model — to Metanorma HTML (and XML).
+        input:
+          documents:
+            kind: [metanorma:document-set@1, ceradoc:document@1]
+            description: the document set (or document model) to compile
+        output:
+          html:
+            kind: metanorma:html-set@1
+            description: the compiled HTML document set
+        args:
+          validate:
+            type: boolean
+            default: true
+            description: validate each document before compiling
+          base_dir:
+            type: path
+            description: base directory for relative includes (default the document directory)
+
+      collection-graph:
+        description: >
+          Build the collection graph (Metanorma::Document::Collection::Graph)
+          of a descriptor tree from the collection's Relaton record, its
+          parts' Relaton records and each part's parsed document set — the
+          spine publication → edition → part → section → clause, each leaf
+          document a section node whose payload reference is the leaf's
+          target id.
+        input:
+          bibdata:
+            kind: relaton:bibdata@1
+            description: the collection's own Relaton record
+          parts:
+            kind: [relaton:bibdata@1]
+            description: the parts' Relaton records, in descriptor order
+          documents:
+            kind: [metanorma:document-set@1, ceradoc:document@1]
+            description: the parts' parsed document sets (or documents), in member order
+          configuration:
+            kind: [file:yaml]
+            description: the rendering configuration (declares the collection and edition scope)
+        output:
+          graph:
+            kind: metanorma:collection-graph@1
+            description: the collection graph
+
+      collection-site:
+        description: >
+          Render the collection's site through the Metanorma
+          document-collection pipeline — the collection graph, the rendering
+          configuration (views, layouts, outputs, profiles) and the compiled
+          HTML of the leaf documents as the site payloads; the `output` arg
+          names the site output (site_spa, site_static).
+        input:
+          graph:
+            kind: metanorma:collection-graph@1
+            description: the collection graph
+          configuration:
+            kind: [file:yaml]
+            description: the rendering configuration (views, layouts, outputs, profiles)
+          html:
+            kind: [metanorma:html-set@1]
+            description: the compiled HTML sets of the leaf documents (site payloads)
+        output:
+          site:
+            kind: [metanorma:site-spa@1, metanorma:site-static@1]
+            description: the rendered site bundle
+        args:
+          output:
+            type: string
+            description: the site output the configuration declares (site_spa, site_static)
+
+      collection-pdf:
+        description: >
+          Render the collection's publication PDF (the complete edition)
+          through the Metanorma document-collection pipeline: the view and
+          layout decide the route's leaf documents; the envelope composes
+          their presentation XML under the collection's Relaton record — one
+          clause per part, one per leaf — and renders it through the
+          flavor's XSL-FO stylesheet.
+        input:
+          graph:
+            kind: metanorma:collection-graph@1
+            description: the collection graph
+          configuration:
+            kind: [file:yaml]
+            description: the rendering configuration (views, layouts, outputs, profiles)
+          html:
+            kind: [metanorma:html-set@1]
+            description: the compiled HTML sets of the leaf documents (presentation XML)
+          bibdata:
+            kind: relaton:bibdata@1
+            description: the collection's Relaton record (the edition bibdata)
+        output:
+          pdf:
+            kind: file:metanorma+pdf
+            description: the publication PDF
+        args:
+          output:
+            type: string
+            description: the pdf output the configuration declares (complete_edition)
+
+  - name: ceradoc
+    description: >
+      The ceradoc document model: parse AsciiDoc into the document graph and
+      resolve its include:: directives.
+    methods:
+      parse:
+        description: >
+          Parse a document source file into the document model graph node —
+          sections, blocks and bibliography, with the native needs and
+          provides read out of the content. With resolve_includes the
+          include:: tree is spliced in.
+        input:
+          source:
+            kind: file:metanorma+adoc
+            description: the .adoc source file
+        output:
+          document:
+            kind: ceradoc:document@1
+            description: the ceradoc document model (includes resolved)
+        args:
+          resolve_includes:
+            type: boolean
+            default: true
+            description: "resolve include:: directives inline"
+          missing_include:
+            type: enum
+            values: [error, warn, silent, passthrough]
+            default: error
+            description: policy for a missing include target
+          max_depth:
+            type: integer
+            default: 64
+            description: maximum include nesting depth
+          allow_unsafe:
+            type: boolean
+            default: false
+            description: disable path-traversal protection for includes
+
+      parse-documents:
+        description: >
+          Parse every document source in the port into its ceradoc document
+          model and collect the models into one metanorma:document-set@1 —
+          each document keeps its needs and provides.
+        input:
+          sources:
+            kind: [file:metanorma+adoc]
+            description: the .adoc source files
+        output:
+          documents:
+            kind: metanorma:document-set@1
+            description: the ceradoc document models, one per source
+        args:
+          resolve_includes:
+            type: boolean
+            default: true
+            description: "resolve include:: directives inline"
+          missing_include:
+            type: enum
+            values: [error, warn, silent, passthrough]
+            default: error
+            description: policy for a missing include target
+          max_depth:
+            type: integer
+            default: 64
+            description: maximum include nesting depth
+          allow_unsafe:
+            type: boolean
+            default: false
+            description: disable path-traversal protection for includes
+
+      incorporate:
+        description: >
+          Incorporate the include documents into the root document at its
+          include:: sites, in include order — the bipm document model.
+        input:
+          document:
+            kind: ceradoc:document@1
+            description: "the root document model (its include:: directives are the sites)"
+          includes:
+            kind: ceradoc:document@1
+            description: the include documents, in include order
+        output:
+          document:
+            kind: standoc:bipm-standard-document@1
+            description: the bipm flavour document model
+
+      attach:
+        description: >
+          Attach generated model documents (e.g. EXPRESS schema clauses) to a
+          document model, carrying their needs and provides into the
+          document's resolution scope.
+        input:
+          document:
+            kind: ceradoc:document@1
+            description: the document model to attach to
+          attachments:
+            kind: [file:metanorma+adoc, ceradoc:document@1]
+            description: the generated attachment model(s)
+        output:
+          document:
+            kind: ceradoc:document@1
+            description: the document model with its attachments
+
+  - name: expressir
+    description: >
+      EXPRESS (ISO 10303-11) parser: the schema model, with remarks carrying
+      embedded AsciiDoc document text.
+    methods:
+      parse:
+        description: >
+          Parse an EXPRESS file into the schema model — schema → entity →
+          attribute tree; remarks / remark_items carry the embedded
+          AsciiDoc text.
+        input:
+          source:
+            kind: file:exp
+            description: the .exp source file
+        output:
+          schema:
+            kind: express:schema@1
+            description: the EXPRESS schema model
+      collection:
+        description: >
+          Parse an EXPRESS schema manifest into the Expressir repository —
+          the collection of schemas the manifest declares.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the schema manifest
+        output:
+          collection:
+            kind: express:collection@1
+            description: the Expressir repository collection
+      schema:
+        description: >
+          Select one schema by id from the Expressir collection.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          schema:
+            kind: express:schema@1
+            description: the selected EXPRESS schema model
+        args:
+          schema_id:
+            type: string
+            description: the schema id to select
+      clause:
+        description: >
+          Convert one EXPRESS schema model into its Metanorma AsciiDoc
+          clause model, with the tagged remarks and object anchors.
+        input:
+          schema:
+            kind: express:schema@1
+            description: the EXPRESS schema model
+        output:
+          clause:
+            kind: file:metanorma+adoc
+            description: the schema's Metanorma clause
+      clauses:
+        description: >
+          Convert every schema in an Expressir collection into the
+          Metanorma AsciiDoc clause model.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          clauses:
+            kind: file:metanorma+adoc
+            description: the Metanorma clauses for the collection's schemas
+      export:
+        description: >
+          Export every schema in an Expressir collection as a plain EXPRESS
+          schema file under a plain_schemas set.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          schemas:
+            kind: express:plain-schema-set@1
+            description: the exported plain EXPRESS schema set
+        args:
+          source_root:
+            type: path
+            description: schema source root used to preserve the exported relative layout
+      schema-documents:
+        description: >
+          Render one Metanorma AsciiDoc schema document per Expressir schema
+          through a real Liquid template.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+          template:
+            kind: file:liquid+adoc
+            description: the Liquid schema-document template
+        output:
+          documents:
+            kind: metanorma:document-set@1
+            description: the generated schema document set
+  - name: lutaml
+    description: >
+      The LutaML plugin family (metanorma-plugin-lutaml): source file →
+      LutaML model.
+    methods:
+      express:
+        description: EXPRESS schema source (.exp) → schema model.
+        input:
+          source: {kind: file:exp, description: the .exp source file}
+        output:
+          schema: {kind: express:schema@1, description: the EXPRESS schema model}
+      diagram:
+        description: LutaML-UML diagram source (.lutaml) → LutaML model.
+        input:
+          source: {kind: file:lml, description: the .lutaml source file}
+        output:
+          model: {kind: lml:document@2, description: the LutaML diagram model}
+      ea-xmi:
+        description: Enterprise Architect XMI export → UML model.
+        input:
+          source: {kind: file:xmi, description: the XMI source file}
+        output:
+          model: {kind: uml:model@2, description: the UML model}
+      ea-uml:
+        description: Enterprise Architect UML model (XMI, QEA, LUR) → UML model.
+        input:
+          source: {kind: [file:xmi, file:qea], description: the EA UML source file}
+        output:
+          model: {kind: uml:model@2, description: the UML model}
+      gml-dictionary:
+        description: GML dictionary → GML dictionary model.
+        input:
+          source: {kind: file:gml, description: the GML dictionary file}
+        output:
+          dictionary: {kind: gml:dictionary@3.2, description: the GML dictionary model}
+      xsd:
+        description: XML Schema → XSD schema model.
+        input:
+          source: {kind: file:xsd, description: the .xsd source file}
+        output:
+          schema: {kind: xsd:schema@1.1, description: the XML Schema model}
+      jsonschema:
+        description: JSON Schema → JSON Schema dialect model.
+        input:
+          source: {kind: file:json, description: the JSON Schema source file}
+        output:
+          schema: {kind: jsonschema:dialect@2020-12, description: the JSON Schema model}
+      data:
+        description: >
+          LutaML data — definitions (.lml or .xsd) and instances
+          (.lml / .yaml / .json / .xml) — rendered through a Liquid
+          template.
+        input:
+          definitions:
+            kind: [file:lml, file:xsd]
+            description: the definitions file (LutaML model or XSD)
+          instances:
+            kind: [file:lml, file:yaml, file:json, file:xml]
+            description: the data instance file
+        output:
+          text: {kind: file:metanorma+adoc, description: the rendered adoc/md fragment}
+        args:
+          template:
+            type: path
+            description: the Liquid template to render the data with
+          format:
+            type: enum
+            values: [adoc, md]
+            default: adoc
+            description: output text format
+
+  - name: datastruct
+    description: Render structured data (JSON / YAML / CSV) through a Liquid template.
+    methods:
+      data2text:
+        description: >
+          Render a data node (datastruct:data@1) through a Liquid template
+          into text (the [data2text] / [yaml2text] / [json2text] blocks).
+        input:
+          data:
+            kind: [file:yaml, file:json]
+            description: the JSON / YAML data node
+        output:
+          text:
+            kind: [file:metanorma+adoc, file:md]
+            description: the rendered adoc/md fragment
+        args:
+          template:
+            type: path
+            description: the Liquid template over the data
+          format:
+            type: enum
+            values: [adoc, md]
+            default: adoc
+            description: output text format
+
+  - name: openapi
+    description: OpenAPI document source → OpenAPI model.
+    methods:
+      document:
+        description: >
+          Read an OpenAPI document (the [openapi,path=…] block) into the
+          OpenAPI model.
+        input:
+          source: {kind: [file:yaml, file:json], description: the OpenAPI document file}
+        output:
+          model: {kind: openapi:document@3.1, description: the OpenAPI document model}
+
+  - name: asyncapi
+    description: AsyncAPI document source → AsyncAPI model.
+    methods:
+      document:
+        description: >
+          Read an AsyncAPI document (the [asyncapi,path=…] block) into the
+          AsyncAPI model.
+        input:
+          source: {kind: [file:yaml, file:json], description: the AsyncAPI document file}
+        output:
+          model: {kind: asyncapi:document@3, description: the AsyncAPI document model}
+
+  - name: glossarist
+    description: Glossarist concept model — managed concepts and concept sets.
+    methods:
+      concepts:
+        description: >
+          Load Glossarist managed concepts (the [glossarist,…] block) into
+          the concept set.
+        input:
+          concepts:
+            kind: glossarist:managed-concept@3
+            description: the Glossarist managed concepts
+        output:
+          concept-set:
+            kind: glossarist:concept-set@1
+            description: the Glossarist concept set
+
+  - name: plantuml
+    description: PlantUML diagram source → rendered diagram.
+    methods:
+      diagram:
+        description: >
+          Render a PlantUML diagram source ([plantuml] /
+          plantuml_image::…[]).
+        input:
+          diagram:
+            kind: plantuml:diagram@1
+            description: the PlantUML diagram source (a file path)
+        output:
+          figure:
+            kind: metanorma:figure@1
+            description: the rendered diagram figure
+  - name: etassia
+    description: Diagram renderer — diagram source (mermaid, plantuml) → SVG.
+    methods:
+      render:
+        description: >
+          Render a diagram source to SVG with etassia.
+        input:
+          diagram:
+            kind: [plantuml:diagram@1, mermaid:diagram@1]
+            description: the diagram source (a file path)
+        output:
+          figure:
+            kind: metanorma:figure@1
+            description: the rendered diagram figure
+  - name: liquid
+    description: >
+      Liquid templating — render a model node through a Liquid adoc
+      template to AsciiDoc source text.
+    methods:
+      render:
+        description: >
+          Render a model node through a Liquid adoc template to AsciiDoc
+          source text — the output is adoc.
+        input:
+          model:
+            kind: edoxen:decision-collection@1
+            description: the model to render
+          template:
+            kind: file:liquid+adoc
+            description: the Liquid template that generates AsciiDoc (file:liquid+adoc)
+        output:
+          adoc:
+            kind: file:metanorma+adoc
+            description: the rendered AsciiDoc source text (the Annex 1 body)
+
+  - name: files
+    description: >
+      The files engine — write the input file model at the destination as
+      it is (no rendering).
+    methods:
+      write:
+        description: >
+          Write the input file model's file at the destination as it is.
+        input:
+          model:
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1]
+            description: "the file or directory model to write"
+        output:
+          artifact:
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1]
+            description: the written file or directory model at the destination
+        args:
+          destination:
+            type: path
+            description: directory to write the file into

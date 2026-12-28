@@ -1,0 +1,27 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# mxg — next-gen model composition graph: the reference runner for a
+# composed collection configuration.
+#
+#   bundle exec mxg CONFIG... [--out-root DIR] [--target NAME]... [--check]
+#
+# The command points at the config file(s): input.yml (the data sources;
+# its `source_root:` declares where the source files live — relative to
+# the config file or absolute), and optionally processes.yml / output.yml
+# (defaults: the siblings of input.yml).
+#
+# The classes live in lib/next_graph: GraphObject, GraphInput, GraphTarget,
+# GraphProcess, GraphProcessor, GraphProcessorMethod, GraphPort,
+# GraphOutput — wrapped by GraphResolver, GraphValidator and Build; the
+# command line is NextGraph::CLI (Thor).
+
+$LOAD_PATH.unshift(File.expand_path("lib", __dir__))
+require "next_graph"
+
+begin
+  NextGraph::CLI.start(ARGV)
+rescue NextGraph::GraphError => e
+  warn "#{e.class}: #{e.message}"
+  exit 1
+end

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metanorma.org/schema/next-graph/output.schema.json",
+  "title": "Metanorma collection output definition (output.yml)",
+  "description": "The artifact definitions over the graph: each output is a process instance over a graph processor method — a processor + method, the method's declared input ports bound to targets, and the method's args (the files.write engine: model port → destination arg).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/output"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "target_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "A target — a model node id (a data source from input.yml or a target a step produces)."
+    },
+    "input_map": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/target_ref"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/target_ref"
+            }
+          }
+        ]
+      }
+    },
+    "processor_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "method_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "id",
+        "processor",
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "processor": {
+          "$ref": "#/$defs/processor_name"
+        },
+        "method": {
+          "$ref": "#/$defs/method_name"
+        },
+        "input": {
+          "$ref": "#/$defs/input_map"
+        },
+        "args": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,93 @@
+# frozen_string_literal: true
+
+require "pathname"
+
+module NextGraph
+  # metanorma.preprocess-documents — expand every document in a
+  # metanorma:document-set@1 through the real Metanorma/LutaML
+  # preprocessors bound to the graph's Expressir collection.
+  class MetanormaPreprocessDocuments < GraphProcessAction
+    method_name "preprocess-documents"
+
+    def call
+      documents = inputs.fetch("documents")
+      collection = inputs.fetch("collection").content or
+        raise GraphActionError, "metanorma.preprocess-documents: collection has no content"
+      children = Array(documents.children)
+      raise GraphActionError, "metanorma.preprocess-documents: document set is empty" if children.empty?
+
+      preprocessor = MetanormaDocumentPreprocessor.new(collection: collection)
+      output_children = children.map do |child|
+        relative = relative_path(child, documents)
+        out = File.join(step_dir, relative)
+        base_dir = if process.args["base_dir"]
+                     File.expand_path(process.args["base_dir"], workspace.sample)
+                   else
+                     File.dirname(child.path)
+                   end
+        schema_id = child.attributes["schema_id"]
+        text = preprocess_child(preprocessor, child, collection, out, base_dir)
+        copy_sidecars(child.path, out) unless schema_id
+        GraphModel.new(id: "#{result_id}/#{child.id}",
+                       kind: child.kind, path: out, content: text,
+                       attributes: child.attributes, needs: child.needs,
+                       provides: child.provides, provenance: provenance)
+      end
+
+      provides = output_children.flat_map(&:provides).uniq do |provide|
+        [provide.reference.class, provide.reference.namespace, provide.reference.id]
+      end
+      GraphModel.new(id: result_id, kind: process.method.output_kind,
+                     root: step_dir, content: output_children,
+                     children: output_children,
+                     provides: provides,
+                     attributes: documents.attributes,
+                     provenance: provenance)
+    end
+
+    private
+
+    def copy_sidecars(source, out)
+      require "fileutils"
+      dir = File.dirname(source)
+      return unless File.directory?(dir)
+
+      Dir.children(dir).each do |name|
+        next if name == File.basename(source)
+
+        src = File.join(dir, name)
+        next unless File.file?(src)
+
+        dest = File.join(File.dirname(out), name)
+        FileUtils.mkdir_p(File.dirname(dest))
+        FileUtils.cp(src, dest)
+      end
+    end
+
+    def preprocess_child(preprocessor, child, collection, out, base_dir)
+      schema_id = child.attributes["schema_id"]
+      unless schema_id
+        return preprocessor.preprocess(child.path, out_path: out, base_dir: base_dir)
+      end
+
+      require "expressir"
+      schema = Array(collection.schemas).find { |candidate| candidate.id == schema_id }
+      unless schema
+        return preprocessor.preprocess(child.path, out_path: out, base_dir: base_dir)
+      end
+
+      filtered = Expressir::Model::Repository.new(schemas: [schema])
+      MetanormaDocumentPreprocessor.new(collection: filtered)
+        .preprocess(child.path, out_path: out, base_dir: base_dir)
+    end
+
+    def relative_path(child, documents)
+      if documents.root && child.path
+        Pathname.new(child.path).relative_path_from(Pathname.new(documents.root)).to_s
+      else
+        child.attributes["relative_path"] ||
+          "#{child.attributes["schema_id"]}/#{File.basename(child.path)}"
+      end
+    end
+  end
+end

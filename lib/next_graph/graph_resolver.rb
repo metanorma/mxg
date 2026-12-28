@@ -1,0 +1,162 @@
+# frozen_string_literal: true
+
+require "set"
+
+module NextGraph
+  # The graph resolver — owns the graph built from the loaded config: the
+  # inputs (input.yml), the model graph (processes.yml: `models:` declared
+  # targets and `processes:` steps), the processor catalogue
+  # (processors.yml) and the outputs (output.yml).
+  #
+  # It answers what a name is — a target and its model kind, the process
+  # that produces it, the input it comes from — and resolves requested
+  # outputs to the dependency-ordered GraphDag.
+  class GraphResolver
+    attr_reader :inputs, :targets, :processes, :processors, :outputs, :model_targets, :kinds
+
+    # config_paths — the config file(s) and their includes compose into one
+    # graph (a deliverable/output file includes the shared input.yml).
+    def initialize(config_paths,
+                   catalogue_path: File.join(NextGraph::ROOT, "processors.yml"),
+                   kinds_path: File.join(NextGraph::ROOT, "models.yml"))
+      @config = GraphConfigLoader.new(config_paths,
+                                      catalogue_path: catalogue_path,
+                                      kinds_path: kinds_path)
+      @kinds = @config.kinds
+      build_processors
+      build_inputs
+      build_processes
+      build_outputs
+      build_targets
+    end
+
+    # the base directory the data-source locations resolve against — the
+    # input.yml `source_root:` declaration (nil when not declared: the
+    # config file's own directory)
+    def source_root
+      @config.source_root
+    end
+
+    # --- lookups ---------------------------------------------------------
+
+    def input(id)
+      @inputs[id]
+    end
+
+    def target(id)
+      @targets[id]
+    end
+
+    def process(id)
+      @processes[id]
+    end
+
+    def processor(name)
+      @processors[name]
+    end
+
+    def output(id)
+      @outputs[id]
+    end
+
+    # --- resolution ------------------------------------------------------
+
+    # rake/make: a target is the name of a model node. From the requested
+    # targets — an artifact id or a target name; the default is all
+    # artifacts — walk back through the targets each process's input ports
+    # require to the source targets. Returns the resolved GraphDag: one
+    # node per target, with the process that produces it (nil for a
+    # data-source target) and the targets it requires, in dependency order.
+    def dag(target_names = nil)
+      requested = target_names.nil? || target_names.empty? ? @outputs.keys : target_names
+      nodes = []
+      seen = Set.new
+      visiting = Set.new
+
+      visit = lambda do |name|
+        return if seen.include?(name)
+        raise GraphResolutionError, "cycle in the dependency graph at target #{name.inspect}" if visiting.include?(name)
+
+        visiting.add(name)
+        target = @targets[name] or raise GraphResolutionError, "unknown target #{name.inspect}"
+        if (process = target.producer)
+          requires = process.required_targets
+          requires.each { |ref| visit.call(ref) }
+          nodes << GraphDagNode.new(target, process, requires)
+        else
+          nodes << GraphDagNode.new(target, nil, [])
+        end
+        visiting.delete(name)
+        seen.add(name)
+      end
+
+      requested.each do |name|
+        if (output = @outputs[name])
+          output.required_targets.each { |ref| visit.call(ref) }
+        elsif @targets.key?(name)
+          visit.call(name)
+        else
+          raise GraphResolutionError, "unknown target #{name.inspect} (not an artifact id or target name)"
+        end
+      end
+      GraphDag.new(nodes)
+    end
+
+    private
+
+    # --- construction ----------------------------------------------------
+
+    def build_processors
+      @processors = GraphCollection.new(key: :name)
+      @config.processors.each { |processor| @processors << processor }
+    end
+
+    def build_inputs
+      @inputs = GraphCollection.new
+      @config.inputs.each { |input| @inputs << input }
+    end
+
+    def build_processes
+      @processes = GraphCollection.new
+      @config.processes.each { |process| @processes << process }
+    end
+
+    def build_outputs
+      @outputs = GraphCollection.new
+      @config.outputs.each { |output| @outputs << output }
+    end
+
+    # every target in the model graph: the produced targets declared in
+    # `models:` (with their kinds), the source targets (the inputs from
+    # input.yml) and the targets the processes' `output` names
+    def build_targets
+      @targets = GraphCollection.new
+      @model_targets = GraphCollection.new
+      @config.model_targets.each { |target| add_model_target(target) }
+      @inputs.each do |input|
+        target = @targets[input.id]
+        unless target
+          target = GraphTarget.new(input.id, input.kind)
+          @targets << target
+        end
+        target.input = input
+      end
+      @processes.each do |process|
+        next unless process.output.is_a?(String)
+
+        target = @targets[process.output]
+        unless target
+          target = GraphTarget.new(process.output)
+          @targets << target
+        end
+        target.add_producer(process)
+      end
+    end
+
+    def add_model_target(target)
+      @model_targets << target
+      @targets << target
+      target.children.each { |child| add_model_target(child) }
+    end
+  end
+end

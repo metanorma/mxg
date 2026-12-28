@@ -1,0 +1,31 @@
+# frozen_string_literal: true
+
+module NextGraph
+  # metanorma.preprocess — expand the document's LutaML/EXPRESS and
+  # data2text template blocks through the real Metanorma/LutaML plugin
+  # preprocessors, bound to the graph's Expressir collection, producing the
+  # concrete AsciiDoc document model.
+  class MetanormaPreprocess < GraphProcessAction
+    method_name "preprocess"
+
+    def call
+      document = inputs.fetch("document")
+      path = document.path or
+        raise GraphActionError, "metanorma.preprocess: document has no file"
+      collection = inputs.fetch("collection").content or
+        raise GraphActionError, "metanorma.preprocess: collection has no content"
+      base_dir = if process.args["base_dir"]
+                   File.expand_path(process.args["base_dir"], workspace.sample)
+                 else
+                   File.dirname(path)
+                 end
+      out = File.join(step_dir, File.basename(path))
+      preprocessor = MetanormaDocumentPreprocessor.new(collection: collection)
+      text = preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
+
+      GraphModel.new(id: result_id, kind: process.method.output_kind,
+                     content: text, path: out, source_path: path,
+                     provenance: provenance)
+    end
+  end
+end

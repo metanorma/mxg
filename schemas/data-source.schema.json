@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metanorma.org/schema/next-graph/data-source.schema.json",
+  "title": "Metanorma collection data source definition (input.yml)",
+  "description": "The static data declaration. Every entry is a data source — a model; documents are models too. Paths are relative to the config file. No YAML anchors/aliases/merge keys.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id",
+    "data_sources"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "namespaces": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "User namespace bindings: prefix → base path (custom LML schemas)."
+    },
+    "roles": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Path to the text-role → model resolution table."
+    },
+    "data_sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/data_source"
+      }
+    },
+    "source_root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Base directory the data-source locations (file:/root:) resolve against — absolute or relative to the config file; defaults to the config file's directory."
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "data_source": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A single source file."
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A directory of same-schema files."
+        },
+        "attach_to": {
+          "type": "string",
+          "description": "The clause anchor the model attaches to."
+        },
+        "attributes": {
+          "type": "object",
+          "description": "Config-declared attributes (role, category, …)."
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Citation aliases for cross-document resolution (e.g. ISO 32000-2)."
+        },
+        "kind": {
+          "$ref": "#/$defs/kind_ref",
+          "description": "Required when the source cannot self-declare (a directory, a header-less format); optional otherwise and must agree with the file's own declaration."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "required": [
+            "root"
+          ]
+        }
+      ]
+    },
+    "kind_ref": {
+      "description": "A kind reference — the model type of the node: {family}:{type} optional +{syntax} (a file model, e.g. file:metanorma+xml, file:liquid+adoc = a liquid template over the adoc syntax, file:yaml), optional @version for model families (metanorma:document@1); or a URL/path to a user-defined LML model.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^(https?://|/|\\.)"
+        }
+      ]
+    }
+  }
+}
