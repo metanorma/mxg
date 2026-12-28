@@ -9,8 +9,14 @@ gem "metanorma-iso", github: "metanorma/metanorma-iso",
 gem "metanorma-iho", github: "metanorma/metanorma-iho", branch: "feat/mxg-stack"
 gem "metanorma-pdfa", github: "metanorma/metanorma-pdfa",
     branch: "feat/mxg-stack"
+gem "metanorma-ribose", github: "metanorma/metanorma-ribose",
+    branch: "feat/mxg-stack"
 
 gem "metanorma-bipm"
 gem "ceradoc"
 gem "edoxen"
 gem "thor"
+
+group :development, :test do
+  gem "rspec", "~> 3.0"
+end
