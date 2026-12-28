@@ -136,9 +136,28 @@ module NextGraph
       attrs << ["flavor", flavor] unless flavor.empty?
       GraphModel.new(id: "#{result_id}/#{child.id}",
                      kind: "file:metanorma+html", path: html,
+                     content: presentation_model(presentation, flavor),
                      attributes: GraphRecord.new(attrs),
                      aliases: child.aliases,
                      provenance: provenance)
+    end
+
+    # The compiled presentation XML parsed into its typed Metanorma document
+    # model. Downstream site/PDF steps emit from this resolved model instead
+    # of re-reading and re-parsing the XML per emission.
+    def presentation_model(xml_path, flavor)
+      return nil unless File.file?(xml_path)
+
+      name = flavor.to_s
+      if name.empty?
+        head = File.open(xml_path, "rb") { |file| file.read(4096).to_s }
+        name = head[/\bflavor="([^"]+)"/, 1].to_s
+      end
+      name = "standoc" if name.empty?
+      step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
+      step.flavor_class(name).from_xml(File.read(xml_path))
+    rescue StandardError
+      nil
     end
 
     # a document set's children are its documents; any other model (a

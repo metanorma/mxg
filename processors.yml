@@ -198,11 +198,12 @@
             type: enum
             values: [document, sections]
             description: >
-              the payload grain: document carries each leaf's whole document
-              root (bibdata, preface, sections, bibliography), sections
-              carries the document's sections; omitted, the grain follows the
-              node kind (document leaves carry the root, section/annex leaves
-              their sections)
+              the payload grain: document (the default) carries each leaf's
+              whole document root model (bibdata, preface, sections,
+              bibliography) — the site model takes each selected entry's
+              page content as the fragment of that node inside the model
+              tree; sections carries the document's sections only (the
+              legacy S-4 loose-leaf slice)
           nav:
             type: object
             description: >

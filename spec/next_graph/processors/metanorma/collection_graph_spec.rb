@@ -95,4 +95,12 @@ RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
     expect(question.metadata["number"]).to be_nil
     expect(question.id.length).to be < 80
   end
+
+  it "records the source document model element id on clause nodes" do
+    clauses = graph.nodes.select { |node| node.kind == "clause" }
+    numbered = clauses.find { |node| node.title == "A-101 Purpose" }
+    expect(numbered.metadata["model_id"]).to eq("A-101")
+    scope = clauses.find { |node| node.title == "Scope" }
+    expect(scope.metadata["model_id"]).to be_nil
+  end
 end

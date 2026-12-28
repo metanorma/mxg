@@ -528,6 +528,11 @@ module NextGraph
               "heading_level" => depth,
               "source_order" => order + 1,
             }
+            # the source document model element's id: the typed presentation
+            # model carries the same id for the clause (the fragment locator
+            # for clause pages, including headings without an authored anchor)
+            model_id = child.id.to_s
+            metadata["model_id"] = model_id unless model_id.empty?
             metadata["number"] = number unless number.to_s.empty?
             if section_node.kind.to_s == "section"
               metadata["part"] = section_node.metadata["part"]

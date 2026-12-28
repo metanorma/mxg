@@ -131,21 +131,19 @@ module NextGraph
       Relaton::Bib::Bibdata.from_yaml(File.read(model.path))
     end
 
-    # the leaf payloads: each leaf's presentation XML loaded into its
-    # typed Metanorma document model (the flavor's document root), keyed by
-    # the leaf's target id — the collection node's payload reference; the
-    # site model renders the content from the model and indexes its anchors.
-    # The payload grain follows the node kind unless the site method's
-    # `payload` arg selects it explicitly: a `document` leaf (or the
-    # explicit `payload: document`) is payloaded as the whole document root
-    # — bibdata, preface, sections, bibliography; a `section` or `annex`
-    # leaf (or the explicit `payload: sections`) is payloaded as the
-    # document's sections — the S-4 loose-leaf booklets' native content,
-    # not the booklet's standalone cover, boilerplate and contents page.
+    # the leaf payloads: each leaf's typed Metanorma document model (the
+    # flavor's document root), keyed by the leaf's target id — the collection
+    # node's payload reference. The model comes from the compiled leaf's
+    # carried presentation model when the compile step kept it, else it is
+    # loaded from the leaf's presentation XML. The whole document root is
+    # the payload: a view entry selected at clause/section grain takes its
+    # page content as the fragment of that node inside the model tree
+    # (PayloadCatalog fragment resolution), never by slicing rendered
+    # output. The explicit `payload: sections` arg keeps the legacy
+    # sections-only slice of the S-4 loose-leaf booklets.
     # Returns the payloads and their roots (the assets directories).
     def leaf_payloads(payload: nil)
       grain = payload.to_s
-      section_refs = grain == "sections" ? nil : leaf_refs_by_kind("section", "annex")
       payloads = {}
       roots = {}
       leaf_children.each do |child|
@@ -153,21 +151,26 @@ module NextGraph
         xml = child.attributes["presentation_xml"].to_s
         next if ref.empty? || xml.empty? || !File.file?(xml)
 
-        sections = grain == "document" ? false : (section_refs.nil? || section_refs.include?(ref))
-        payloads[ref] = document_model(xml, sections: sections,
-                                            flavor: child.attributes["flavor"].to_s)
+        model = compiled_model(child) ||
+          document_model(xml, flavor: child.attributes["flavor"].to_s)
+        payloads[ref] = grain == "sections" ? sections_model(model) : model
         roots[ref] = File.dirname(xml)
       end
       [payloads, roots]
     end
 
-    # the payload references of the collection nodes of the given kinds
-    def leaf_refs_by_kind(*kinds)
-      graph = inputs.fetch("graph").content
-      Array(graph.nodes).filter_map do |node|
-        next unless kinds.include?(node.kind.to_s)
+    # the presentation model a compiled leaf carries (compile-documents
+    # parses the presentation XML once per leaf and keeps the model)
+    def compiled_model(child)
+      content = child.content
+      content.is_a?(Lutaml::Model::Serializable) ? content : nil
+    end
 
-        node.payload&.ref.to_s
+    def sections_model(root)
+      if root.class.attributes.key?(:sections) && root.sections
+        root.sections
+      else
+        root
       end
     end
 
@@ -178,11 +181,7 @@ module NextGraph
       name = "standoc" if name.empty?
       step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
       root = step.flavor_class(name).from_xml(xml)
-      if sections && root.class.attributes.key?(:sections) && root.sections
-        root.sections
-      else
-        root
-      end
+      sections ? sections_model(root) : root
     end
 
     # the compiled children of the html sets (one per leaf document)

@@ -624,9 +624,11 @@ collection compose/attach/render) is removed from this workspace.
   `aliases:` plus the header identifiers) taken from the document header —
   never from position. Clause nodes are emitted only for structural
   sections (not term definitions), with the number from the document's own
-  numbering when it has one and bounded ids (the authored anchor or a
-  digest of the qualified path). Declared `aliases:` become bibliography
-  provides on the document node. Identity is
+  numbering when it has one, bounded ids (the authored anchor or a
+  digest of the qualified path) and `metadata.model_id` — the source
+  document model element's id, the fragment locator for clause pages
+  (including headings without an authored anchor). Declared `aliases:`
+  become bibliography provides on the document node. Identity is
   `urn:collection:<collection>[...]`; node ids carry the locale; a data
   source beside a nested descriptor resolves against that descriptor's
   directory.
@@ -637,8 +639,10 @@ collection compose/attach/render) is removed from this workspace.
   malformed structured arg is a typed `validate` error.
 - **The rendering configuration** (`file:yaml`, a `RenderingConfiguration`)
   declares `collection` and `edition` (the graph scope), `views` (queries
-  by kind), `layouts` (envelopes: one per route, or grouped by the edition
-  root), `profiles` (site and pdf; the site profile's source is the flavor —
+  by kind, `ancestor_kinds` and `depth` — e.g. a clause/schema-page view
+  selects `kind: clause` with `depth: 3`, the top-level clauses of the
+  part documents), `layouts` (envelopes: one per route, or grouped by the
+  edition root), `profiles` (site and pdf; the site profile's source is the flavor —
   `source: flavor`, `options: {flavor: iho}` resolves the flavor gem's own
   `data/<flavor>/` package, `source: metanorma-taste` resolves the taste
   package; the pdf profile resolves through `ProfileResolver` to its
@@ -660,25 +664,39 @@ collection compose/attach/render) is removed from this workspace.
   document the compiled file derives from (`source_path`), never the step
   directory; the preprocess step and the serialized compile copy rebase the
   header's file references (`imagesdir`, the LutaML express index) to
-  absolute paths.
+  absolute paths. The compiled leaf carries the parsed presentation model
+  as its content — the downstream site and PDF steps emit from that
+  resolved document model instead of re-reading the presentation XML per
+  emission.
 - **`metanorma.collection-site`** (`metanorma:site-spa@1` /
   `metanorma:site-static@1`) — `Pipeline.load(configuration:, graph:)` with
-  the leaves' presentation XML loaded into their typed Metanorma document
-  models as `payloads` (keyed by the leaf's target id, `payload_roots` the
-  assets directories). The payload grain follows the node kind — a
-  `document` leaf is payloaded as the whole document root (bibdata,
-  preface, sections, bibliography), a `section` or `annex` leaf as the
-  document's `sections` — and the explicit `payload: document | sections`
-  arg selects it. `build(output: <name>)` renders entry content from the
-  model with the flavor's HTML engine, indexes anchors and rewrites
-  cross-document links to `route#anchor`, extracts in-document headings
-  for the right-hand contents, builds the navigation tree from breadcrumbs
-  (`S-4 > Part > Section`) or from the structured `nav` arg (groups in
-  priority order, explicit `documents:` order and `where:`/`order:`
-  document attributes, each document in its highest-priority group with a
-  document's routable sections nested under it), and the serializers emit
-  the site bundle (`index.html`, `site-bundle.json`, per-route
-  `data/*.json`, runtime assets) or the static pages.
+  the leaves' typed Metanorma document models as `payloads` (keyed by the
+  leaf's target id, `payload_roots` the assets directories); the model is
+  the one the compile step carried, else the leaf's presentation XML is
+  loaded into its flavor document root. The whole document root is the
+  payload for every leaf, and each selected view entry's page content is a
+  **fragment payload** of that node inside the model tree (the sectionsplit
+  replacement; no rendered-HTML slicing): a clause or section entry is
+  located in its nearest payload ancestor's model tree by authored anchor,
+  `metadata.model_id`, number or title, rendered with the ancestor's
+  document root as context (flavor labels, citation localities), and
+  indexed under its route so cross-entry anchors resolve (an entry's root
+  takes precedence over the same node nested in another entry). The
+  explicit `payload: sections` arg keeps the legacy sections-only slice.
+  `build(output: <name>)` renders entry content from the model with the
+  flavor's HTML engine, rewrites cross-document links to `route#anchor`,
+  resolves model image assets — relative sources from the payload root,
+  model-absolute sources (a header `imagesdir` rebased to an absolute
+  path) emitted under a content-addressed site path — so both serializers
+  emit the referenced image assets, extracts in-document headings for the
+  right-hand contents (a fragment page's h1 clause heading included),
+  builds the navigation tree from breadcrumbs (`S-4 > Part > Section`) or
+  from the structured `nav` arg (groups in priority order, explicit
+  `documents:` order and `where:`/`order:` document attributes, each
+  document in its highest-priority group with a document's routable
+  sections nested under it), and the serializers emit the site bundle
+  (`index.html`, `site-bundle.json`, per-route `data/*.json`, runtime
+  assets) or the static pages.
 - **`metanorma.collection-pdf`** (`file:metanorma+pdf`) — the same pipeline
   with `serializer_options: {stylesheet:, presentation_xmls:, renderer:}`:
   the view and layout decide the routes and each route's leaf documents. A

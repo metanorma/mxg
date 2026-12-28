@@ -666,8 +666,10 @@ document set (`documents`, the ceradoc document models):
 - a leaf document is a `section` node: its number comes from its title
   (`Section 100 - General` → `100`), its `payload.ref` is the leaf's target
   id (`part-a/a-100`), its source binding the adoc path; its anchored
-  headings are `clause` nodes (`metadata.anchor`, the anchor as an identity
-  alias, heading level, part, section, source order);
+  headings are `clause` nodes (`metadata.anchor`, `metadata.model_id` — the
+  source document model element's id, the fragment locator for clause pages
+  — the anchor as an identity alias, heading level, part, section, source
+  order);
 - the edition node carries the edition (`Edition 4.10.0`), not the
   publication's long title again; a part with a part number is titled
   `Part A: <main title>`.
@@ -677,10 +679,13 @@ document set (`documents`, the ceradoc document models):
 
 **The rendering configuration** (`s4-views.yaml`, `smol-views.yaml`; a
 `RenderingConfiguration`) is a data source like any other: `collection` and
-`edition` scope the graph; `views` select entries by kind (`leaf-pages`,
-`site-pages`); `layouts` map entries to envelopes (one per route, or grouped
-by the edition root for the publication PDF); `profiles` name the site and
-PDF profiles — the site profile's source is the flavor
+`edition` scope the graph; `views` select entries by kind — `ancestor_kinds`
+and `depth` narrow the clause/schema grain (the SMOL `site-pages` view
+selects `publication`, `part` and `clause` at depth 3: the top-level
+clauses, i.e. the EXPRESS schema pages, of each part document); `layouts`
+map entries to envelopes (one per route, or grouped by the edition root for
+the publication PDF); `profiles` name the site and PDF profiles — the site
+profile's source is the flavor
 (`source: flavor`, `options: {flavor: iho}`: metanorma-iho's own
 `data/iho/` package — `site.yaml`, `theme.yaml`, `assets/` — is the brand,
 palette, typography and label source of the site, exactly as its XSL is the
@@ -713,7 +718,7 @@ parts' compiled HTML sets (`$expansion.parts.html`):
 
 | step | what it does | kind |
 |---|---|---|
-| `metanorma.collection-site` | `Pipeline.load(configuration:, graph:)` with `builder_options: {payloads:, payload_roots:}` — each leaf's presentation XML loaded into its typed Metanorma document model (`ParseXml#flavor_class`, keyed by the leaf's target id; a section or annex leaf is payloaded as the document's `sections` — the page carries the section's native content, not the booklet's standalone cover, boilerplate and contents page, while a leaf that is itself a whole document carries the root) — then `build(output: site_spa)`: the site model renders every entry's content from the model with the flavor's HTML engine, indexes the nested anchors and rewrites cross-document links to `route#anchor`, extracts the in-document headings for the right-hand contents, builds the navigation tree from the entries' breadcrumbs (S-4 → Parts → Sections), and the `SpaSerializer` emits the bundle: `index.html`, `site-bundle.json` (routes, entries, navigation, search, `site_profile`, `theme`, `theme_tokens`, profile assets), per-route `data/*.json`, the Vue runtime assets | `metanorma:site-spa@1` |
+| `metanorma.collection-site` | `Pipeline.load(configuration:, graph:)` with `builder_options: {payloads:, payload_roots:}` — each leaf's typed Metanorma document model (carried by the compile step, else loaded from its presentation XML; keyed by the leaf's target id). The whole document root is the payload; every selected view entry's page content is a **fragment payload** of that node inside the model tree (the sectionsplit replacement): a clause/section entry is located by authored anchor, `metadata.model_id`, number or title and rendered with the document root as context — no rendered-HTML slicing. The explicit `payload: sections` arg keeps the legacy sections slice. `build(output: site_spa)`: the site model renders every entry's content from the model with the flavor's HTML engine, indexes the nested anchors and rewrites cross-document links to `route#anchor`, resolves model image assets (relative from the payload root; model-absolute sources emitted under a content-addressed path), extracts the in-document headings for the right-hand contents (a fragment page's h1 included), builds the navigation tree from the entries' breadcrumbs (S-4 → Parts → Sections) or the `nav` arg, and the `SpaSerializer` emits the bundle: `index.html`, `site-bundle.json` (routes, entries, navigation, search, `site_profile`, `theme`, `theme_tokens`, profile assets), per-route `data/*.json`, the Vue runtime assets | `metanorma:site-spa@1` |
 | `metanorma.collection-pdf` | the same pipeline with `serializer_options: {stylesheet:, presentation_xmls:, renderer:}`; the view and layout decide the routes and each route's leaf documents. A per-entry layout (`one-entry-per-route` / `one-entry-per-file`, the flat collection's `{slug}.pdf` deliverable) renders each document as its own PDF — `MetanormaProcessor::DocumentPdf`, the document's compiled presentation XML through the profile's XSL, identical to the document's own PDF output. A `single-publication` or `grouped` layout (the whole-publication envelope, an opt-in layout) renders next-graph's `EditionEnvelope`, which composes the leaves through the Metanorma document model (`Metanorma::<Flavor>::Document::Root`, serialized with `to_xml`): the collection's Relaton record as the bibdata title/identifier/edition, a preface carrying the table-of-contents clause, one clause per part/leaf carrying the leaf's sections, leaf element ids qualified on the model, leaf annexes at the document-level annex — rendered by mn2pdf through the profile's XSL | `file:metanorma+pdf` (or a set of them for the per-document deliverable) |
 
 Both are written as artifacts by `files.write` (`_site/`, the PDF). The
