@@ -512,6 +512,7 @@ module NextGraph
         counters = sectnums?(header) ? {} : nil
         walk = lambda do |parent_node, children, depth, ancestor_titles|
           order = 0
+          used_keys = {}
           children.each do |child|
             next unless section_element?(child)
 
@@ -521,7 +522,8 @@ module NextGraph
             anchor = authored_anchor(child, generated)
             titles = ancestor_titles + [child.title.to_s]
             number = clause_number(child, attributes, counters, depth, anchor)
-            key = clause_key(anchor, section_node, titles)
+            key = unique_clause_key(clause_key(anchor, section_node, titles),
+                                    used_keys)
             clause_id, clause_canonical = clause_ids(section_node, parent_node, key)
             metadata = {
               "anchor" => anchor,
@@ -643,12 +645,39 @@ module NextGraph
       # otherwise a digest of the qualified clause path
       def clause_key(anchor, section_node, titles)
         unless anchor.empty?
-          return slug(anchor)[0, MAX_CLAUSE_KEY].gsub(/-+\z/, "")
+          return bounded_anchor_key(slug(anchor))
         end
 
         Digest::SHA256.hexdigest(
-          [section_node.identity.canonical, titles.join(" / ")].join(" "),
+          [section_node.identity.canonical, titles.join(" / ")].join("\0"),
         )[0, CLAUSE_DIGEST_LENGTH]
+      end
+
+      # the anchor's key: the slug when it fits, else a slug prefix plus a
+      # digest of the full anchor — two long anchors sharing a prefix
+      # (…item_identified_representation vs …item_identified_representation_usage)
+      # must not collapse to one truncated key
+      def bounded_anchor_key(slug)
+        trimmed = slug.gsub(/-+\z/, "")
+        return trimmed if trimmed.length <= MAX_CLAUSE_KEY
+
+        digest = Digest::SHA256.hexdigest(slug)[0, CLAUSE_DIGEST_LENGTH]
+        prefix = trimmed[0, MAX_CLAUSE_KEY - CLAUSE_DIGEST_LENGTH - 1]
+                   .gsub(/-+\z/, "")
+        "#{prefix}-#{digest}"
+      end
+
+      # a sibling clause key is unique under its parent: a repeated anchor
+      # or heading path gets a numbered suffix
+      def unique_clause_key(key, used)
+        candidate = key
+        n = 2
+        while used[candidate]
+          candidate = "#{key}-#{n}"
+          n += 1
+        end
+        used[candidate] = true
+        candidate
       end
 
       def clause_ids(section_node, parent_node, key)
