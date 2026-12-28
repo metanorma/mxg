@@ -22,9 +22,15 @@ module NextGraph
       out = File.join(step_dir, File.basename(path))
       preprocessor = MetanormaDocumentPreprocessor.new(collection: collection)
       text = preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
+      source_id = document.attributes["source_id"].to_s
+      source_id = document.id.to_s if source_id.empty?
+      attributes = document.attributes.merge(
+        GraphRecord.new([["source_id", source_id]]),
+      )
 
       GraphModel.new(id: result_id, kind: process.method.output_kind,
                      content: text, path: out, source_path: path,
+                     attributes: attributes, aliases: document.aliases,
                      provenance: provenance)
     end
   end

@@ -136,7 +136,9 @@ module NextGraph
       @inputs.each do |input|
         target = @targets[input.id]
         unless target
-          target = GraphTarget.new(input.id, input.kind)
+          target = GraphTarget.new(input.id, input.kind,
+                                   attributes: input.attributes,
+                                   aliases: input.aliases)
           @targets << target
         end
         target.input = input

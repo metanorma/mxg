@@ -39,6 +39,10 @@ module NextGraph
       if node.process
         model = action_for(node.process)
                 .new(node.process, port_values(node.process), workspace).call
+        target_aliases = node.target.aliases
+        unless target_aliases.empty?
+          model.aliases = (Array(model.aliases) + target_aliases).uniq
+        end
         store << model
         puts "target #{node.id} (#{node.process.processor.name}.#{node.process.method.name}): #{model.kind}"
       else
@@ -75,6 +79,7 @@ module NextGraph
       raise GraphExecutionError, "data source #{target.id}: root not found: #{root}" if root && !File.directory?(root)
 
       GraphModel.new(id: target.id, kind: target.kind, path: file, root: root,
+                     attributes: input.attributes, aliases: input.aliases,
                      provenance: GraphProvenance.new(source: "input.yml"))
     end
   end

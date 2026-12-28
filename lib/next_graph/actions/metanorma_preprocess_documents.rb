@@ -30,8 +30,9 @@ module NextGraph
         copy_sidecars(child.path, out) unless schema_id
         GraphModel.new(id: "#{result_id}/#{child.id}",
                        kind: child.kind, path: out, content: text,
-                       attributes: child.attributes, needs: child.needs,
-                       provides: child.provides, provenance: provenance)
+                       attributes: child.attributes, aliases: child.aliases,
+                       needs: child.needs, provides: child.provides,
+                       provenance: provenance)
       end
 
       provides = output_children.flat_map(&:provides).uniq do |provide|
@@ -42,6 +43,7 @@ module NextGraph
                      children: output_children,
                      provides: provides,
                      attributes: documents.attributes,
+                     aliases: documents.aliases,
                      provenance: provenance)
     end
 

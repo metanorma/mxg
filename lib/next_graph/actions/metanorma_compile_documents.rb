@@ -68,6 +68,7 @@ module NextGraph
       GraphModel.new(id: "#{result_id}/#{child.id}",
                      kind: "file:metanorma+html", path: html,
                      attributes: GraphRecord.new(attrs),
+                     aliases: child.aliases,
                      provenance: provenance)
     end
 

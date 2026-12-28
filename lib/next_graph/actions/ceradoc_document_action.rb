@@ -30,7 +30,43 @@ module NextGraph
                    doc
                  end
       needs, provides = document_needs_provides(resolved, source_path: path)
+      provides = (provides + document_alias_provides(resolved, source.aliases))
+        .uniq { |provide| [provide.reference.class, provide.reference.id] }
       [resolved, needs, provides, path, source.source_path || path]
+    end
+
+    # the document header's own attributes (the ceradoc CoreModel Metadata)
+    def document_header_attributes(document)
+      attrs = document.attributes
+      return {} unless attrs
+
+      Array(attrs.entries).each_with_object({}) do |entry, map|
+        key = entry.key.to_s
+        next if key.empty?
+
+        map[key] = entry.value.nil? ? "" : entry.value.to_s
+      end
+    end
+
+    # a document's declared citation aliases and header identifiers as
+    # bibliography-entry provides on the document's node
+    def document_alias_provides(document, aliases = [])
+      header = document_header_attributes(document)
+      names = (Array(aliases) + [header["docidentifier"],
+                                  header["docidentifierx"]])
+              .map { |name| name.to_s.strip }.reject(&:empty?).uniq
+      names.map do |name|
+        InformationNodeProvide.new(
+          reference: MetanormaProcessor::BibEntry.new(id: name),
+        )
+      end
+    end
+
+    # the data source's target id: its source_id when it came through an
+    # earlier step, else its own target id
+    def source_target_id(source)
+      value = source.attributes["source_id"].to_s
+      value.empty? ? source.id.to_s : value
     end
 
     # the node's needs and provides, read out of the parsed content: the

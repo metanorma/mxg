@@ -30,11 +30,14 @@ module NextGraph
       resolved, needs, provides, compile_path, source_path = parse_source_document(source)
       relative = Pathname.new(compile_path)
                          .relative_path_from(Pathname.new(root)).to_s
+      attributes = source.attributes.merge(
+        GraphRecord.new([["source_id", source_target_id(source)],
+                         ["relative_path", relative]]),
+      )
       GraphModel.new(id: "#{result_id}/#{source.id}", kind: "ceradoc:document@1",
                      content: resolved, path: compile_path,
                      source_path: source_path,
-                     attributes: GraphRecord.new([["source_id", source.id],
-                                                  ["relative_path", relative]]),
+                     attributes: attributes, aliases: source.aliases,
                      needs: needs, provides: provides, provenance: provenance)
     end
 

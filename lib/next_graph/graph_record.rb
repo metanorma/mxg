@@ -55,6 +55,22 @@ module NextGraph
       @pairs.map(&:last)
     end
 
+    # a new record with the other record's pairs overriding this record's
+    def merge(other)
+      return self if other.nil?
+
+      pairs = @pairs.dup
+      other.each do |key, value|
+        index = pairs.index { |k, _| k == key }
+        if index
+          pairs[index] = [key, value]
+        else
+          pairs << [key, value]
+        end
+      end
+      self.class.new(pairs)
+    end
+
     def size
       @pairs.size
     end

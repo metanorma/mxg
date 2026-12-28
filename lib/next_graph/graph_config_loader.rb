@@ -182,9 +182,16 @@ module NextGraph
 
     # a data source is a model; a metanorma:collection@1 data source whose
     # file is a nested input.yml is a nested descriptor — its data sources
-    # become children, qualified <descriptor-id>/<child-id>
-    def add_input(collection, declaration, base_dir, prefix, config_dir = nil)
+    # become children, qualified <descriptor-id>/<child-id>; the
+    # descriptor's declared aliases and config attributes cascade to its
+    # documents (a descriptor with a namesake child — the child whose id
+    # equals the descriptor id — carries its own aliases on that document)
+    def add_input(collection, declaration, base_dir, prefix, config_dir = nil,
+                  inherited_aliases = [], inherited_attributes = nil)
       id = prefix ? "#{prefix}/#{declaration.id}" : declaration.id
+      attributes = merge_attributes(inherited_attributes,
+                                    declaration.config_attributes)
+      aliases = merge_aliases(inherited_aliases, declaration.aliases)
       if declaration.kind == "metanorma:collection@1"
         path = declaration.file && File.expand_path(declaration.file, base_dir)
         unless path && File.exist?(path)
@@ -197,8 +204,13 @@ module NextGraph
         nested = Config::File.from_yaml(File.read(path))
         nested_dir = File.dirname(path)
         nested_base = nested.source_root ? File.expand_path(nested.source_root, nested_dir) : nested_dir
-        Array(nested.data_sources).each do |child|
-          add_input(collection, child, nested_base, id, nested_dir)
+        children = Array(nested.data_sources)
+        namesake = children.find { |child| child.id.to_s == declaration.id.to_s }
+        Array(children).each do |child|
+          child_aliases = inherited_aliases
+          child_aliases = aliases unless namesake && child.id.to_s != namesake.id.to_s
+          add_input(collection, child, nested_base, id, nested_dir,
+                    child_aliases, attributes)
         end
         @nested_visiting.pop
       else
@@ -208,10 +220,21 @@ module NextGraph
         collection << GraphInput.new(id: id, kind: declaration.kind,
                                      file: declaration.file, root: declaration.root,
                                      base_dir: base_dir, config_dir: config_dir,
-                                     attributes: GraphRecord.from(declaration.config_attributes),
-                                     aliases: declaration.aliases,
+                                     attributes: attributes,
+                                     aliases: aliases,
                                      attach_to: declaration.attach_to)
       end
+    end
+
+    def merge_attributes(inherited, own)
+      inherited_record = inherited.is_a?(GraphRecord) ? inherited : GraphRecord.from(inherited)
+      own_record = own.is_a?(GraphRecord) ? own : GraphRecord.from(own)
+      inherited_record.merge(own_record)
+    end
+
+    def merge_aliases(inherited, own)
+      (Array(inherited) + Array(own)).map(&:to_s).map(&:strip)
+        .reject(&:empty?).uniq
     end
 
     def add_target(collection, target)
@@ -333,7 +356,9 @@ module NextGraph
 
     def build_target(declaration)
       children = (declaration.children || []).map { |child| build_target(child) }
-      GraphTarget.new(declaration.id, declaration.kind, children: children)
+      GraphTarget.new(declaration.id, declaration.kind, children: children,
+                      attributes: GraphRecord.from(declaration.config_attributes),
+                      aliases: declaration.aliases)
     end
   end
 end

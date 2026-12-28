@@ -73,13 +73,26 @@ module NextGraph
 
       # an anchor is an identity alias only when it is unique in the
       # collection: document-local anchors that repeat across documents
-      # (scope, introduction, …) stay in metadata.anchor
+      # (scope, introduction, …) stay in metadata.anchor. A document's own
+      # identity aliases (declared aliases, header identifiers) are kept on
+      # the document node: an alias claimed by two documents stays on both
+      # and the graph's validate reports the conflict.
       def demote_shared_aliases
         counts = Hash.new(0)
-        @nodes.each { |n| Array(n.identity.aliases).each { |a| counts[a] += 1 } }
         @nodes.each do |n|
+          next if document_node?(n)
+
+          Array(n.identity.aliases).each { |a| counts[a] += 1 }
+        end
+        @nodes.each do |n|
+          next if document_node?(n)
+
           n.identity.aliases = Array(n.identity.aliases).reject { |a| counts[a] > 1 }
         end
+      end
+
+      def document_node?(node)
+        %w[document section].include?(node.kind.to_s)
       end
 
       # --- records ---------------------------------------------------------
@@ -326,9 +339,17 @@ module NextGraph
           id: node_id("document", key), kind: "document",
           title: document_title(document, header),
           canonical: canonical("document", key),
+          aliases: document_aliases(child, header),
           metadata: document_metadata(child, header, identifier, order),
           variant: variant_of(language: header["language"].to_s),
         )
+      end
+
+      # the document's identity aliases: the declared aliases and the
+      # document header's identifiers
+      def document_aliases(child, header)
+        (Array(child.aliases) + [header["docidentifier"], header["docidentifierx"]])
+          .map { |value| value.to_s.strip }.reject(&:empty?).uniq
       end
 
       # the document header's own attributes (ceradoc CoreModel Metadata)
@@ -476,6 +497,7 @@ module NextGraph
           id: node_id("part", parent.metadata["part"], "section", key), kind: "section",
           title: document.title.to_s,
           canonical: canonical("part", parent.metadata["part"], "section", key),
+          aliases: document_aliases(child, header_attributes(document)),
           metadata: {
             "role" => "section", "part" => parent.metadata["part"],
             "number" => number.to_s, "heading_level" => 1,
