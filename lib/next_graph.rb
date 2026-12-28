@@ -158,6 +158,7 @@ module NextGraph
   autoload :MetanormaCompileDocuments, "next_graph/actions/metanorma_compile_documents"
   autoload :MetanormaHtml,       "next_graph/actions/metanorma_html"
   autoload :MetanormaDocumentPreprocessor, "next_graph/metanorma_document_preprocessor"
+  autoload :MetanormaFlavors,    "next_graph/metanorma_flavors"
   autoload :CollectionAction,    "next_graph/collection_action"
   autoload :MetanormaCollectionGraph, "next_graph/actions/metanorma_collection_graph"
   autoload :MetanormaCollectionSite, "next_graph/actions/metanorma_collection_site"

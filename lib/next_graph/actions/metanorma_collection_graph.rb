@@ -15,6 +15,7 @@ module NextGraph
       require_metanorma!
 
       configuration = configuration(inputs.fetch("configuration").path)
+      load_profile_flavors!(configuration)
       collection = configuration.collection.to_s
       edition = configuration.edition.to_s
       bibdata = inputs.key?("bibdata") ? relaton_record(inputs["bibdata"]) : nil

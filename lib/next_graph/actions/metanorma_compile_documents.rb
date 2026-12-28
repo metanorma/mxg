@@ -18,11 +18,13 @@ module NextGraph
       children = document_set?(documents) ? documents.children : [documents]
       raise GraphActionError, "metanorma.compile-documents: document set is empty" if children.empty?
 
+      load_document_flavors!(children)
       output_children = children.map { |child| compile(child, documents) }
       GraphModel.new(id: result_id, kind: process.method.output_kind,
                      root: step_dir, content: output_children,
                      children: output_children,
                      attributes: documents.attributes,
+                     aliases: documents.aliases,
                      provenance: provenance)
     end
 
@@ -62,9 +64,11 @@ module NextGraph
       html_relative = relative.sub(/\.adoc\z/, ".html")
       presentation = File.join(out_dir, File.basename(src, ".adoc") + ".presentation.xml")
       presentation = html.sub(/\.html\z/, ".presentation.xml") unless File.exist?(presentation)
+      flavor = MetanormaFlavors.document_flavor(child.content, path: child.path)
       attrs = child.attributes.map { |k, v| [k, v] } +
               [["relative_path", html_relative], ["presentation_xml", presentation],
                ["source_id", child.attributes["source_id"].to_s.empty? ? child.id : child.attributes["source_id"]]]
+      attrs << ["flavor", flavor] unless flavor.empty?
       GraphModel.new(id: "#{result_id}/#{child.id}",
                      kind: "file:metanorma+html", path: html,
                      attributes: GraphRecord.new(attrs),
@@ -89,7 +93,7 @@ module NextGraph
       path = child.path
       content = child.content
       return path unless path && File.file?(path) &&
-        content.respond_to?(:children) && content.respond_to?(:title) &&
+        content.is_a?(Ceradoc::CoreModel::DocumentElement) &&
         File.read(path).match?(/^include::/)
 
       require "ceradoc"
@@ -112,12 +116,22 @@ module NextGraph
       end
     end
 
+    # load the flavor gems the compiled documents declare
+    # (:mn-document-class:) — no flavor is hardcoded
+    def load_document_flavors!(children)
+      flavors = children.map do |child|
+        MetanormaFlavors.document_flavor(child.content, path: child.path)
+      end.reject(&:empty?).uniq
+      MetanormaFlavors.load_document_classes(flavors)
+    end
+
     def load_metanorma!
       return if defined?(Metanorma::Compile)
 
       require "relaton"
       require "metanorma"
-      require "metanorma-iso"
+      require "metanorma/document"
+      require "ceradoc"
     end
   end
 end

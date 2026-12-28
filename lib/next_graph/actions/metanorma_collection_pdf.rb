@@ -19,6 +19,7 @@ module NextGraph
       require_metanorma!
 
       configuration = configuration(inputs.fetch("configuration").path)
+      load_profile_flavors!(configuration)
       name = process.args.fetch("output")
       stylesheet = stylesheet_for(configuration, name)
       xmls = presentation_xmls
@@ -67,16 +68,36 @@ module NextGraph
 
     private
 
-    # the pdf output's profile stylesheet (the XSL): the profile's
-    # `stylesheet` option, resolved (gem:<gem>/<path> or sample-relative)
+    # the pdf output's profile stylesheet (the XSL): the pipeline's
+    # ProfileResolver resolves the profile (a taste/flavor package or a
+    # local file) to its PdfProfile#path; a legacy profile with no source
+    # names the stylesheet in its `stylesheet` option
+    # (`gem:<gem>/<path>` or sample-relative)
     def stylesheet_for(configuration, name)
       output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
       profile = output && configuration.profile(output.profile)
-      options = profile.respond_to?(:options) ? profile.options : nil
+      resolution = profile ? profile_resolver(configuration).resolve(profile) : nil
+      path = resolution&.pdf_profile&.path.to_s
+      path = resolution&.path.to_s if path.empty?
+      return path if !path.empty? && File.file?(path)
+
+      options = profile&.options
       stylesheet = resolve_reference(options.is_a?(Hash) ? options["stylesheet"] : nil)
-      raise GraphActionError, "metanorma.collection-pdf: profile #{output&.profile.inspect} declares no stylesheet option" unless stylesheet
+      unless stylesheet
+        reason = resolution&.diagnostics&.select(&:error?)&.map(&:message)&.join("; ")
+        message = "metanorma.collection-pdf: profile #{output&.profile.inspect} resolves no stylesheet"
+        message = "#{message} (#{reason})" if reason && !reason.empty?
+        raise GraphActionError, message
+      end
 
       stylesheet
+    end
+
+    def profile_resolver(configuration)
+      Metanorma::Document::Collection::ProfileResolver.new(
+        configuration: configuration,
+        root: workspace.sample,
+      )
     end
   end
 end

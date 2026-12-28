@@ -9,6 +9,7 @@ module NextGraph
     def call
       load_metanorma!
       document = inputs.fetch("document")
+      load_document_flavor!(document)
       src = document.path || document.source_path or
         raise GraphActionError, "metanorma.html: document has no source"
       dir = step_dir
@@ -43,7 +44,14 @@ module NextGraph
       # later leaves Relaton's contributor model mapping incomplete.
       require "relaton"
       require "metanorma"
-      require "metanorma-bipm"
+      require "metanorma/document"
+    end
+
+    # load the flavor gem the document declares (:mn-document-class:)
+    def load_document_flavor!(document)
+      flavor = MetanormaFlavors.document_flavor(document.content,
+                                                path: document.path || document.source_path)
+      MetanormaFlavors.load_document_classes([flavor]) unless flavor.empty?
     end
   end
 end

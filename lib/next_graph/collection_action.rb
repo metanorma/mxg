@@ -10,7 +10,13 @@ module NextGraph
 
     def require_metanorma!
       require "metanorma"
-      require "metanorma-iho"
+      require "metanorma/document"
+    end
+
+    # load the flavor / taste gems the rendering configuration's profiles
+    # name (no flavor is hardcoded by the collection actions)
+    def load_profile_flavors!(configuration)
+      MetanormaFlavors.load_profiles(configuration)
     end
 
     def configuration(path)
