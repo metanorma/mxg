@@ -146,22 +146,19 @@ module NextGraph
         main = titles.find { |title| title.type.to_s == "title-intro" } ||
                titles.find { |title| title.type.to_s == "title-main" } ||
                titles.first
-        return if main.nil? || !bibdata.class.attributes.key?(:title)
+        return if main.nil?
 
-        title_class = bibdata.class.attributes[:title].type
-        language = main.language.to_s
-        title = title_class.new(content: main.content.to_s, type: "main")
-        title.language = language unless language.empty?
+        title = main.dup
+        title.type = "main"
         bibdata.title = [title]
       end
 
       def replace_identifiers(bibdata)
         identifiers = Array(@bibdata.docidentifier)
         primary = identifiers.find(&:primary) || identifiers.first
-        return if primary.nil? || !bibdata.class.attributes.key?(:docidentifier)
+        return if primary.nil?
 
-        identifier_class = bibdata.class.attributes[:docidentifier].type
-        identifier = identifier_class.new
+        identifier = primary.dup
         identifier.type = primary.type.to_s
         identifier.primary = true
         assign_identifier_content(identifier, primary.content.to_s)
@@ -188,10 +185,9 @@ module NextGraph
           existing.content = edition.content.to_s
           return
         end
-        return unless bibdata.class.attributes.key?(:edition)
 
-        edition_class = bibdata.class.attributes[:edition].type
-        copy = edition_class.new(content: edition.content.to_s)
+        copy = edition.dup
+        copy.content = edition.content.to_s
         number = edition.number.to_s
         copy.number = number unless number.empty?
         bibdata.edition = copy
