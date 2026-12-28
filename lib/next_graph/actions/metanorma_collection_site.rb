@@ -21,9 +21,11 @@ module NextGraph
       payloads, roots = leaf_payloads(payload: process.args["payload"])
       raise GraphActionError, "metanorma.collection-site: no leaf document among the html sets" if payloads.empty?
 
+      nav = process.args["nav"]
       result = pipeline(inputs.fetch("graph"), configuration,
                         builder_options: { payloads: payloads, payload_roots: roots })
-                       .build(output: name, destination_root: step_dir)
+                       .build(output: name, destination_root: step_dir,
+                              write: nav.nil?)
       report_unresolved_links(result)
       failures = failing_diagnostics(result)
       unless failures.empty?
@@ -32,6 +34,21 @@ module NextGraph
       end
 
       root = File.expand_path(output_destination(configuration, name), step_dir)
+      if nav
+        model = result.model(name) or
+          raise GraphActionError, "metanorma.collection-site: no site model for #{name.inspect}"
+        model.navigation = MetanormaProcessor::SiteNavigation.new(
+          model: model, graph: inputs.fetch("graph").content, nav: nav,
+        ).build
+        emitted = site_serializer_emit(model, configuration, name, roots)
+        unless emitted.valid?
+          raise GraphActionError, "metanorma.collection-site #{name.inspect} failed: " \
+                                  "#{emitted.errors.map(&:message).join('; ')}"
+        end
+
+        Metanorma::Document::SiteModel::FileWriter.write(emitted.files, root)
+      end
+
       unless File.directory?(root)
         summary = result.output(name)
         raise GraphActionError, "metanorma.collection-site: nothing written under #{root} " \

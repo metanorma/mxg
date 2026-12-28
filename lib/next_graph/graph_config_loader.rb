@@ -294,11 +294,21 @@ module NextGraph
       return [] unless arguments
 
       arguments.map do |arg_name, arg_hash|
-        declaration = Config::Argument.from_hash(arg_hash)
-        ProcessorMethodArgument.new(name: arg_name, type: declaration.type,
-                                    default: declaration.default, values: declaration.allowed_values,
-                                    description: declaration.description)
+        build_argument(arg_name.to_s, arg_hash)
       end
+    end
+
+    def build_argument(name, declaration)
+      declaration = Config::Argument.from_hash(declaration) unless declaration.is_a?(Config::Argument)
+      properties = (declaration.properties || {}).each_with_object({}) do |(key, value), map|
+        map[key.to_s] = build_argument(key.to_s, value)
+      end
+      ProcessorMethodArgument.new(name: name, type: declaration.type,
+                                  default: declaration.default,
+                                  values: declaration.allowed_values,
+                                  description: declaration.description,
+                                  collection: declaration.collection == true,
+                                  properties: properties)
     end
 
     def build_process(declaration)

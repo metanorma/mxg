@@ -12,6 +12,7 @@ module NextGraph
     autoload :BibEntry,    "next_graph/processors/metanorma/bib_entry"
     autoload :CollectionGraph, "next_graph/processors/metanorma/collection_graph"
     autoload :EditionEnvelope, "next_graph/processors/metanorma/edition_envelope"
+    autoload :SiteNavigation, "next_graph/processors/metanorma/site_navigation"
     autoload :XrefTargets, "next_graph/processors/metanorma/xref_targets"
 
     processor_name "metanorma"

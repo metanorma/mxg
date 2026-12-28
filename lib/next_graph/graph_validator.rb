@@ -99,7 +99,14 @@ module NextGraph
         arg = declared.find { |a| a.name == name }
         if arg.nil?
           @errors << "#{label}: unknown arg #{name.inspect} (declared: #{declared.map(&:name).join(', ')})"
-        elsif !arg.accepts?(value)
+          next
+        end
+        errors = arg.validate(value)
+        if errors.empty?
+          next
+        elsif arg.type.to_s == "object" || arg.collection?
+          errors.each { |message| @errors << "#{label}: arg #{name.inspect}: #{message}" }
+        else
           @errors << "#{label}: arg #{name.inspect} is #{value.inspect}, expected #{arg.expectation}"
         end
       end

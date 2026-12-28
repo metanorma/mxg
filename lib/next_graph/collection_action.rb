@@ -40,6 +40,57 @@ module NextGraph
       output.destination.to_s
     end
 
+    # emit the SiteModel through the output's site serializer, carrying the
+    # content assets read from the payload roots
+    def site_serializer_emit(model, configuration, name, roots)
+      output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
+      raise GraphActionError, "collection configuration declares no output #{name.inspect}" unless output
+
+      assets = payload_asset_files(model, roots)
+      case output.kind.to_s
+      when "site-spa"
+        Metanorma::Document::SiteModel::SpaSerializer.new(
+          model, asset_files: assets
+        ).emit
+      when "site-static"
+        Metanorma::Document::SiteModel::StaticSerializer.new(
+          model, asset_files: assets
+        ).emit
+      else
+        raise GraphActionError, "metanorma.collection-site: output #{name.inspect} is kind " \
+                                "#{output.kind.inspect}, not a site output"
+      end
+    end
+
+    # the content asset files of a SiteModel, read from the payload roots
+    def payload_asset_files(model, roots)
+      root_map = {}
+      (roots || {}).each do |key, value|
+        slug = Metanorma::Document::Collection::Graph.slug(key.to_s)
+        root_map[slug] ||= value.to_s unless slug.empty?
+      end
+      files = {}
+      Array(model.assets).each do |asset|
+        path = asset.path.to_s
+        next unless path.start_with?("assets/content/")
+
+        slug, relative = path.delete_prefix("assets/content/").split("/", 2)
+        next if slug.to_s.empty? || relative.to_s.empty?
+
+        root = root_map[slug]
+        next if root.nil?
+
+        full = File.expand_path(relative, root)
+        root_expanded = File.expand_path(root)
+        next unless full.start_with?("#{root_expanded}#{File::SEPARATOR}")
+        next unless File.file?(full)
+
+        files[path] = File.binread(full)
+      end
+      files.merge!(model.embedded_files) if model.embedded_files
+      files
+    end
+
     # a profile's stylesheet reference: `gem:<gem>/<path>` resolves inside
     # the installed gem, anything else against the sample directory
     def resolve_reference(reference)

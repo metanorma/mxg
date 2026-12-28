@@ -610,23 +610,42 @@ collection compose/attach/render) is removed from this workspace.
   structural order; there is no manifest and no order attribute.
 - **`metanorma.collection-graph`** (`metanorma:collection-graph@1`) —
   `Metanorma::Document::Collection::Graph` from the root record
-  (`bibdata`), the parts' records (`parts`) and each part's parsed document
-  set or document (`documents`): nodes `publication` → `edition` → `part` →
-  `section` → `clause` joined by ordered `contains` relations; a leaf
-  document is a `section` node whose `payload.ref` is the leaf's target id;
-  its anchored headings are `clause` nodes (anchor as identity alias and
-  `metadata.anchor`); a part with a single document carries the payload
-  itself. Identity is `urn:collection:<collection>[...]`; node ids carry
-  the locale; a data source beside a nested descriptor resolves against
-  that descriptor's directory.
+  (`bibdata`, optional), the parts' records (`parts`, optional) and each
+  part's parsed document set or document (`documents`). When parts are
+  declared the spine is `publication` → `edition` → `part` → `section` →
+  `clause` joined by ordered `contains` relations; a leaf document is a
+  `section` node whose `payload.ref` is the leaf's target id and a part
+  with a single document carries the payload itself. With no parts declared
+  the collection is flat: an optional `publication` node and one
+  `document` node per document in declaration order (a `contains` relation
+  with `role: document`), the title and identifiers (`docidentifier`,
+  `docidentifierx`, `docnumber`), queryable document attributes (`doctype`,
+  `status`, `edition`, `revdate`, …) and identity aliases (declared
+  `aliases:` plus the header identifiers) taken from the document header —
+  never from position. Clause nodes are emitted only for structural
+  sections (not term definitions), with the number from the document's own
+  numbering when it has one and bounded ids (the authored anchor or a
+  digest of the qualified path). Declared `aliases:` become bibliography
+  provides on the document node. Identity is
+  `urn:collection:<collection>[...]`; node ids carry the locale; a data
+  source beside a nested descriptor resolves against that descriptor's
+  directory.
+- **Structured args** — a processor method's `args` declaration may use
+  `type: object` with `properties:` (each a declared Argument, and
+  `collection: true` allowed); `Config::Argument` and
+  `ProcessorMethodArgument` validate the nested schema recursively and a
+  malformed structured arg is a typed `validate` error.
 - **The rendering configuration** (`file:yaml`, a `RenderingConfiguration`)
   declares `collection` and `edition` (the graph scope), `views` (queries
   by kind), `layouts` (envelopes: one per route, or grouped by the edition
   root), `profiles` (site and pdf; the site profile's source is the flavor —
   `source: flavor`, `options: {flavor: iho}` resolves the flavor gem's own
-  `data/<flavor>/` package; the pdf profile's `stylesheet` option is
-  `gem:<gem>/<path>` or sample-relative), `outputs` (`site_spa`,
-  `site_static`, `complete_edition`) and `site` (base URL, start route).
+  `data/<flavor>/` package, `source: metanorma-taste` resolves the taste
+  package; the pdf profile resolves through `ProfileResolver` to its
+  `PdfProfile#path`, with the legacy `stylesheet` option as fallback),
+  `outputs` (`site_spa`, `site_static`, `complete_edition`) and `site`
+  (base URL, start route). Flavor/taste gems are loaded from the profiles
+  and from the documents' `:mn-document-class:`, never hardcoded.
 - **`metanorma.compile-documents`** — the parse step is the single point of
   include resolution: a source that still carries `include::` directives is
   compiled from its resolved document model (serialized beside the
@@ -640,15 +659,20 @@ collection compose/attach/render) is removed from this workspace.
   `metanorma:site-static@1`) — `Pipeline.load(configuration:, graph:)` with
   the leaves' presentation XML loaded into their typed Metanorma document
   models as `payloads` (keyed by the leaf's target id, `payload_roots` the
-  assets directories; a section or annex leaf is payloaded as the document's
-  `sections` — native content, no standalone cover or contents page — a
-  whole-document leaf as the root); `build(output: <name>)` renders entry
-  content from the model with the flavor's HTML engine, indexes anchors and
-  rewrites cross-document links to `route#anchor`, extracts in-document
-  headings for the right-hand contents, builds the navigation tree from
-  breadcrumbs (`S-4 > Part > Section`), and the `SpaSerializer` emits the
-  site bundle (`index.html`, `site-bundle.json`, per-route `data/*.json`,
-  runtime assets).
+  assets directories). The payload grain follows the node kind — a
+  `document` leaf is payloaded as the whole document root (bibdata,
+  preface, sections, bibliography), a `section` or `annex` leaf as the
+  document's `sections` — and the explicit `payload: document | sections`
+  arg selects it. `build(output: <name>)` renders entry content from the
+  model with the flavor's HTML engine, indexes anchors and rewrites
+  cross-document links to `route#anchor`, extracts in-document headings
+  for the right-hand contents, builds the navigation tree from breadcrumbs
+  (`S-4 > Part > Section`) or from the structured `nav` arg (groups in
+  priority order, explicit `documents:` order and `where:`/`order:`
+  document attributes, each document in its highest-priority group with a
+  document's routable sections nested under it), and the serializers emit
+  the site bundle (`index.html`, `site-bundle.json`, per-route
+  `data/*.json`, runtime assets) or the static pages.
 - **`metanorma.collection-pdf`** (`file:metanorma+pdf`) — the same pipeline
   with `serializer_options: {stylesheet:, presentation_xmls:, renderer:}`:
   the view and layout decide the route's leaf documents; the renderer is

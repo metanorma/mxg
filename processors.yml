@@ -34,7 +34,9 @@
   #
   # `kind` is a kind reference from models.yml (ceradoc:document@1, …);
   # a list of kinds means the port accepts any of them. Arg types:
-  # string | boolean | integer | path | enum (with `values`).
+  # string | boolean | integer | path | enum (with `values`) | object
+  # (with `properties:` — each a declared Argument, `collection: true`
+  # allowed; validated recursively).
   #
   # The CWL shape: the method (processor + method) is the typed process that
   # declares its inputs, output and options; the step runs it, wiring
@@ -196,6 +198,35 @@
               carries the document's sections; omitted, the grain follows the
               node kind (document leaves carry the root, section/annex leaves
               their sections)
+          nav:
+            type: object
+            description: >
+              the navigation tree — groups rendered in priority order,
+              documents in priority order inside each group (the artifact
+              specification is an argument of the method, not a property of
+              the sources)
+            properties:
+              groups:
+                type: object
+                collection: true
+                description: navigation groups in priority order
+                properties:
+                  name:
+                    type: string
+                    description: the group's display name
+                  priority:
+                    type: integer
+                    description: render order (lower renders first)
+                  documents:
+                    type: string
+                    collection: true
+                    description: document target ids in priority order inside the group
+                  where:
+                    type: object
+                    description: header-attribute predicates selecting the rest of the group's documents
+                  order:
+                    type: object
+                    description: "{by: <attribute>} for the where-selected documents"
 
       collection-pdf:
         description: >
