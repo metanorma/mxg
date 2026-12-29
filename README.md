@@ -751,6 +751,100 @@ lml, the LADL label style (`ladl:label-style@1`), the plugin models
 (openapi, asyncapi, xsd, jsonschema, gml, uml/xmi/qea, json/yaml/csv,
 plantuml/mermaid), and the spec §4.1 vocabularies.
 
+## Runner model and verification (M1/M3)
+
+The runner beyond the workflow engine:
+
+**Diagnostics** (`lib/next_graph/graph_diagnostic.rb`,
+`graph_diagnostic_report.rb`, `graph_config_schema.rb`). Every validation,
+config, resolution, lock and parity finding is a `GraphDiagnostic` with a
+namespaced `code` (`mxg:config/*`, `mxg:validation/*`, `mxg:resolution/*`,
+`mxg:execution/*`, `mxg:lock/*`, `mxg:parity/*`, `mxg:a11y/*`,
+`mxg:link/unresolved-need`), severity, message, origin `path:line`,
+`message_ref` + typed `params`, remediation and origin channel. `mxg
+validate` / `mxg build` emit text, JSON, SARIF 2.1.0 or navigable HTML
+(`--format`, `--report FILE`); errors fail the build and `--strict` (or
+`strict: true` in the composed config) promotes warnings to failures.
+`mxg build` also writes `build/report.json` and
+`build/collection/diagnostics.json`.
+
+**Build report, cache, lineage, lock, GC.** `mxg build` runs the DAG with a
+content-addressed target cache (`build/cache/`, per-source and per-process
+content keys), records each step's status (`built`/`cached`/`source`),
+duration, memory and cache key in `build/report.json` together with node
+counts, cache hits/misses and artifact file checksums. Each output gets a
+lineage record `build/lineage/<output>.json`: artifact checksum/files,
+engine version, projection definition (rendering configuration path +
+sha256, view/layout/output/profile), input target hashes, the exact
+`node_set` (collection-graph nodes with id/kind/title/canonical/aliases/
+variant/payload_ref — or model-tree nodes), and the diagnostics summary. The
+lock file `build/lock.json` pins engine, config hashes, catalogue hashes,
+resolved package revisions/checksums from `Gemfile.lock` and resolved
+profiles; `mxg build --lock build/lock.json` verifies against it
+(`mxg:lock/lock-mismatch`, `mxg:lock/artifact-mismatch`). The stale-output
+registry `build/registry.json` lets a build remove files a previous build
+wrote that the current artifacts no longer own (foreign files are left
+alone).
+
+**Cross-artifact parity harness** (`mxg parity CONFIG...`, `mxg build
+--parity`; `graph_parity.rb`). Over outputs sharing a view: every view
+entry in every emission (with both sides on a renamed/missing route or
+entry), emission routes and links resolve (`href`/`src`, fragments and
+anchors), PDF coverage against site entries, SPA bundle audit (bundle files,
+duplicate routes, data chunks and their asset srcs, search-index coverage,
+sitemap vs routes, redirects, `start_route`, variant index and symbolic
+latest/prerelease routing, shell accessibility), and static-site audit
+(required files, sitemap routes, search index, links/anchors, asset src
+resolution, a11y: doctype/lang/main/duplicate ids/image alt/button label/h1).
+Builds write emission summaries to `build/collection/emissions/<output>.json`
+so parity can be re-run on existing outputs.
+
+**Node contract and families** (`node_contract.rb`, `node_family.rb`).
+`NodeContract` gives every node a versioned shape: stable `address_for`
+(canonical → `anchor:` → `node:<kind>/<id>`), kind, schema CURIE, aliases,
+variants, title, content hash, attributes and typed relations
+(`contains`/`spine`/`resolves`/`cites`/`derived-from`/`attaches`), with
+adapters for collection `InformationNode` and `GraphObject`.
+`NodeFamilies` registers the families (document, bibliography, identifier,
+concept, schema, plugin, data, math, diagram, profile, custom) and maps
+every kind in `models.yml` to a family; unknown kinds are validation
+diagnostics.
+
+**OutputModels and artifact kinds** (`output_models.rb`, `artifact_kind.rb`).
+`OutputModels` catalogues the canonical intermediate models (`SiteModel`,
+`PublicationModel`, `DocumentModel`, `CollectionGraphModel`,
+`SchemaPayloadModel`, `VocabularyModel`, `DiagnosticsModel`,
+`ProjectionOutputModel`); `ArtifactKinds` registers each artifact kind as a
+capability package — model kind, output model, profile kind, serializer
+name/action, profile kind and emit lambda (`site-spa`, `site-static`, `pdf`,
+`document-html`, `document-xml`, `document-set`, `collection-graph`,
+`schema-payloads`, `vocabulary`, `diagnostics`, `projection`). Adding a
+kind is a registration.
+
+**Projection language** (`projection.rb`, `projection/*`). Declarative
+pipeline: `select` (typed `Query`: kinds, ids, ancestor kinds, depth,
+metadata/predicates with eq/ne/in/exists/prefix/contains, variant fields) →
+`compose` (spine/source order, include/exclude, collapse, context) →
+`derive` (registered transforms with typed parameters; `fold-amendments`,
+`index-by-kind`) → `label` (LADL profile binding) → `present` (profile
+binding per artifact kind) → `emit` (artifact kind, layout destination,
+route path template). `Evaluator#evaluate` is pure —
+(graph, definition, parameter bindings, profiles) → OutputModel + Diagnostics
++ Lineage — with pre-build diagnostics for unknown fields/operators,
+unknown node families, empty selections, duplicate routes, invalid
+artifact kinds/profile references, and parameter constraint failures. A
+projection definition also declares a `fidelity` contract.
+
+**Composed configuration and schemas** (`config/file.rb`,
+`graph_config_loader.rb`, `graph_schema_generator.rb`). One schema-versioned
+config model composes `input.yml`, `processes.yml`, `output.yml` (or one
+file) with `include:` and typed sections: sources, views, layouts, profiles,
+variants/parameters, transforms, projections, outputs, site block;
+`mxg validate`, `mxg plan --json`, `mxg build`, `mxg config show --resolved`
+run over it. The four JSON Schemas under `schemas/` are generated from one
+Ruby definition (`script/generate_schemas.rb`); CI runs
+`--check` for drift and validates the pilot configurations.
+
 ## Open points
 
 - Whether a per-document descriptor is also unified to the `data_sources`

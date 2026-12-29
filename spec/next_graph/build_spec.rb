@@ -222,6 +222,28 @@ RSpec.describe NextGraph::Build do
     end
   end
 
+  it "reproduces the locked artifacts from the lock file after a clean build" do
+    Dir.mktmpdir("mxg-build") do |dir|
+      input = write_config(dir)
+      lockfile = write_lockfile(dir)
+      lock_path = File.join(dir, "build", "lock.json")
+      build(input, lockfile: lockfile)
+
+      artifact = File.join(dir, "out-a", "a.adoc")
+      original = File.binread(artifact)
+      build(input, lockfile: lockfile)
+
+      FileUtils.rm_rf(File.join(dir, "build", "cache"))
+      FileUtils.rm_rf(File.join(dir, "out-a"))
+      FileUtils.rm_rf(File.join(dir, "out-b"))
+      build(input, lockfile: lockfile, lock: lock_path)
+
+      expect(report(dir)["status"]).to eq("ok")
+      expect(report(dir)["diagnostics"]["diagnostics"]).to eq([])
+      expect(File.binread(artifact)).to eq(original)
+    end
+  end
+
   it "removes stale outputs recorded in the registry and keeps foreign files" do
     Dir.mktmpdir("mxg-build") do |dir|
       input = write_config(dir)

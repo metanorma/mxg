@@ -734,36 +734,48 @@ pipeline" for the S-4 and SMOL examples.
 
 ## 3.1 The work dir
 
-Everything the pipeline hands between stages is a file under the collection
-work dir:
+Everything the pipeline hands between stages is a file under the sample's
+build directory:
 
 ```
-<destination-root>/build/collection/
+<destination-root>/build/
 ```
 
-`<destination-root>` is the directory containing the config (or `--destination-root`).
+`<destination-root>` is the directory containing the config (or `--out-root`).
 
 ## 3.2 Layout
 
 ```
 <destination-root>/
 ├─ build/
-│  ├─ collection/                  the work dir — the graph projection
-│  │  ├─ graph.json                the normalized graph
-│  │  ├─ views.json                evaluated views
-│  │  ├─ routes.json               the address space (once)
-│  │  ├─ pages.json                page assignment
-│  │  ├─ nav.json                  navigation tree
-│  │  ├─ anchors.json              anchor index
-│  │  ├─ search.json               search corpus
-│  │  ├─ diagnostics.json          unresolved needs, errors, warnings
-│  │  ├─ targets/<target-name>.json   target records
-│  │  └─ artifacts/<target-name>/<sha256>.<ext>
-│  └─ compiled/                    compiled Metanorma outputs (presentation XML, HTML)
+│  ├─ report.json                  the machine-readable build report
+│  ├─ lock.json                    the build lock (pin per build)
+│  ├─ registry.json                stale-output registry (owned files)
+│  ├─ cache/                       content-addressed target cache
+│  ├─ lineage/<output>.json        per-artifact lineage records
+│  ├─ targets/<target-name>/       per-target work directory
+│  └─ collection/
+│     ├─ diagnostics.json          errors, warnings, unresolved needs
+│     └─ emissions/<output>.json   emission summary per site/PDF output
 ├─ _site/                          a site-spa destination
 ├─ _site-static/                   a site-static destination
-└─ build/pdf/                      a pdf destination
+└─ build/pdf/                      a pdf destination (or the configured destination)
 ```
+
+The build report carries: engine (name/version/schema_version), config paths,
+strict flag, status, duration_ms, memory_kb, summary (targets, sources,
+built, cached, failed, artifacts, files, diagnostic counts), cache stats
+(enabled, hits, misses, uncacheable, entries), per-step records (status,
+duration_ms, memory_kb, cache_key), artifacts (id/kind/destination/files with
+sha256 and checksum), diagnostic summary and error. The lineage record per
+artifact carries: artifact checksum/files, engine, projection definition
+(configuration path + sha256, collection/edition/view/layout/output/profile,
+config document hashes), inputs (target/kind/sha256), node_set (collection
+graph nodes with id/kind/title/canonical/aliases/variant/payload_ref, or
+model-tree nodes), diagnostics summary. The lock file pins engine, config
+document hashes, catalogue hashes, resolved packages (git remote/branch/
+revision and gem checksums from `Gemfile.lock`), profiles, target cache keys
+and artifact checksums.
 
 ## 3.3 `graph.json` — the normalized graph
 
@@ -799,34 +811,25 @@ work dir:
 
 ## 3.4 Projection files
 
-| file | contents |
-|---|---|
-| `views.json` | `{ "<view-name>": ["<node-id>", …] }` in spine order |
-| `routes.json` | `{"routes": [{"node": …, "path": …, "layout": …}], "by_path": {…}}` (rendered once; every output uses it) |
-| `pages.json` | `{"pages": [{"node": …, "route": …, "source": …}]}` |
-| `nav.json` | the navigation tree over `contains`/`spine` |
-| `anchors.json` | anchor → `[node, path#fragment]` |
-| `search.json` | the search corpus |
-| `diagnostics.json` | `{"errors": […], "warnings": […], "unresolved-needs": […]}` |
+The collection pipeline's rendering configuration evaluates the graph to
+routes, entries and emissions. The emission summary written per site/PDF
+output (`build/collection/emissions/<output>.json`) records the output id,
+kind, view, layout and the route/entry/address/link table used by the parity
+harness; the projection language's OutputModel carries the same records for
+projection-defined outputs. `views.json`, `routes.json`, `pages.json`,
+`nav.json`, `anchors.json` and `search.json` are the conceptual projections
+of the model.
 
 ## 3.5 Target records and artifacts
 
-`targets/<target-name>.json`:
-
-```json
-{
-  "target": "si-brochure-en-html",
-  "kind": "file:metanorma+html",
-  "processor": "metanorma",
-  "method": "html",
-  "inputs": {"document": "sha256:…"},
-  "output": "sha256:…"
-}
-```
-
-`artifacts/<target-name>/<sha256>.<ext>` — content-addressed target outputs.
+`build/targets/<target-name>/` holds a target's working outputs. Artifact
+files are written to the output's destination (relative to the out root),
+recorded in `build/registry.json` with their relative paths and checksums so
+a later build can garbage-collect files the current artifacts no longer own.
 A step re-runs only when the content hash of its processor, args, and inputs
-changes (memoization).
+changes (the content-addressed cache under `build/cache/`); a cached target
+is rehydrated without re-running the action and the build remains
+byte-identical.
 
 ## 3.6 Determinism and collisions
 
