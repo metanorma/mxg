@@ -16,12 +16,6 @@ module NextGraph
   # Violations are typed diagnostics (mxg:parity/*, mxg:site/*, mxg:a11y/*)
   # that can gate the build (`mxg build --parity`, `mxg parity CONFIG`).
   class GraphParity
-    KIND_BY_MODEL = {
-      "metanorma:site-spa@1" => "site-spa",
-      "metanorma:site-static@1" => "site-static",
-      "file:metanorma+pdf" => "pdf",
-    }.freeze
-
     COLLECTION_KINDS = %w[site-spa site-static pdf].freeze
 
     SKIP_LINK_SCHEMES = %w[http:// https:// mailto: tel: javascript: data:].freeze
@@ -105,11 +99,20 @@ module NextGraph
       @runner_outputs_by_kind ||= @resolver.outputs.each_with_object({}) do |output, map|
         model_ref = output.required_targets.first
         target = model_ref && @resolver.target(model_ref)
-        kind = KIND_BY_MODEL[target&.kind.to_s]
+        kind = emission_kind_for(target&.kind.to_s)
         next unless kind
 
         (map[kind] ||= []) << output
       end
+    end
+
+    # the collection output kind of a graph model kind (from the artifact
+    # kind registry)
+    def emission_kind_for(model_kind)
+      artifact_kind = ArtifactKinds.lookup_by_model_kind(model_kind)
+      return nil unless artifact_kind && COLLECTION_KINDS.include?(artifact_kind.name)
+
+      artifact_kind.name
     end
 
     def artifacts_by_output
@@ -526,14 +529,14 @@ module NextGraph
         next unless File.directory?(emission.root)
 
         if emission.kind == "site-spa"
-          audit_spa_output(emission)
+          audit_spa_output(emission, config)
         else
           audit_static_output(emission, config)
         end
       end
     end
 
-    def audit_spa_output(emission)
+    def audit_spa_output(emission, config)
       root = emission.root
       bundle_path = File.join(root, "site-bundle.json")
       unless File.file?(bundle_path)
@@ -579,7 +582,8 @@ module NextGraph
                          route_paths)
       audit_sitemap(emission.output_id, root, route_paths, emission.base_url)
       audit_redirects(emission.output_id, Array(bundle["redirects"]), route_paths)
-      audit_variant_index(emission.output_id, bundle, routes)
+      audit_start_route(emission.output_id, bundle, route_paths)
+      audit_variant_index(emission.output_id, bundle, route_paths, config)
       shell = File.join(root, "index.html")
       audit_spa_shell(emission.output_id, shell) if File.file?(shell)
     rescue JSON::ParserError => e
@@ -704,12 +708,82 @@ module NextGraph
       end
     end
 
-    def audit_variant_index(output_id, bundle, routes)
-      return if bundle.key?("variants")
+    def audit_start_route(output_id, bundle, route_paths)
+      metadata = bundle["metadata"]
+      start_route = metadata.is_a?(Hash) ? metadata["start_route"].to_s : ""
+      return if start_route.empty?
+      return if route_paths.include?(normalize_route(start_route))
 
-      error("SPA output #{output_id}: site-bundle.json carries no variant index",
-            code: "mxg:site/missing-variants",
-            params: { "output" => output_id })
+      error("SPA output #{output_id}: start_route #{start_route.inspect} is not a known route",
+            code: "mxg:site/unresolved-start-route",
+            params: { "output" => output_id, "start_route" => start_route })
+    end
+
+    # variant routing: every variant value route resolves, and when several
+    # editions exist the symbolic latest/prerelease routes exist (routing
+    # policy latest_segment / prerelease_segment)
+    def audit_variant_index(output_id, bundle, route_paths, config)
+      unless bundle.key?("variants")
+        error("SPA output #{output_id}: site-bundle.json carries no variant index",
+              code: "mxg:site/missing-variants",
+              params: { "output" => output_id })
+        return
+      end
+
+      variants = Array(bundle["variants"])
+      variants.each do |variant|
+        Array(variant["values"]).each do |value|
+          route = value["route"].to_s
+          next if route.empty? || route_paths.include?(normalize_route(route))
+
+          error("SPA output #{output_id}: variant #{variant['name']}=#{value['value']} " \
+                "targets unknown route #{route.inspect}",
+                code: "mxg:site/unresolved-variant-route",
+                params: {
+                  "output" => output_id, "variant" => variant["name"].to_s,
+                  "value" => value["value"].to_s, "route" => route,
+                })
+        end
+      end
+
+      editions = variants.find { |variant| variant["name"].to_s == "edition" }
+      values = editions ? Array(editions["values"]) : []
+      return if values.size < 2
+
+      policy = routing_policy(config)
+      latest = policy["latest_segment"].to_s
+      latest = "latest" if latest.empty?
+      prerelease = policy["prerelease_segment"].to_s
+      prerelease = "latest-prerelease" if prerelease.empty?
+      unless segment_route?(route_paths, latest) ||
+             Array(bundle["redirects"]).any? { |item| normalize_route(item["from"]).split("/").include?(latest) }
+        error("SPA output #{output_id}: #{values.size} editions but no symbolic " \
+              "#{latest.inspect} route",
+              code: "mxg:site/variant-routing",
+              params: {
+                "output" => output_id, "segment" => latest,
+                "editions" => values.map { |value| value["value"].to_s },
+              },
+              remediation: "emit the latest route alias from the routing policy")
+      end
+      return unless values.any? { |value| value["prerelease"] == true }
+      return if segment_route?(route_paths, prerelease)
+
+      error("SPA output #{output_id}: prerelease edition but no symbolic " \
+            "#{prerelease.inspect} route",
+            code: "mxg:site/variant-routing",
+            params: { "output" => output_id, "segment" => prerelease })
+    end
+
+    def segment_route?(route_paths, segment)
+      route_paths.any? { |path| path.split("/").include?(segment) }
+    end
+
+    def routing_policy(config)
+      return {} unless config && config[:data]["site"].is_a?(Hash)
+
+      policy = config[:data]["site"]["routing_policy"]
+      policy.is_a?(Hash) ? policy : {}
     end
 
 

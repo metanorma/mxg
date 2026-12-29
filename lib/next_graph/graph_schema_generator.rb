@@ -296,6 +296,157 @@ module NextGraph
         }
       end
 
+      def object_def(properties, required: [], description: nil)
+        {
+          "type" => "object",
+          "required" => required,
+          "additionalProperties" => false,
+          "properties" => properties,
+          "description" => description,
+        }.compact
+      end
+
+      def string_prop(description = nil)
+        { "type" => "string", "description" => description }.compact
+      end
+
+      def view_def
+        object_def(
+          {
+            "name" => string_prop,
+            "description" => string_prop,
+            "query" => {
+              "type" => "object",
+              "description" => "The typed node query (kind, ids, ancestor_kinds, depth, predicates, variant fields).",
+            },
+          },
+          required: ["name"],
+          description: "A named view: a typed query over the collection graph.",
+        )
+      end
+
+      def layout_def
+        object_def(
+          {
+            "name" => string_prop,
+            "strategy" => string_prop("one-entry-per-route | one-entry-per-file | grouped | single-publication"),
+            "group_by" => string_prop("parent | root"),
+            "path_template" => string_prop,
+          },
+          required: ["name"],
+          description: "A layout: the strategy mapping view entries to routes/files.",
+        )
+      end
+
+      def profile_def
+        object_def(
+          {
+            "name" => string_prop,
+            "kind" => string_prop("site | theme | pdf | document"),
+            "version" => string_prop,
+            "source" => string_prop,
+            "options" => { "type" => "object" },
+          },
+          required: ["name"],
+          description: "A profile reference.",
+        )
+      end
+
+      def redirect_def
+        object_def(
+          {
+            "from" => string_prop,
+            "to" => string_prop,
+            "status" => { "type" => "integer" },
+          },
+          required: %w[from to],
+        )
+      end
+
+      def site_def
+        object_def(
+          {
+            "base_url" => string_prop,
+            "base_path" => string_prop,
+            "start_route" => string_prop,
+            "routing_policy" => { "type" => "object" },
+            "redirects" => {
+              "type" => "array",
+              "items" => { "$ref" => "#/$defs/redirect" },
+            },
+            "nav_override" => string_prop,
+            "search" => { "type" => "object" },
+            "feeds" => { "type" => "object" },
+            "metadata" => { "type" => "object" },
+            "edit_url" => string_prop,
+          },
+          description: "The site block: base URL, start route, routing policy, redirects, metadata.",
+        )
+      end
+
+      def variant_def
+        properties = %w[edition locale script language stage amendment direction]
+                     .each_with_object({}) { |field, map| map[field] = string_prop }
+        object_def(
+          properties,
+          description: "Variant axes (edition, locale, script, language, stage, amendment, direction).",
+        )
+      end
+
+      def parameter_def
+        object_def(
+          {
+            "name" => string_prop,
+            "type" => string_prop("string | integer | boolean | enum"),
+            "default" => string_prop,
+            "values" => {
+              "type" => "array",
+              "items" => string_prop,
+            },
+            "description" => string_prop,
+          },
+          required: ["name"],
+          description: "A typed projection parameter with optional default and enum constraints.",
+        )
+      end
+
+      def transform_def
+        object_def(
+          {
+            "name" => string_prop,
+            "parameters" => { "type" => "object" },
+          },
+          required: ["name"],
+          description: "A named registered derive transform with typed parameters.",
+        )
+      end
+
+      def projection_def
+        object_def(
+          {
+            "schema_version" => string_prop,
+            "name" => string_prop,
+            "description" => string_prop,
+            "parameters" => {
+              "type" => "array",
+              "items" => { "$ref" => "#/$defs/parameter" },
+            },
+            "select" => { "type" => "object" },
+            "compose" => { "type" => "object" },
+            "derive" => {
+              "type" => "array",
+              "items" => { "$ref" => "#/$defs/transform" },
+            },
+            "label" => { "type" => "object" },
+            "present" => { "type" => "array", "items" => { "type" => "object" } },
+            "emit" => { "type" => "array", "items" => { "type" => "object" } },
+            "fidelity" => { "type" => "object" },
+          },
+          required: ["name"],
+          description: "A projection language definition: select → compose → derive → label → present → emit.",
+        )
+      end
+
       def common_defs
         {
           "id" => id_def,
@@ -313,6 +464,32 @@ module NextGraph
           "id" => { "$ref" => "#/$defs/id" },
           "strict" => { "$ref" => "#/$defs/strict" },
           "include" => { "$ref" => "#/$defs/include" },
+          "views" => {
+            "type" => "array",
+            "items" => { "$ref" => "#/$defs/view" },
+          },
+          "layouts" => {
+            "type" => "array",
+            "items" => { "$ref" => "#/$defs/layout" },
+          },
+          "profiles" => {
+            "type" => "array",
+            "items" => { "$ref" => "#/$defs/profile" },
+          },
+          "parameters" => {
+            "type" => "array",
+            "items" => { "$ref" => "#/$defs/parameter" },
+          },
+          "transforms" => {
+            "type" => "array",
+            "items" => { "$ref" => "#/$defs/transform" },
+          },
+          "projections" => {
+            "type" => "array",
+            "items" => { "$ref" => "#/$defs/projection" },
+          },
+          "site" => { "$ref" => "#/$defs/site" },
+          "variants" => { "$ref" => "#/$defs/variant" },
         }.merge(extra)
       end
 
@@ -320,6 +497,15 @@ module NextGraph
         {
           "strict" => strict_def,
           "include" => include_def,
+          "view" => view_def,
+          "layout" => layout_def,
+          "profile" => profile_def,
+          "redirect" => redirect_def,
+          "site" => site_def,
+          "variant" => variant_def,
+          "parameter" => parameter_def,
+          "transform" => transform_def,
+          "projection" => projection_def,
         }.merge(extra)
       end
 

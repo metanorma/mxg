@@ -22,6 +22,48 @@
     "include": {
       "$ref": "#/$defs/include"
     },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "layouts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/layout"
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile"
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "transforms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/transform"
+      }
+    },
+    "projections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/projection"
+      }
+    },
+    "site": {
+      "$ref": "#/$defs/site"
+    },
+    "variants": {
+      "$ref": "#/$defs/variant"
+    },
     "models": {
       "type": "array",
       "items": {
@@ -59,6 +101,265 @@
         "minLength": 1
       },
       "description": "Config files composed into this one (relative to this file): maps merge, lists append."
+    },
+    "view": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "query": {
+          "type": "object",
+          "description": "The typed node query (kind, ids, ancestor_kinds, depth, predicates, variant fields)."
+        }
+      },
+      "description": "A named view: a typed query over the collection graph."
+    },
+    "layout": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "strategy": {
+          "type": "string",
+          "description": "one-entry-per-route | one-entry-per-file | grouped | single-publication"
+        },
+        "group_by": {
+          "type": "string",
+          "description": "parent | root"
+        },
+        "path_template": {
+          "type": "string"
+        }
+      },
+      "description": "A layout: the strategy mapping view entries to routes/files."
+    },
+    "profile": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "description": "site | theme | pdf | document"
+        },
+        "version": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "options": {
+          "type": "object"
+        }
+      },
+      "description": "A profile reference."
+    },
+    "redirect": {
+      "type": "object",
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        }
+      }
+    },
+    "site": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "type": "string"
+        },
+        "base_path": {
+          "type": "string"
+        },
+        "start_route": {
+          "type": "string"
+        },
+        "routing_policy": {
+          "type": "object"
+        },
+        "redirects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/redirect"
+          }
+        },
+        "nav_override": {
+          "type": "string"
+        },
+        "search": {
+          "type": "object"
+        },
+        "feeds": {
+          "type": "object"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "edit_url": {
+          "type": "string"
+        }
+      },
+      "description": "The site block: base URL, start route, routing policy, redirects, metadata."
+    },
+    "variant": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {
+        "edition": {
+          "type": "string"
+        },
+        "locale": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "amendment": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string"
+        }
+      },
+      "description": "Variant axes (edition, locale, script, language, stage, amendment, direction)."
+    },
+    "parameter": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "string | integer | boolean | enum"
+        },
+        "default": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "description": "A typed projection parameter with optional default and enum constraints."
+    },
+    "transform": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object"
+        }
+      },
+      "description": "A named registered derive transform with typed parameters."
+    },
+    "projection": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/parameter"
+          }
+        },
+        "select": {
+          "type": "object"
+        },
+        "compose": {
+          "type": "object"
+        },
+        "derive": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transform"
+          }
+        },
+        "label": {
+          "type": "object"
+        },
+        "present": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "emit": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "fidelity": {
+          "type": "object"
+        }
+      },
+      "description": "A projection language definition: select → compose → derive → label → present → emit."
     },
     "model_node": {
       "type": "object",

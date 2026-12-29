@@ -15,6 +15,12 @@ module NextGraph
       models: "models",
       processes: "processes",
       outputs: "outputs",
+      views: "views",
+      layouts: "layouts",
+      profiles: "profiles",
+      parameters: "parameters",
+      transforms: "transforms",
+      projections: "projections",
     }.freeze
 
     def initialize(path, text)
@@ -34,6 +40,11 @@ module NextGraph
       SECTIONS.each do |attribute, section|
         assign_section(declaration, attribute, pairs[section], section)
       end
+      if declaration.site
+        declaration.site.origin = GraphOrigin.new(
+          path: @path, line: line_of_key("site"), section: "site"
+        )
+      end
       document
     end
 
@@ -47,9 +58,19 @@ module NextGraph
         next unless entry
 
         declaration.origin = GraphOrigin.new(
-          path: @path, line: entry[:line], section: section, id: declaration.id
+          path: @path, line: entry[:line], section: section,
+          id: declaration_id(declaration)
         )
         assign_nested(declaration, entry[:node])
+      end
+    end
+
+    def declaration_id(declaration)
+      attributes = declaration.class.attributes
+      if attributes.key?(:id)
+        declaration.id
+      elsif attributes.key?(:name)
+        declaration.name
       end
     end
 

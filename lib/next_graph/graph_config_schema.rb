@@ -11,7 +11,8 @@ module NextGraph
   class GraphConfigSchema
     ROOT_KEYS = %w[
       schema_version id include source_root data_sources components
-      expansions models processes outputs strict
+      expansions models processes outputs strict views layouts profiles site
+      variants parameters transforms projections
     ].freeze
 
     SECTION_KEYS = {
@@ -21,7 +22,23 @@ module NextGraph
       "models" => %w[id kind attributes aliases children],
       "processes" => %w[id processor method input args output],
       "outputs" => %w[id processor method input args],
+      "views" => %w[name description query],
+      "layouts" => %w[name strategy group_by path_template],
+      "profiles" => %w[name kind version source options],
+      "parameters" => %w[name type default values description],
+      "transforms" => %w[name parameters],
+      "projections" => %w[name description schema_version parameters select
+                          compose derive label present emit fidelity],
     }.freeze
+
+    SITE_KEYS = %w[
+      base_url base_path start_route routing_policy redirects nav_override
+      search feeds metadata edit_url
+    ].freeze
+
+    VARIANT_KEYS = %w[
+      edition locale script language stage amendment direction
+    ].freeze
 
     REQUIRED_KEYS = {
       "data_sources" => %w[id],
@@ -30,6 +47,12 @@ module NextGraph
       "models" => %w[id kind],
       "processes" => %w[id processor method output],
       "outputs" => %w[id processor method],
+      "views" => %w[name],
+      "layouts" => %w[name],
+      "profiles" => %w[name],
+      "parameters" => %w[name],
+      "transforms" => %w[name],
+      "projections" => %w[name],
     }.freeze
 
     PORT_KEYS = %w[kind optional description].freeze
@@ -69,6 +92,8 @@ module NextGraph
       check_scalar(pairs, "source_root", "config")
       check_include(pairs)
       check_strict(pairs)
+      check_site_block(pairs)
+      check_variants_block(pairs)
       SECTION_KEYS.each_key { |section| check_section(section, pairs[section]) }
     end
 
@@ -161,6 +186,127 @@ module NextGraph
       check_keys(pairs, SECTION_KEYS[section], "#{section} entry", origin)
       check_required(pairs, REQUIRED_KEYS[section], section, origin)
       send("check_#{section}_entry", pairs, origin)
+    end
+
+    def check_views_entry(pairs, origin)
+      check_scalar(pairs, "name", "views", origin)
+      check_scalar(pairs, "description", "views", origin)
+      check_mapping(pairs, "query", "views", origin)
+    end
+
+    def check_layouts_entry(pairs, origin)
+      %w[name strategy group_by path_template].each do |key|
+        check_scalar(pairs, key, "layouts", origin)
+      end
+    end
+
+    def check_profiles_entry(pairs, origin)
+      %w[name kind version source].each do |key|
+        check_scalar(pairs, key, "profiles", origin)
+      end
+      check_mapping(pairs, "options", "profiles", origin)
+    end
+
+    def check_parameters_entry(pairs, origin)
+      %w[name type default description].each do |key|
+        check_scalar(pairs, key, "parameters", origin)
+      end
+      check_string_list(pairs, "values", "parameters", origin)
+    end
+
+    def check_transforms_entry(pairs, origin)
+      check_scalar(pairs, "name", "transforms", origin)
+      check_mapping(pairs, "parameters", "transforms", origin)
+    end
+
+    def check_projections_entry(pairs, origin)
+      %w[name description schema_version].each do |key|
+        check_scalar(pairs, key, "projections", origin)
+      end
+      %w[select compose label fidelity].each do |key|
+        check_mapping(pairs, key, "projections", origin)
+      end
+      %w[parameters derive present emit].each do |key|
+        check_sequence(pairs, key, "projections", origin)
+      end
+    end
+
+    def check_site_block(pairs)
+      entry = pairs["site"] or return
+      unless mapping?(entry[:value])
+        add_error("\"site\" must be a mapping", line: entry[:line],
+                  code: "mxg:config/invalid-type", section: "site")
+        return
+      end
+
+      site_pairs = pairs_of(entry[:value])
+      origin = { section: "site" }
+      check_keys(site_pairs, SITE_KEYS, "site", origin)
+      %w[base_url base_path start_route nav_override edit_url].each do |key|
+        check_scalar(site_pairs, key, "site", origin)
+      end
+      %w[routing_policy search feeds metadata].each do |key|
+        check_mapping(site_pairs, key, "site", origin)
+      end
+      redirects = site_pairs["redirects"] or return
+      unless sequence?(redirects[:value])
+        add_error("\"redirects\" must be a list",
+                  **origin_kwargs(origin, line: redirects[:line]),
+                  code: "mxg:config/invalid-type")
+        return
+      end
+      redirects[:value].children.each_with_index do |child, index|
+        unless mapping?(child)
+          add_error("site.redirects entry #{index + 1} must be a mapping",
+                    **origin_kwargs(origin, line: line_of(child)),
+                    code: "mxg:config/invalid-type")
+          next
+        end
+        redirect_pairs = pairs_of(child)
+        check_keys(redirect_pairs, %w[from to status], "site.redirects entry",
+                   origin.merge(line: line_of(child)))
+        %w[from to].each do |key|
+          next if redirect_pairs.key?(key)
+
+          add_error("missing required key #{key.inspect} in site.redirects entry",
+                    **origin_kwargs(origin, line: line_of(child)),
+                    code: "mxg:config/missing-key",
+                    params: { "key" => key, "section" => "site.redirects" })
+        end
+      end
+    end
+
+    def check_variants_block(pairs)
+      entry = pairs["variants"] or return
+      unless mapping?(entry[:value])
+        add_error("\"variants\" must be a mapping", line: entry[:line],
+                  code: "mxg:config/invalid-type", section: "variants")
+        return
+      end
+
+      variant_pairs = pairs_of(entry[:value])
+      origin = { section: "variants" }
+      check_keys(variant_pairs, VARIANT_KEYS, "variants", origin)
+      VARIANT_KEYS.each { |key| check_scalar(variant_pairs, key, "variants", origin) }
+    end
+
+    def check_sequence(pairs, key, section, origin)
+      entry = pairs[key] or return
+      return if sequence?(entry[:value])
+
+      add_error("#{key.inspect} must be a list",
+                **origin_kwargs(origin, line: entry[:line]),
+                code: "mxg:config/invalid-type")
+    end
+
+    def check_string_list(pairs, key, section, origin)
+      entry = pairs[key] or return
+      node = entry[:value]
+      return if sequence?(node) && node.children.all? { |child| scalar_value(child).is_a?(String) }
+
+      add_error("#{key.inspect} must be a list of strings",
+                **origin_kwargs(origin, line: entry[:line]),
+                code: "mxg:config/invalid-type")
     end
 
     def check_data_sources_entry(pairs, origin)

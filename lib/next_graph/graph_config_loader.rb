@@ -156,6 +156,54 @@ module NextGraph
                                       inputs: inputs).expand
     end
 
+    # --- the composed rendering / projection sections (#15) --------------
+
+    def views
+      @views ||= named_declarations(:views)
+    end
+
+    def layouts
+      @layouts ||= named_declarations(:layouts)
+    end
+
+    def profiles
+      @profiles ||= named_declarations(:profiles)
+    end
+
+    def parameters
+      @parameters ||= named_declarations(:parameters)
+    end
+
+    def transforms
+      @transforms ||= named_declarations(:transforms)
+    end
+
+    def projections
+      @projections ||= named_declarations(:projections)
+    end
+
+    def variants
+      @variants ||= begin
+        merged = GraphRecord.new
+        @documents.each do |document|
+          data = document.declaration.variants
+          merged = merged.merge(GraphRecord.from(data || {}))
+        end
+        merged.empty? ? nil : merged
+      end
+    end
+
+    def site
+      @site ||= begin
+        found = nil
+        @documents.each do |document|
+          declaration = document.declaration.site
+          found = declaration if declaration
+        end
+        found
+      end
+    end
+
     private
 
     def load_root(root)
@@ -246,6 +294,21 @@ module NextGraph
         path: path, line: positions.line_of_key("source_root"),
         section: "source_root"
       )
+    end
+
+    # a named section (views/layouts/profiles/parameters/transforms/
+    # projections): lists append across includes, named entries merge
+    # entry-by-entry (a later declaration of the same name replaces the
+    # earlier one)
+    def named_declarations(section)
+      by_name = {}
+      each_declaration(section) do |declaration, _document|
+        key = declaration.name.to_s
+        by_name[key] = declaration
+      end
+      collection = GraphCollection.new(key: :name)
+      by_name.each_value { |declaration| collection << declaration }
+      collection
     end
 
     def each_declaration(section)

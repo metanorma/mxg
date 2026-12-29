@@ -62,6 +62,38 @@ module NextGraph
       @config.strict?
     end
 
+    def views
+      @config.views
+    end
+
+    def layouts
+      @config.layouts
+    end
+
+    def profiles
+      @config.profiles
+    end
+
+    def parameters
+      @config.parameters
+    end
+
+    def transforms
+      @config.transforms
+    end
+
+    def projections
+      @config.projections
+    end
+
+    def variants
+      @config.variants
+    end
+
+    def site
+      @config.site
+    end
+
     # --- lookups ---------------------------------------------------------
 
     def input(id)

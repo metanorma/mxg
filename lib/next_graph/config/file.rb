@@ -23,6 +23,14 @@ module NextGraph
       attribute :models, Model, collection: true
       attribute :processes, Process, collection: true
       attribute :outputs, Output, collection: true
+      attribute :views, View, collection: true
+      attribute :layouts, Layout, collection: true
+      attribute :profiles, Profile, collection: true
+      attribute :site, Site
+      attribute :variants, :hash
+      attribute :parameters, Projection::Parameter, collection: true
+      attribute :transforms, Projection::TransformDeclaration, collection: true
+      attribute :projections, Projection::Definition, collection: true
 
       key_value do
         map "schema_version", to: :schema_version
@@ -36,6 +44,14 @@ module NextGraph
         map "models", to: :models
         map "processes", to: :processes
         map "outputs", to: :outputs
+        map "views", to: :views
+        map "layouts", to: :layouts
+        map "profiles", to: :profiles
+        map "site", to: :site
+        map "variants", to: :variants
+        map "parameters", to: :parameters
+        map "transforms", to: :transforms
+        map "projections", to: :projections
       end
     end
   end

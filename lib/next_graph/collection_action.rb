@@ -40,26 +40,19 @@ module NextGraph
       output.destination.to_s
     end
 
-    # emit the SiteModel through the output's site serializer, carrying the
-    # content assets read from the payload roots
+    # emit the SiteModel through the artifact kind registered for the
+    # output's kind (the serializer registry, #28), carrying the content
+    # assets read from the payload roots
     def site_serializer_emit(model, configuration, name, roots)
       output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
       raise GraphActionError, "collection configuration declares no output #{name.inspect}" unless output
 
+      artifact_kind = ArtifactKinds.lookup(output.kind.to_s) or
+        raise GraphActionError,
+              "metanorma.collection-site: output #{name.inspect} is kind " \
+              "#{output.kind.inspect}, no artifact kind registered for it"
       assets = payload_asset_files(model, roots)
-      case output.kind.to_s
-      when "site-spa"
-        Metanorma::Document::SiteModel::SpaSerializer.new(
-          model, asset_files: assets
-        ).emit
-      when "site-static"
-        Metanorma::Document::SiteModel::StaticSerializer.new(
-          model, asset_files: assets
-        ).emit
-      else
-        raise GraphActionError, "metanorma.collection-site: output #{name.inspect} is kind " \
-                                "#{output.kind.inspect}, not a site output"
-      end
+      artifact_kind.emit(model, asset_files: assets)
     end
 
     # the emission summary of a rendered SiteModel — the routes and view

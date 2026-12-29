@@ -29,6 +29,7 @@ module NextGraph
         check_inputs
         check_models
         check_kinds
+        check_node_families
         check_outputs
         check_cycles
         @diagnostics
@@ -181,6 +182,23 @@ module NextGraph
       return if @resolver.kinds.key?(kind)
 
       add_error("#{label}: kind #{kind.inspect} is not defined in models.yml", origin, code: "mxg:validation/unknown-kind", params: { "kind" => kind })
+    end
+
+    # every kind in the model catalogue must resolve to a registered node
+    # family (#14/#27): unknown families are diagnostics
+    def check_node_families
+      origin = GraphOrigin.new(path: @resolver.kinds_path)
+      @resolver.kinds.each do |entry|
+        kind = entry.kind.to_s
+        next if NodeFamilies.for_kind(kind)
+
+        add_error(
+          "models.yml: kind #{kind.inspect} resolves to no registered node family",
+          origin, code: "mxg:validation/unknown-node-family",
+          params: { "kind" => kind },
+          remediation: "register the kind's namespace in a node family",
+        )
+      end
     end
 
     def check_inputs

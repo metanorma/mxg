@@ -385,6 +385,46 @@ RSpec.describe NextGraph::GraphParity do
     end
   end
 
+
+  it "checks the start route and symbolic variant routing" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      bundle_path = File.join(dir, "_site", "site-bundle.json")
+      bundle = JSON.parse(File.read(bundle_path))
+      bundle["metadata"]["start_route"] = "/nope.html"
+      bundle["variants"] = [
+        { "name" => "edition",
+          "values" => [
+            { "value" => "1", "route" => "/index.html", "default" => true,
+              "prerelease" => false },
+            { "value" => "2", "route" => "/missing.html",
+              "prerelease" => false },
+          ] },
+      ]
+      File.write(bundle_path, JSON.pretty_generate(bundle))
+      diagnostics = parity(dir, input).diagnostics
+      codes = diagnostics.map(&:code)
+      expect(codes).to include(
+        "mxg:site/unresolved-start-route",
+        "mxg:site/unresolved-variant-route",
+        "mxg:site/variant-routing"
+      )
+
+      bundle["metadata"]["start_route"] = "/index.html"
+      bundle["variants"].first["values"].last["route"] = "/doc-1.html"
+      bundle["redirects"] = [{ "from" => "/latest/index.html", "to" => "/index.html" }]
+      File.write(bundle_path, JSON.pretty_generate(bundle))
+      fixed = parity(dir, input).diagnostics.map(&:code)
+      expect(fixed).not_to include(
+        "mxg:site/unresolved-start-route",
+        "mxg:site/unresolved-variant-route",
+        "mxg:site/variant-routing"
+      )
+    end
+  end
+
   it "checks PDF emissions and cross-emission leaf coverage" do
     Dir.mktmpdir("mxg-parity") do |dir|
       input = write_config(dir)
