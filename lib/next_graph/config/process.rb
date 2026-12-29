@@ -8,6 +8,8 @@ module NextGraph
     # processor and method it calls, the targets its input ports require,
     # its args, and the target its `output` names.
     class Process < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :processor, :string
       attribute :processor_method, :string

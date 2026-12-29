@@ -37,6 +37,11 @@ module NextGraph
       @config.source_root
     end
 
+    # the processor catalogue path (diagnostic origin for catalogue errors)
+    def catalogue_path
+      @config.catalogue_path
+    end
+
     # --- lookups ---------------------------------------------------------
 
     def input(id)
@@ -138,7 +143,8 @@ module NextGraph
         unless target
           target = GraphTarget.new(input.id, input.kind,
                                    attributes: input.attributes,
-                                   aliases: input.aliases)
+                                   aliases: input.aliases,
+                                   origin: input.origin)
           @targets << target
         end
         target.input = input
@@ -148,7 +154,7 @@ module NextGraph
 
         target = @targets[process.output]
         unless target
-          target = GraphTarget.new(process.output)
+          target = GraphTarget.new(process.output, origin: process.origin)
           @targets << target
         end
         target.add_producer(process)

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "psych"
+
 module NextGraph
   # The config composition loader — reads the config file(s) and their
   # `include:` graph (deliverable/output files, input.yml, processes.yml),
@@ -14,19 +16,21 @@ module NextGraph
   # output1.yml and output2.yml — one shared data declaration, many
   # deliverables.
   class GraphConfigLoader
-    attr_reader :sample
+    attr_reader :sample, :documents, :roots, :catalogue_path, :source_root_origin
 
     def initialize(config_paths, catalogue_path: File.join(NextGraph::ROOT, "processors.yml"),
                    kinds_path: File.join(NextGraph::ROOT, "models.yml"))
       roots = Array(config_paths).map { |path| File.expand_path(path) }
       raise GraphConfigError, "no config file given" if roots.empty?
 
+      @roots = roots
       @sample = File.dirname(roots.first)
+      @catalogue_path = catalogue_path
       @documents = []
       @loaded_paths = []
       @visiting = []
       roots.each { |root| load_root(root) }
-      @processors_file = Config::ProcessorsFile.from_yaml(File.read(catalogue_path))
+      @processors_file = parse_processors(catalogue_path)
       @kinds_path = kinds_path
     end
 
@@ -65,14 +69,16 @@ module NextGraph
         each_declaration(:processes) do |declaration, _document|
           process = build_process(declaration)
           if collection.key?(process.id)
-            raise GraphConfigError, "step id #{process.id.inspect} is declared twice"
+            raise GraphConfigError.new("step id #{process.id.inspect} is declared twice",
+                                       origin: declaration.origin)
           end
           collection << process
         end
         expanded.processes.each do |declaration|
           process = build_process(declaration)
           if collection.key?(process.id)
-            raise GraphConfigError, "step id #{process.id.inspect} is declared twice"
+            raise GraphConfigError.new("step id #{process.id.inspect} is declared twice",
+                                       origin: declaration.origin)
           end
           collection << process
         end
@@ -86,7 +92,8 @@ module NextGraph
         each_declaration(:outputs) do |declaration, _document|
           output = build_output_process(declaration)
           if collection.key?(output.id)
-            raise GraphConfigError, "output id #{output.id.inspect} is declared twice"
+            raise GraphConfigError.new("output id #{output.id.inspect} is declared twice",
+                                       origin: declaration.origin)
           end
           collection << output
         end
@@ -162,13 +169,53 @@ module NextGraph
       raise GraphConfigError, "config include cycle at #{path}" if @visiting.include?(path)
 
       @visiting << path
-      document = GraphConfigDocument.new(path: path, declaration: Config::File.from_yaml(File.read(path)))
+      text = read_config(path)
+      declaration = parse_config(path, text)
+      document = GraphConfigDocument.new(path: path, declaration: declaration)
+      positions = GraphConfigPositions.new(path, text)
+      positions.assign(document)
+      record_source_root_origin(path, declaration, positions)
       Array(document.declaration.includes).each do |include_path|
         load_file(File.expand_path(include_path, document.dir))
       end
       @documents << document
       @loaded_paths << path
       @visiting.delete(path)
+    end
+
+    def read_config(path)
+      File.read(path)
+    rescue SystemCallError => e
+      raise GraphConfigError, "config file cannot be read: #{path}: #{e.message}"
+    end
+
+    def parse_config(path, text)
+      Config::File.from_yaml(text)
+    rescue Psych::SyntaxError => e
+      origin = GraphOrigin.new(path: path, line: e.line)
+      raise GraphConfigError.new(
+        "invalid YAML: #{e.problem} (line #{e.line}, column #{e.column})",
+        origin: origin
+      )
+    rescue Lutaml::Model::Error => e
+      raise GraphConfigError.new("invalid config: #{e.message}",
+                                origin: GraphOrigin.new(path: path))
+    end
+
+    def parse_processors(path)
+      Config::ProcessorsFile.from_yaml(File.read(path))
+    rescue StandardError => e
+      raise GraphConfigError.new("processors.yml cannot be read: #{e.message}",
+                                origin: GraphOrigin.new(path: path))
+    end
+
+    def record_source_root_origin(path, declaration, positions)
+      return unless declaration.source_root && @source_root_origin.nil?
+
+      @source_root_origin = GraphOrigin.new(
+        path: path, line: positions.line_of_key("source_root"),
+        section: "source_root"
+      )
     end
 
     def each_declaration(section)
@@ -195,13 +242,20 @@ module NextGraph
       if declaration.kind == "metanorma:collection@1"
         path = declaration.file && File.expand_path(declaration.file, base_dir)
         unless path && File.exist?(path)
-          raise GraphConfigError, "nested descriptor #{id.inspect}: file not found: #{path}"
+          raise GraphConfigError.new(
+            "nested descriptor #{id.inspect}: file not found: #{path}",
+            origin: declaration.origin
+          )
         end
         @nested_visiting ||= []
         raise GraphConfigError, "nested descriptor cycle at #{path}" if @nested_visiting.include?(path)
 
         @nested_visiting << path
-        nested = Config::File.from_yaml(File.read(path))
+        nested_text = read_config(path)
+        nested = parse_config(path, nested_text)
+        GraphConfigPositions.new(path, nested_text).assign(
+          GraphConfigDocument.new(path: path, declaration: nested)
+        )
         nested_dir = File.dirname(path)
         nested_base = nested.source_root ? File.expand_path(nested.source_root, nested_dir) : nested_dir
         children = Array(nested.data_sources)
@@ -215,14 +269,16 @@ module NextGraph
         @nested_visiting.pop
       else
         if collection.key?(id)
-          raise GraphConfigError, "data source id #{id.inspect} is declared twice"
+          raise GraphConfigError.new("data source id #{id.inspect} is declared twice",
+                                     origin: declaration.origin)
         end
         collection << GraphInput.new(id: id, kind: declaration.kind,
                                      file: declaration.file, root: declaration.root,
                                      base_dir: base_dir, config_dir: config_dir,
                                      attributes: attributes,
                                      aliases: aliases,
-                                     attach_to: declaration.attach_to)
+                                     attach_to: declaration.attach_to,
+                                     origin: declaration.origin)
       end
     end
 
@@ -241,14 +297,19 @@ module NextGraph
 
     def add_target(collection, target)
       if collection.key?(target.id)
-        raise GraphConfigError, "model target #{target.id.inspect} is declared twice"
+        raise GraphConfigError.new("model target #{target.id.inspect} is declared twice",
+                                   origin: target.origin)
       end
       collection << target
     end
 
     def build_processor(declaration)
+      catalogue_origin = GraphOrigin.new(path: @catalogue_path)
       processor_class = Processor.for_name(declaration.name) or
-        raise GraphConfigError, "processors.yml: no processor class for #{declaration.name.inspect}"
+        raise GraphConfigError.new(
+          "processors.yml: no processor class for #{declaration.name.inspect}",
+          origin: catalogue_origin
+        )
       processor = processor_class.new(name: declaration.name, description: declaration.description)
       (declaration.method_declarations || {}).each do |method_name, method_hash|
         method_declaration = Config::Method.from_hash(method_hash)
@@ -315,14 +376,16 @@ module NextGraph
 
     def build_process(declaration)
       processor = processors[declaration.processor] or
-        raise GraphConfigError, "processors.yml: no processor #{declaration.processor.inspect}"
+        raise GraphConfigError.new("processors.yml: no processor #{declaration.processor.inspect}",
+                                   origin: declaration.origin)
       method = processor.method(declaration.processor_method) or
-        raise GraphConfigError, "processors.yml: no method #{declaration.processor}.#{declaration.processor_method}"
+        raise GraphConfigError.new("processors.yml: no method #{declaration.processor}.#{declaration.processor_method}",
+                                   origin: declaration.origin)
       input = resolve_expansion_tokens(declaration.input)
       GraphProcess.new(id: declaration.id, processor: processor, method: method,
                        input: GraphRecord.from(input),
                        args: method.resolve_args(GraphRecord.from(declaration.args)),
-                       output: declaration.output)
+                       output: declaration.output, origin: declaration.origin)
     end
 
     def resolve_expansion_tokens(input)
@@ -358,19 +421,23 @@ module NextGraph
 
     def build_output_process(declaration)
       processor = processors[declaration.processor] or
-        raise GraphConfigError, "processors.yml: no processor #{declaration.processor.inspect}"
+        raise GraphConfigError.new("processors.yml: no processor #{declaration.processor.inspect}",
+                                   origin: declaration.origin)
       method = processor.method(declaration.processor_method) or
-        raise GraphConfigError, "processors.yml: no method #{declaration.processor}.#{declaration.processor_method}"
+        raise GraphConfigError.new("processors.yml: no method #{declaration.processor}.#{declaration.processor_method}",
+                                   origin: declaration.origin)
       GraphOutput.new(id: declaration.id, processor: processor, method: method,
                       input: GraphRecord.from(declaration.input),
-                      args: method.resolve_args(GraphRecord.from(declaration.args)))
+                      args: method.resolve_args(GraphRecord.from(declaration.args)),
+                      origin: declaration.origin)
     end
 
     def build_target(declaration)
       children = (declaration.children || []).map { |child| build_target(child) }
       GraphTarget.new(declaration.id, declaration.kind, children: children,
                       attributes: GraphRecord.from(declaration.config_attributes),
-                      aliases: declaration.aliases)
+                      aliases: declaration.aliases,
+                      origin: declaration.origin)
     end
   end
 end

@@ -8,12 +8,12 @@ module NextGraph
   # InformationNodeProvide instances, never strings; provenance is a GraphProvenance.
   class GraphObject
     attr_reader :id, :kind, :content, :attributes, :children, :attach_to,
-                :needs, :provides, :provenance
+                :needs, :provides, :provenance, :origin
     attr_accessor :aliases
 
     def initialize(id: nil, kind: nil, content: nil, attributes: nil,
                    children: nil, attach_to: nil, needs: nil, provides: nil,
-                   aliases: nil, provenance: nil)
+                   aliases: nil, provenance: nil, origin: nil)
       @id = id
       @kind = kind
       @content = content
@@ -26,6 +26,7 @@ module NextGraph
       Array(provides).each { |provide| add_provide(provide) }
       @aliases = normalize_aliases(aliases)
       @provenance = provenance
+      @origin = origin
     end
 
     def add_need(need)

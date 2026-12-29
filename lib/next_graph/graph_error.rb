@@ -2,8 +2,26 @@
 
 module NextGraph
   # The error hierarchy: a graph that cannot be loaded, validated, resolved
-  # or executed raises a GraphError subclass with the reason.
-  class GraphError < StandardError; end
+  # or executed raises a GraphError subclass with the reason (and the
+  # GraphOrigin position when known).
+  class GraphError < StandardError
+    attr_reader :origin, :detail
+
+    def initialize(message = nil, origin: nil)
+      @origin = origin
+      @detail = message
+      super(positioned(message, origin))
+    end
+
+    private
+
+    def positioned(message, origin)
+      return message unless message && origin
+      return message if message.start_with?(origin.position)
+
+      "#{origin.position}: #{message}"
+    end
+  end
 
   # a config declaration is missing or inconsistent (processor, method,
   # output port)

@@ -10,6 +10,8 @@ module NextGraph
     # one. A deliverable file includes the shared input.yml (and the
     # processes it needs) and declares its own outputs.
     class File < Lutaml::Model::Serializable
+      include Originated
+
       attribute :schema_version, :string
       attribute :id, :string
       attribute :includes, :string, collection: true

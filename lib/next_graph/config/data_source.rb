@@ -8,6 +8,8 @@ module NextGraph
     # target name), its model kind, its location (file: or root:), its
     # config attributes and its citation aliases.
     class DataSource < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :file, :string
       attribute :root, :string

@@ -15,6 +15,7 @@ module NextGraph
     autoload :Method,         "next_graph/config/method"
     autoload :Model,          "next_graph/config/model"
     autoload :Output,         "next_graph/config/output"
+    autoload :Originated,     "next_graph/config/originated"
     autoload :Port,           "next_graph/config/port"
     autoload :Process,        "next_graph/config/process"
     autoload :Processor,      "next_graph/config/processor"

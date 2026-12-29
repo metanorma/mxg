@@ -9,8 +9,8 @@ module NextGraph
   class GraphOutput < GraphObject
     attr_reader :processor, :method, :input, :args
 
-    def initialize(id:, processor:, method:, input: nil, args: nil)
-      super(id: id)
+    def initialize(id:, processor:, method:, input: nil, args: nil, origin: nil)
+      super(id: id, origin: origin)
       @processor = processor
       @method = method
       @input = input || GraphRecord.new

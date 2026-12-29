@@ -9,25 +9,57 @@ module NextGraph
   # method's args schema (known name + declared type), data-source kinds and
   # locations, every kind against the kind registry (models.yml), output
   # bindings and args, and cycles.
+  #
+  # The validator collects GraphDiagnostic instances (severity, message and
+  # the declaration's GraphOrigin position); `validate!` raises
+  # GraphValidationError on any error.
   class GraphValidator
     def initialize(resolver)
       @resolver = resolver
-      @errors = []
+      @diagnostics = nil
+    end
+
+    # the diagnostics of the graph (computed once)
+    def diagnostics
+      @diagnostics ||= begin
+        @diagnostics = []
+        check_processes
+        check_inputs
+        check_models
+        check_kinds
+        check_outputs
+        check_cycles
+        @diagnostics
+      end
+    end
+
+    def errors
+      diagnostics.select(&:error?)
+    end
+
+    def warnings
+      diagnostics.select(&:warning?)
+    end
+
+    def valid?
+      errors.empty?
     end
 
     def validate!
-      check_processes
-      check_inputs
-      check_models
-      check_kinds
-      check_outputs
-      check_cycles
-      raise GraphValidationError, "validation failed:\n  #{@errors.join("\n  ")}" unless @errors.empty?
+      raise GraphValidationError, "validation failed:\n  #{errors.map(&:to_s).join("\n  ")}" unless valid?
 
       puts "validate: ok (#{@resolver.processes.size} steps, #{@resolver.targets.size} targets)"
     end
 
     private
+
+    def add_error(message, origin = nil)
+      @diagnostics << GraphDiagnostic.error(message, origin: origin)
+    end
+
+    def catalogue_origin
+      @catalogue_origin ||= GraphOrigin.new(path: @resolver.catalogue_path)
+    end
 
     def check_processes
       seen_outputs = Set.new
@@ -37,19 +69,19 @@ module NextGraph
         check_step_id(process, label, seen_ids)
         check_output_target(process, label, seen_outputs)
         check_action(label, process)
-        check_ports(label, process.method.inputs, process.input)
-        check_args(label, process.method.args, process.args)
+        check_ports(label, process.method.inputs, process.input, process.origin)
+        check_args(label, process.method.args, process.args, process.origin)
       end
     end
 
     def check_step_id(process, label, seen_ids)
       id = process.id
       if !id.is_a?(String)
-        @errors << "#{label}: step id missing (a step is a step — it has its own id, separate from its output)"
+        add_error("#{label}: step id missing (a step is a step — it has its own id, separate from its output)", process.origin)
       elsif seen_ids.include?(id)
-        @errors << "step id #{id.inspect} is used by two steps"
+        add_error("step id #{id.inspect} is used by two steps", process.origin)
       elsif @resolver.target(id)
-        @errors << "step id #{id.inspect} collides with a target name — a step is a step, an output is an output"
+        add_error("step id #{id.inspect} collides with a target name — a step is a step, an output is an output", process.origin)
       end
       seen_ids.add(id) if id.is_a?(String)
     end
@@ -57,57 +89,58 @@ module NextGraph
     def check_output_target(process, label, seen_outputs)
       target_name = process.output
       unless target_name.is_a?(String)
-        @errors << "#{label}: output target missing (a step declares the target it produces)"
+        add_error("#{label}: output target missing (a step declares the target it produces)", process.origin)
         return
       end
 
-      @errors << "#{label}: target #{target_name.inspect} is produced by two steps" if seen_outputs.include?(target_name)
+      add_error("#{label}: target #{target_name.inspect} is produced by two steps", process.origin) if seen_outputs.include?(target_name)
       seen_outputs.add(target_name)
 
       if @resolver.input(target_name)
-        @errors << "#{label}: target #{target_name.inspect} is also a data source in input.yml"
+        add_error("#{label}: target #{target_name.inspect} is also a data source in input.yml", process.origin)
       elsif !@resolver.model_targets.key?(target_name)
-        @errors << "#{label}: output target #{target_name.inspect} is not declared in models:"
+        add_error("#{label}: output target #{target_name.inspect} is not declared in models:", process.origin)
       elsif !process.method.output.accepts?(@resolver.target(target_name).kind)
-        @errors << "#{label}: output target #{target_name.inspect} is kind #{@resolver.target(target_name).kind}, " \
-                   "#{process.processor.name}.#{process.method.name} produces kind #{process.method.output_kinds.join(' | ')}"
+        add_error("#{label}: output target #{target_name.inspect} is kind #{@resolver.target(target_name).kind}, " \
+                  "#{process.processor.name}.#{process.method.name} produces kind #{process.method.output_kinds.join(' | ')}",
+                  process.origin)
       end
     end
 
     # bind every declared input port to a target whose model kind the port
     # ingests; an unbound required port, an unknown port or a type mismatch
     # is an error
-    def check_ports(label, ports, given)
+    def check_ports(label, ports, given, origin)
       names = ports.map(&:name)
       (names | given.keys).each do |port_name|
         if !given.key?(port_name)
           port = ports.find { |p| p.name == port_name }
-          @errors << "#{label}: input port #{port_name.inspect} is not bound" unless port&.optional?
+          add_error("#{label}: input port #{port_name.inspect} is not bound", origin) unless port&.optional?
         elsif !names.include?(port_name)
-          @errors << "#{label}: unknown input port #{port_name.inspect} (declared: #{names.join(', ')})"
+          add_error("#{label}: unknown input port #{port_name.inspect} (declared: #{names.join(', ')})", origin)
         else
           port = ports.find { |p| p.name == port_name }
           refs = given[port_name]
           refs = [refs] unless refs.is_a?(Array)
-          refs.each { |ref| check_target(label, port_name, ref, port) }
+          refs.each { |ref| check_target(label, port_name, ref, port, origin) }
         end
       end
     end
 
-    def check_args(label, declared, given)
+    def check_args(label, declared, given, origin)
       given.each do |name, value|
         arg = declared.find { |a| a.name == name }
         if arg.nil?
-          @errors << "#{label}: unknown arg #{name.inspect} (declared: #{declared.map(&:name).join(', ')})"
+          add_error("#{label}: unknown arg #{name.inspect} (declared: #{declared.map(&:name).join(', ')})", origin)
           next
         end
         errors = arg.validate(value)
         if errors.empty?
           next
         elsif arg.type.to_s == "object" || arg.collection?
-          errors.each { |message| @errors << "#{label}: arg #{name.inspect}: #{message}" }
+          errors.each { |message| add_error("#{label}: arg #{name.inspect}: #{message}", origin) }
         else
-          @errors << "#{label}: arg #{name.inspect} is #{value.inspect}, expected #{arg.expectation}"
+          add_error("#{label}: arg #{name.inspect} is #{value.inspect}, expected #{arg.expectation}", origin)
         end
       end
     end
@@ -117,44 +150,44 @@ module NextGraph
     # kind registry (models.yml)
     def check_kinds
       @resolver.inputs.each do |input|
-        check_kind("input.yml: data source #{input.id}", input.kind) if input.kind
+        check_kind("input.yml: data source #{input.id}", input.kind, input.origin) if input.kind
       end
       @resolver.model_targets.each do |target|
-        check_kind("model #{target.id}", target.kind) if target.kind
+        check_kind("model #{target.id}", target.kind, target.origin) if target.kind
       end
       @resolver.processors.each do |processor|
         processor.methods.each do |method|
           method.inputs.each do |port|
             port.kinds.each do |kind|
-              check_kind("processor #{processor.name}.#{method.name} port #{port.name}", kind)
+              check_kind("processor #{processor.name}.#{method.name} port #{port.name}", kind, catalogue_origin)
             end
           end
           method.output.kinds.each do |kind|
-            check_kind("processor #{processor.name}.#{method.name} output #{method.output.name}", kind)
+            check_kind("processor #{processor.name}.#{method.name} output #{method.output.name}", kind, catalogue_origin)
           end
         end
       end
     end
 
-    def check_kind(label, kind)
+    def check_kind(label, kind, origin)
       return if @resolver.kinds.key?(kind)
 
-      @errors << "#{label}: kind #{kind.inspect} is not defined in models.yml"
+      add_error("#{label}: kind #{kind.inspect} is not defined in models.yml", origin)
     end
 
     def check_inputs
       @resolver.inputs.each do |input|
-        @errors << "input.yml: data source #{input.id.inspect} declares no kind" if input.kind.nil?
-        @errors << "input.yml: data source #{input.id.inspect} declares no location (file: or root:)" unless input.located?
+        add_error("input.yml: data source #{input.id.inspect} declares no kind", input.origin) if input.kind.nil?
+        add_error("input.yml: data source #{input.id.inspect} declares no location (file: or root:)", input.origin) unless input.located?
       end
     end
 
     def check_models
       @resolver.model_targets.each do |target|
         if @resolver.inputs.key?(target.id)
-          @errors << "model #{target.id.inspect}: declared in models: and also a data source in input.yml — declare it in input.yml only"
+          add_error("model #{target.id.inspect}: declared in models: and also a data source in input.yml — declare it in input.yml only", target.origin)
         elsif !target.produced?
-          @errors << "model #{target.id.inspect} (#{target.kind}) has no producer: no step outputs it"
+          add_error("model #{target.id.inspect} (#{target.kind}) has no producer: no step outputs it", target.origin)
         end
       end
     end
@@ -163,8 +196,8 @@ module NextGraph
       @resolver.outputs.each do |output|
         label = "output #{output.id}"
         check_action(label, output)
-        check_ports(label, output.method.inputs, output.input)
-        check_args(label, output.method.args, output.args)
+        check_ports(label, output.method.inputs, output.input, output.origin)
+        check_args(label, output.method.args, output.args, output.origin)
       end
     end
 
@@ -173,23 +206,23 @@ module NextGraph
     def check_action(label, process)
       return if process.method.action
 
-      @errors << "#{label}: no action class implements #{process.processor.name}.#{process.method.name}"
+      add_error("#{label}: no action class implements #{process.processor.name}.#{process.method.name}", process.origin)
     end
 
-    def check_target(owner, port, ref, port_decl)
+    def check_target(owner, port, ref, port_decl, origin)
       unless ref.is_a?(String)
-        @errors << "#{owner}: port #{port} has bad target #{ref.inspect}"
+        add_error("#{owner}: port #{port} has bad target #{ref.inspect}", origin)
         return
       end
 
       target = @resolver.target(ref)
       unless target
-        @errors << "#{owner}: port #{port} refs unknown target #{ref.inspect}"
+        add_error("#{owner}: port #{port} refs unknown target #{ref.inspect}", origin)
         return
       end
       return if port_decl.accepts?(target.kind)
 
-      @errors << "#{owner}: port #{port} ingests #{port_decl.kinds.join(' | ')}; target #{ref} is #{target.kind} — type mismatch, cannot ingest"
+      add_error("#{owner}: port #{port} ingests #{port_decl.kinds.join(' | ')}; target #{ref} is #{target.kind} — type mismatch, cannot ingest", origin)
     end
 
     def check_cycles
@@ -198,7 +231,8 @@ module NextGraph
       walk = lambda do |name|
         return if done.include?(name)
         if visiting.include?(name)
-          @errors << "cycle in the dependency graph at target #{name.inspect}"
+          target = @resolver.target(name)
+          add_error("cycle in the dependency graph at target #{name.inspect}", target&.origin)
           return
         end
         visiting.add(name)

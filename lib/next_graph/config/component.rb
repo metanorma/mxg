@@ -10,6 +10,8 @@ module NextGraph
     # `expansions:`; every local target/process id is qualified by the
     # instance id on expansion.
     class Component < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :inputs, :hash
       attribute :outputs, :hash

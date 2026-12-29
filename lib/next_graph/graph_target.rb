@@ -9,9 +9,9 @@ module NextGraph
     attr_reader :producers
     attr_accessor :input
 
-    def initialize(id, kind = nil, children: nil, attributes: nil, aliases: nil)
+    def initialize(id, kind = nil, children: nil, attributes: nil, aliases: nil, origin: nil)
       super(id: id, kind: kind, children: children, attributes: attributes,
-            aliases: aliases)
+            aliases: aliases, origin: origin)
       @producers = []
     end
 
