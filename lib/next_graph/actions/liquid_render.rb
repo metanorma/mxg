@@ -24,7 +24,7 @@ module NextGraph
       out = File.join(step_dir, File.basename(template_file, ".liquid"))
       File.write(out, text)
 
-      GraphModel.new(id: result_id, kind: process.method.output_kind, content: text,
+      GraphModel.new(id: result_id, kind: result_kind, content: text,
                      path: out, provenance: provenance)
     end
   end

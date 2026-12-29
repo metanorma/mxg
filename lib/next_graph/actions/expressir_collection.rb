@@ -18,7 +18,7 @@ module NextGraph
                    else
                      Expressir::Express::Parser.from_files(paths)
                    end
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: repository, path: path, provenance: provenance)
     end
   end

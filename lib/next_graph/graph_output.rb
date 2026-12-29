@@ -23,6 +23,12 @@ module NextGraph
       val.is_a?(Array) ? val : [val]
     end
 
+    # the kind of the model an output artifact writes (the method's output
+    # kind; files.write actually writes its input model's kind)
+    def output_kind
+      method.output_kind
+    end
+
     def required_targets
       @input.values.flat_map { |v| v.is_a?(Array) ? v : [v] }
     end

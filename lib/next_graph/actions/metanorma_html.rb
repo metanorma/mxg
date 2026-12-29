@@ -31,7 +31,7 @@ module NextGraph
       html = File.join(dir, File.basename(src, File.extname(src)) + ".html")
       raise GraphActionError, "metanorma.html: missing #{html}" unless File.exist?(html)
 
-      GraphModel.new(id: result_id, kind: process.method.output_kind, path: html,
+      GraphModel.new(id: result_id, kind: result_kind, path: html,
                      provenance: provenance)
     end
 

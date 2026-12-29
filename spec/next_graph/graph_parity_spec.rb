@@ -258,6 +258,54 @@ RSpec.describe NextGraph::GraphParity do
     end
   end
 
+  it "reads emission records from the build store (GraphRecord emissions)" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      store = NextGraph::GraphStore.new
+      spa_record = NextGraph::GraphRecord.from(
+        "output" => "site_spa", "view" => "site-pages", "layout" => "routes",
+        "routes" => [
+          site_route("/index.html", "index.html", "Home", "publication", ["home"]),
+          site_route("/doc-1.html", "doc-1.html", "Doc 1", "document", ["doc-1"]),
+        ],
+        "entries" => [
+          site_entry("home", "/index.html", "publication", "Home",
+                     [{ "type" => "contains", "target" => "doc-1",
+                        "route" => "/doc-1.html" }]),
+          site_entry("doc-1", "/doc-1.html", "document", "Doc 1"),
+        ],
+      )
+      static_record = NextGraph::GraphRecord.from(
+        "output" => "site_static", "view" => "site-pages", "layout" => "routes",
+        "routes" => [
+          site_route("/index.html", "index.html", "Home", "publication", ["home"]),
+          site_route("/doc-1.html", "doc-1.html", "Doc 1", "document", ["doc-1"]),
+        ],
+        "entries" => [
+          site_entry("home", "/index.html", "publication", "Home",
+                     [{ "type" => "contains", "target" => "doc-1",
+                        "route" => "/doc-1.html" }]),
+          site_entry("doc-1", "/doc-1.html", "document", "Doc 1"),
+        ],
+      )
+      [
+        ["site-spa", "metanorma:site-spa@1", spa_record],
+        ["site-static", "metanorma:site-static@1", static_record],
+      ].each do |id, kind, emission|
+        store << NextGraph::GraphModel.new(id: id, kind: kind,
+                                           emission: emission)
+      end
+
+      resolver = NextGraph::GraphResolver.new([input])
+      workspace = NextGraph::GraphWorkspace.new(sample: dir, source_root: dir,
+                                                out_root: dir)
+      diagnostics = described_class.new(resolver: resolver, workspace: workspace,
+                                        store: store).diagnostics
+      expect(diagnostics.select { |d| d.severity == "error" }).to eq([])
+    end
+  end
+
   it "reports a renamed node in one emission with both sides" do
     Dir.mktmpdir("mxg-parity") do |dir|
       input = write_config(dir)

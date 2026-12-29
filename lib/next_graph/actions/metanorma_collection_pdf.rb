@@ -69,18 +69,18 @@ module NextGraph
       model = result.model(name)
       emission = model ? emission_record(model, configuration, name) : nil
       if paths.size == 1
-        GraphModel.new(id: result_id, kind: process.method.output_kind,
+        GraphModel.new(id: result_id, kind: result_kind,
                        path: paths.first, emission: emission,
                        provenance: provenance)
       else
         children = paths.map do |path|
           relative = Pathname.new(path).relative_path_from(Pathname.new(root)).to_s
           GraphModel.new(id: "#{result_id}/#{relative}",
-                         kind: process.method.output_kind, path: path,
+                         kind: result_kind, path: path,
                          attributes: GraphRecord.new([["relative_path", relative]]),
                          provenance: provenance)
         end
-        GraphModel.new(id: result_id, kind: process.method.output_kind,
+        GraphModel.new(id: result_id, kind: result_kind,
                        path: root, root: root, children: children,
                        emission: emission, provenance: provenance)
       end

@@ -14,7 +14,7 @@ module NextGraph
       repository = Expressir::Express::Parser.from_file(path)
       schema = repository.schemas.first or
         raise GraphActionError, "expressir.parse: no schema in #{path}"
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: schema, path: path, provenance: provenance)
     end
   end

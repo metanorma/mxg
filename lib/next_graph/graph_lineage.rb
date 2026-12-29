@@ -96,7 +96,7 @@ module NextGraph
     # the rendering configuration projection (when the output reads one)
     def projection_record(artifact)
       config_path = configuration_path(artifact)
-      emission = artifact.model.emission
+      emission = GraphCanonical.value(artifact.model.emission || upstream_emission(artifact))
       config = config_path ? load_yaml(config_path) : nil
       config = {} unless config.is_a?(Hash)
       config_value = GraphCanonical.value(config)
@@ -138,16 +138,70 @@ module NextGraph
       }
     end
 
+    # the rendering configuration path of the artifact: the configuration
+    # input of the artifact's process (found through the upstream target
+    # graph, not only the output's direct input)
     def configuration_path(artifact)
-      value = artifact.output.input["configuration"]
-      refs = value.is_a?(Array) ? value : [value]
-      refs.compact.each do |ref|
-        model = @store[ref.to_s]
-        next unless model && model.path && File.file?(model.path)
+      upstream_processes(artifact).each do |process|
+        value = process.input["configuration"]
+        refs = value.is_a?(Array) ? value : [value]
+        refs.compact.each do |ref|
+          model = @store[ref.to_s]
+          next unless model && model.path && File.file?(model.path)
 
-        return model.path
+          return model.path
+        end
       end
       nil
+    end
+
+    # the output emission that produced the artifact: the emission of the
+    # built upstream model (s4-site, …), when the output writes it
+    def upstream_emission(artifact)
+      upstream_models(artifact).filter_map(&:emission).first
+    end
+
+    # every model upstream of the artifact in the resolved target graph
+    # (the output's target and each process input port's targets,
+    # transitively), in breadth-first order
+    def upstream_models(artifact)
+      @upstream_models ||= {}
+      @upstream_models[artifact.id] ||= begin
+        models = []
+        seen = {}
+        queue = artifact.output.required_targets.map(&:to_s)
+        until queue.empty?
+          ref = queue.shift
+          next if seen[ref]
+
+          seen[ref] = true
+          model = @store[ref]
+          models << model if model
+          target = @resolver.target(ref)
+          producer = target&.producer
+          queue.concat(producer.required_targets.map(&:to_s)) if producer
+        end
+        models
+      end
+    end
+
+    def upstream_processes(artifact)
+      processes = []
+      seen = {}
+      queue = artifact.output.required_targets.map(&:to_s)
+      until queue.empty?
+        ref = queue.shift
+        next if seen[ref]
+
+        seen[ref] = true
+        target = @resolver.target(ref)
+        producer = target&.producer
+        next unless producer
+
+        processes << producer
+        queue.concat(producer.required_targets.map(&:to_s))
+      end
+      processes
     end
 
     def load_yaml(path)
@@ -158,13 +212,9 @@ module NextGraph
     end
 
     def collection_graph_model(artifact)
-      artifact.output.required_targets.each do |ref|
-        model = @store[ref]
-        next unless model
-
-        return model if collection_graph?(model.content)
+      upstream_models(artifact).find do |model|
+        collection_graph?(model.content)
       end
-      nil
     end
 
     def collection_graph?(content)

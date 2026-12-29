@@ -164,6 +164,7 @@ module NextGraph
       action_class = action_for(process)
       key = @node_keys[node.id]
       cached = @cache&.read(key)
+      cached = nil if cached && node.kind && cached.kind.to_s != node.kind.to_s
       if cached
         apply_target_aliases(cached, node.target)
         @cache_hits += 1

@@ -18,7 +18,7 @@ module NextGraph
         .uniq do |provide|
           [provide.reference.class, provide.reference.id]
         end
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: document.content, path: document.path,
                      root: document.root, source_path: document.source_path,
                      attributes: document.attributes, aliases: document.aliases,

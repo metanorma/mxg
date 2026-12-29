@@ -7,6 +7,7 @@ module NextGraph
   # an output).
   class GraphProcess < GraphObject
     attr_reader :processor, :method, :input, :args, :output
+    attr_accessor :target_kind
 
     def initialize(id:, processor:, method:, input: nil, args: nil, output: nil, origin: nil)
       super(id: id, origin: origin)
@@ -15,6 +16,13 @@ module NextGraph
       @input = input || GraphRecord.new
       @args = args || GraphRecord.new
       @output = output
+      @target_kind = nil
+    end
+
+    # the model kind of the target this step produces: the declared target
+    # kind when the models graph declares one, else the method's output kind
+    def output_kind
+      target_kind || method.output_kind
     end
 
     # the target names a port requires (always a list)

@@ -38,7 +38,7 @@ module NextGraph
       provides = output_children.flat_map(&:provides).uniq do |provide|
         [provide.reference.class, provide.reference.namespace, provide.reference.id]
       end
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      root: step_dir, content: output_children,
                      children: output_children,
                      provides: provides,

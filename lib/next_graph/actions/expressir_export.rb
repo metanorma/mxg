@@ -23,7 +23,7 @@ module NextGraph
         export_schema(schema, repository, source_root, root)
       end
 
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      root: root, content: children, children: children,
                      attributes: GraphRecord.new([["attachment_root", "plain_schemas"]]),
                      provenance: provenance)

@@ -222,6 +222,23 @@ RSpec.describe NextGraph::Build do
     end
   end
 
+  it "builds a target with its declared model kind when the method allows several" do
+    Dir.mktmpdir("mxg-build") do |dir|
+      input = write_config(dir)
+      processes = File.join(dir, "processes.yml")
+      File.write(processes, File.read(processes).sub(
+        "{id: out-b, kind: file:metanorma+adoc}",
+        "{id: out-b, kind: file:md}",
+      ))
+      build(input, lockfile: write_lockfile(dir))
+
+      step = steps_by_target(report(dir))["out-b"]
+      expect(step["kind"]).to eq("file:md")
+      artifact = report(dir)["artifacts"].find { |item| item["id"] == "out-b" }
+      expect(artifact["kind"]).to eq("file:md")
+    end
+  end
+
   it "reproduces the locked artifacts from the lock file after a clean build" do
     Dir.mktmpdir("mxg-build") do |dir|
       input = write_config(dir)

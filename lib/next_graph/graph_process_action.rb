@@ -42,6 +42,19 @@ module NextGraph
 
     private
 
+    # the kind of the model an action produces: the step target's declared
+    # kind (falling back to the processor method's output kind), or the
+    # output method's kind for an artifact definition
+    def result_kind
+      process.output_kind
+    end
+
+    # the declared kind of the step target (nil for an artifact definition
+    # or a target with no models.yml declaration)
+    def target_kind
+      process.is_a?(GraphProcess) ? process.target_kind : nil
+    end
+
     # the id of the produced model: the step's output target, or the
     # artifact id of an output
     def result_id

@@ -210,6 +210,7 @@ module NextGraph
           @targets << target
         end
         target.add_producer(process)
+        process.target_kind = target.kind if target.kind
       end
     end
 

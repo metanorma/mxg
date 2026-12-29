@@ -188,7 +188,7 @@ module NextGraph
 
     def emission_record_for(runner_output)
       if @store
-        runner_output.input.each_value do |value|
+        runner_output.input.each do |_port, value|
           Array(value).each do |ref|
             model = @store[ref.to_s]
             next unless model && model.emission

@@ -26,7 +26,7 @@ module NextGraph
         documents: Array(inputs.fetch("documents")),
         collection: collection, edition: edition,
       ).build
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: graph, provenance: provenance)
     end
   end

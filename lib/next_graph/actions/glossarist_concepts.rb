@@ -10,7 +10,7 @@ module NextGraph
       model = inputs.fetch("concepts")
       root = model.root or raise GraphActionError, "glossarist.concepts: model node has no root"
       concepts = GlossaristModelProvider.load_concepts(root)
-      GraphModel.new(id: result_id, kind: process.method.output_kind, content: concepts,
+      GraphModel.new(id: result_id, kind: result_kind, content: concepts,
                      provenance: provenance)
     end
   end

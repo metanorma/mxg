@@ -25,7 +25,7 @@ module NextGraph
 
       load_document_flavors!(children)
       output_children = children.map { |child| compile(child, documents) }
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      root: step_dir, content: output_children,
                      children: output_children,
                      attributes: documents.attributes,

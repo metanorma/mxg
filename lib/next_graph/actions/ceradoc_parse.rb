@@ -13,7 +13,7 @@ module NextGraph
       attributes = source.attributes.merge(
         GraphRecord.new([["source_id", source_target_id(source)]]),
       )
-      model = GraphModel.new(id: result_id, kind: process.method.output_kind,
+      model = GraphModel.new(id: result_id, kind: result_kind,
                              content: resolved, path: compile_path,
                              source_path: source_path,
                              attributes: attributes, aliases: source.aliases,

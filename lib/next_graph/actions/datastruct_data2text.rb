@@ -26,7 +26,7 @@ module NextGraph
       dir = step_dir
       out = File.join(dir, File.basename(path, File.extname(path)) + ".#{format}")
       File.write(out, text)
-      kind = format == "md" ? "file:md" : "file:metanorma+adoc"
+      kind = target_kind || (format == "md" ? "file:md" : "file:metanorma+adoc")
 
       GraphModel.new(id: result_id, kind: kind, content: text, path: out,
                      provenance: provenance)

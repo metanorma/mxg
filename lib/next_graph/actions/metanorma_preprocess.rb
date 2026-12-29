@@ -28,7 +28,7 @@ module NextGraph
         GraphRecord.new([["source_id", source_id]]),
       )
 
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: text, path: out, source_path: path,
                      attributes: attributes, aliases: document.aliases,
                      provenance: provenance)

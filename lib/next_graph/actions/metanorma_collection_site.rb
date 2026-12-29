@@ -58,7 +58,7 @@ module NextGraph
                                 "#{summary&.route_count.inspect} routes, #{summary&.file_count.inspect} files)"
       end
 
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      path: root, root: root, emission: emission,
                      provenance: provenance)
     end
