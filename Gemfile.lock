@@ -1,4 +1,131 @@
 GIT
+  remote: https://github.com/metanorma/metanorma-bipm.git
+  revision: 97e922125256cec7610da0c0acf4a24afbdeb3e2
+  branch: feat/mxg-stack
+  specs:
+    metanorma-bipm (2.9.20)
+      asciidoctor
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-jcgm (~> 0.1.0)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      plurimath (~> 0.12)
+      relaton (~> 3.1.30, >= 3.1.52)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-bsh.git
+  revision: e6e55d6abc0cb44b9f4d024ba420a163380b2654
+  branch: feat/mxg-stack
+  specs:
+    metanorma-bsh (0.0.12)
+      claricle-qr (~> 0.1)
+      metanorma (~> 3.6.0)
+      pubid (~> 2.0, >= 2.0.30)
+      uniword (~> 1.7.6)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-cli.git
+  revision: 07c574d583e7d1b2e020d01ce0ca8f9d6578622b
+  branch: feat/mxg-stack
+  specs:
+    metanorma-cli (1.19.10)
+      canon (>= 0.2.12)
+      expressir (~> 2.5.0)
+      fontist (~> 3.0.32)
+      fractor (~> 0.1.14)
+      git (~> 6.0)
+      lutaml (~> 0.12.20)
+      metanorma (~> 3.6.0)
+      metanorma-bipm (~> 2.9.9)
+      metanorma-cc (~> 2.9.8)
+      metanorma-cie (~> 0.1.0)
+      metanorma-gb (~> 1.5.26)
+      metanorma-iec (~> 2.9.9)
+      metanorma-ieee (~> 1.7.9)
+      metanorma-ietf (~> 3.7.29)
+      metanorma-iho (~> 1.4.16)
+      metanorma-iso (~> 3.5.61)
+      metanorma-itu (~> 2.9.15)
+      metanorma-jcgm (~> 0.1.0)
+      metanorma-jis (~> 1.2.13)
+      metanorma-m3aawg (~> 2.2.11)
+      metanorma-ogc (~> 2.10.7)
+      metanorma-oiml (~> 0.1.13)
+      metanorma-pdfa (>= 0.1.0)
+      metanorma-plateau (~> 1.3.13)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7.97)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      metanorma-release (~> 0.2.28)
+      metanorma-ribose (~> 2.9.5)
+      metanorma-taste (~> 1.1.32)
+      metanorma-un (~> 0.12.30)
+      mnconvert (~> 1.89)
+      relaton (~> 3.1.30)
+      socksify
+      suma (~> 0.5.72)
+      thor
+      uri
+      uuidtools
+
+GIT
+  remote: https://github.com/metanorma/metanorma-evs.git
+  revision: c261c8bba4fb4ac17c2abf076e294311702a43cc
+  branch: feat/mxg-stack
+  specs:
+    metanorma-evs (0.1.15)
+      liquid (>= 5.0)
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-iso (~> 3.5.59)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      mml (~> 2.3)
+      moxml (~> 0.6.55)
+      pubid (~> 2.0.64)
+      sts (>= 0.5.6)
+      thor (>= 1.2)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-iec.git
+  revision: e738c6ba91766f5799c14374ab30798084ab191a
+  branch: feat/mxg-stack
+  specs:
+    metanorma-iec (2.9.17)
+      kaleidl (~> 0.1.11)
+      metanorma (~> 3.6.0)
+      metanorma-iso (~> 3.5.74)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      pubid (~> 2.0.3)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-ietf.git
+  revision: 9d95c9453bdefeb68cb623d06e5dd7d32cce1319
+  branch: feat/mxg-stack
+  specs:
+    metanorma-ietf (3.7.36)
+      asciidoctor
+      base64
+      htmlentities
+      leptris (~> 1.10.1)
+      lutaml (~> 0.12.48, != 0.8.215)
+      metanorma (~> 3.6.0)
+      metanorma-ietf-data
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      nokogiri
+      plurimath
+      relaton (~> 3.1.30)
+      rfcxml
+      vectory
+
+GIT
   remote: https://github.com/metanorma/metanorma-iho.git
   revision: 37c834ca94417ffbaabbf56f77f33f9f80fd0980
   branch: feat/mxg-stack
@@ -11,7 +138,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iso.git
-  revision: 29e55dda6d1a50c84479be8f4b943c394fcd9cbb
+  revision: ef7de9e36b8f6f85f274ae057cf7cbe434c79dde
   branch: feat/mxg-stack
   specs:
     metanorma-iso (3.5.76)
@@ -38,6 +165,94 @@ GIT
       uniword (~> 1.7.6)
 
 GIT
+  remote: https://github.com/metanorma/metanorma-itu.git
+  revision: 96ee2fd69acba932160fc8f3fa61fbd37f4d2d86
+  branch: feat/mxg-stack
+  specs:
+    metanorma-itu (2.9.23)
+      asciidoctor
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-iso (>= 3.5.74)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      plurimath (~> 0.12)
+      pubid (~> 2.0.3)
+      relaton (~> 3.1.30)
+      roman-numerals
+
+GIT
+  remote: https://github.com/metanorma/metanorma-jis.git
+  revision: eda359a1fd5aab307e9f86e9810e71830c5f4738
+  branch: feat/mxg-stack
+  specs:
+    metanorma-jis (1.2.19)
+      asciidoctor
+      japanese_calendar (~> 0)
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-iso (>= 3.4.2)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      pubid (~> 2.0.3)
+      relaton (~> 3.1.30)
+      rhoella (~> 0.3)
+      uniword (~> 1.5)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-nist.git
+  revision: 48d17ddede6f3a6c78417149f08119c272724e1d
+  branch: feat/mxg-stack
+  specs:
+    metanorma-nist (2.9.17)
+      asciidoctor
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-iso (>= 3.5.74)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      pubid (~> 2.0.3)
+      relaton (~> 3.1.30)
+      rhoella (~> 0.3)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-ogc.git
+  revision: 9b40f8a695c689e673726e167cd8fa5650d20d30
+  branch: feat/mxg-stack
+  specs:
+    metanorma-ogc (2.10.14)
+      asciidoctor
+      iso-639
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-iso (>= 3.5.73)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-openapi (~> 0.1.5)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      relaton (~> 3.1.30)
+
+GIT
+  remote: https://github.com/metanorma/metanorma-oiml.git
+  revision: b021173ddb9bc80b71457ed4873d594c65b3cc14
+  branch: feat/mxg-stack
+  specs:
+    metanorma-oiml (0.1.18)
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-iso (~> 3.5.59)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      mml (~> 2.3)
+      moxml (~> 0.6.55)
+      sts (>= 0.5.6)
+      thor (>= 1.2)
+
+GIT
   remote: https://github.com/metanorma/metanorma-pdfa.git
   revision: 59473cd041c3acce7ea6a22dd0545e822e2e249e
   branch: feat/mxg-stack
@@ -48,6 +263,15 @@ GIT
       metanorma-taste (~> 1.1.43)
 
 GIT
+  remote: https://github.com/metanorma/metanorma-plateau.git
+  revision: c7c26033cbda216659808f8193d98620132251da
+  branch: feat/mxg-stack
+  specs:
+    metanorma-plateau (1.3.16)
+      metanorma-jis (>= 1.1.6)
+      relaton (>= 3.1.35)
+
+GIT
   remote: https://github.com/metanorma/metanorma-ribose.git
   revision: 99b686304f9ab6d134bd1fb700edea63542444ab
   branch: feat/mxg-stack
@@ -56,8 +280,18 @@ GIT
       metanorma (~> 3.6.0)
 
 GIT
+  remote: https://github.com/metanorma/metanorma-taste.git
+  revision: 70e9fa63bece8c560a0db3d03a500fe0e6aa8685
+  branch: feat/mxg-stack
+  specs:
+    metanorma-taste (1.1.49)
+      lutaml (~> 0.12.48)
+      singleton
+      uniword
+
+GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: 577aa19c938f84252b8dabdebe2461335dc006bd
+  revision: 58f3b2dc3ac720fea7254feaebe2afc999ff4c0a
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
@@ -191,6 +425,9 @@ GEM
       leptris (~> 1.10.1)
       marcel (~> 2.1.0)
       plurimath (~> 0.12)
+    claricle-qr (0.1.3)
+      rb_sys (~> 0.9.39)
+    claricle-qr (0.1.3-arm64-darwin)
     cnccs (0.1.6)
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
@@ -425,6 +662,8 @@ GEM
       thor
     image_size (3.6.0)
     io-console (0.9.6)
+    iso-639 (0.3.8)
+      csv
     iso639 (1.4.0)
     isoics (0.1.14)
     japanese_calendar (0.4.2)
@@ -516,28 +755,67 @@ GEM
       moxml (~> 0.6.23)
       thor (~> 1.3)
       yeptris (~> 0.6.86)
+    lutaml-openapi (0.1.12)
+      json
+      lutaml (~> 0.12.48)
+      lutaml-jsonschema (~> 0.1.32)
+      yeptris (~> 0.6.86)
     lutaml-uml (1.0.11)
       lutaml (~> 0.12.48)
       rubyzip (~> 3.7)
     marcel (2.1.0)
     matrix (0.4.3)
     memo_wise (1.13.0)
-    metanorma-bipm (2.9.20)
+    metanorma-cc (2.9.14)
       asciidoctor
       lutaml (~> 0.12.20)
       metanorma (~> 3.6.0)
-      metanorma-jcgm (~> 0.1.0)
       metanorma-plugin-glossarist (~> 0.5)
       metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
       metanorma-plugin-plantuml (~> 1.0.0)
-      plurimath (~> 0.12)
-      relaton (~> 3.1.30, >= 3.1.52)
+      nokogiri
+    metanorma-cie (0.1.7)
+      metanorma-iso (>= 3.4.2)
+      pubid (~> 2.0.3)
+    metanorma-gb (1.5.38)
+      gb-agencies (~> 0.0.9)
+      htmlentities (~> 4.3.4)
+      metanorma (~> 3.6.0)
+      metanorma-iso (~> 3.5.50)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      relaton (>= 3.1.35)
+      rhoella (~> 0.3.0)
+    metanorma-ieee (1.7.18)
+      asciidoctor
+      isoics
+      lutaml (~> 0.12.20, != 0.8.215)
+      metanorma (~> 3.6.0)
+      metanorma-iso (>= 3.5.74)
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      mnconvert (~> 1.20)
+      pubid (~> 2.0.3)
+      relaton (~> 3.1.30)
+    metanorma-ietf-data (0.2.0)
     metanorma-jcgm (0.1.6)
       asciidoctor
       lutaml (~> 0.12.20)
       metanorma (~> 3.6.0)
       plurimath (~> 0.12)
       relaton (~> 3.1.30, >= 3.1.52)
+    metanorma-m3aawg (2.2.17)
+      asciidoctor
+      htmlentities (~> 4.3.4)
+      lutaml (~> 0.12.20)
+      metanorma (~> 3.6.0)
+      metanorma-iso
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      thread_safe
     metanorma-plugin-glossarist (0.5.17)
       asciidoctor
       glossarist (~> 2.14)
@@ -559,12 +837,28 @@ GEM
       metanorma (~> 3.6.0)
       moxml (~> 0.6.55)
       ogc-gml (~> 1.1)
+    metanorma-plugin-openapi (0.1.13)
+      asciidoctor
+      ceradoc (~> 3.0.20)
+      ceradoc-adoc (~> 2.0.49)
+      lutaml (~> 0.12.48)
+      lutaml-openapi (~> 0.1.8)
     metanorma-plugin-plantuml (1.0.18)
       asciidoctor
-    metanorma-taste (1.1.49)
-      lutaml (~> 0.12.48)
-      singleton
-      uniword
+    metanorma-release (0.2.29)
+      relaton (~> 3.1.24)
+      thor (~> 1.0)
+    metanorma-un (0.12.36)
+      asciidoctor
+      iso-639
+      lutaml (~> 0.12.20)
+      metanorma (~> 3.6.0)
+      metanorma-iso
+      metanorma-plugin-glossarist (~> 0.5)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-plantuml (~> 1.0.0)
+      rhoella (~> 0.3)
+      roman-numerals
     mime-types (3.7.1)
       logger
       mime-types-data (~> 3.2025, >= 3.2025.0507)
@@ -577,6 +871,7 @@ GEM
       lutaml (~> 0.12.53)
       moxml (~> 0.6.1)
     mn2pdf (2.84)
+    mnconvert (1.89.0)
     moxml (0.6.85)
       rexml
       yeptris
@@ -812,6 +1107,23 @@ GEM
       lutaml (~> 0.12.48)
       mml (~> 2.4.0, != 2.4.16)
       nokogiri (>= 1.16)
+    suma (0.5.89)
+      base64
+      expressir (~> 2.5.0)
+      glossarist (~> 2.8, >= 2.8.7)
+      leptris (~> 1.10.1)
+      lutaml (~> 0.12.48)
+      metanorma (~> 3.6.0)
+      metanorma-plugin-lutaml (>= 0.7.109)
+      moxml (~> 0.6.55)
+      omnizip
+      plurimath
+      rdf
+      ruby-progressbar
+      svg_conform (>= 0.1.0)
+      table_tennis
+      thor (>= 0.20)
+      uuidtools
     svg_conform (0.2.14)
       lens_core (~> 0.1)
       leptris (~> 1.9)
@@ -952,11 +1264,23 @@ DEPENDENCIES
   ceradoc
   edoxen
   metanorma!
-  metanorma-bipm
+  metanorma-bipm!
+  metanorma-bsh!
+  metanorma-cli!
+  metanorma-evs!
+  metanorma-iec!
+  metanorma-ietf!
   metanorma-iho!
   metanorma-iso!
+  metanorma-itu!
+  metanorma-jis!
+  metanorma-nist!
+  metanorma-ogc!
+  metanorma-oiml!
   metanorma-pdfa!
+  metanorma-plateau!
   metanorma-ribose!
+  metanorma-taste!
   rspec (~> 3.0)
   thor
 
@@ -984,6 +1308,8 @@ CHECKSUMS
   ceradoc (3.0.46-arm64-darwin) sha256=7a41e300cc2470b852eed8e85661dd084c6b6b5c0ea06d2d4e03d557ba440059
   ceradoc-adoc (2.0.57) sha256=f149b1cafd323cf8281c2907c33d285cf5ef0a9335abfd85422d6ed58716723a
   ceradoc-html (1.1.35) sha256=226de12c7527a88c85b75f572f1bf0b85a893b3080a80ff07b67c3662043aa76
+  claricle-qr (0.1.3) sha256=8b259a322bc025fca84340d4fe2d641fb4f78694a047421c102867d0884b10cc
+  claricle-qr (0.1.3-arm64-darwin) sha256=1f9371af362828cf7509286e91177351e8b458126b8aeeadcaa64cfd8d22e3e5
   cnccs (0.1.6) sha256=01f47296fb351db9f7b66c330eede6336c5a0a895316ff2153b64c24d2e91344
   concurrent-ruby (1.3.8) sha256=b2f1be836e968ccc78ccfce277ea79c72a88633f22306782c16ff23fb415d1e1
   connection_pool (3.0.3) sha256=e0f8ee3ee0039396753e06e8a2dde0ef028e40f7df29e97f57da7577c489cb5e
@@ -1033,6 +1359,7 @@ CHECKSUMS
   ieee-idams (1.20.7) sha256=97f7169afb34446b7dba862276b62ecf1cf3832f2ad10cea3fe882c8cf818f16
   image_size (3.6.0) sha256=1b9c4196cb658bf503a887920543a3991e927a4b767a5c770fb9665bce0dcb28
   io-console (0.9.6) sha256=1df4aee1622ab6666cd0a5ae5ad9ccc77bddd32d6c3a325fa452011ef1e4b9c1
+  iso-639 (0.3.8) sha256=48b8104a4b55367fda347609e36ef8eeb3a0b4d048b36365371c274958be7535
   iso639 (1.4.0) sha256=819b2a085a102c146d4f259a4cd520ecf788738ec1e837848527db993857143d
   isoics (0.1.14) sha256=9c5359b5e8e4ff2df9001ae4b8cfe6776cc9dadfa275e46be29a099f6a40e948
   japanese_calendar (0.4.2) sha256=4357d4232215f498f905204d503d0cf4b88999e3be589e5e4e1168ca27e6c11d
@@ -1060,27 +1387,49 @@ CHECKSUMS
   lutaml-graphviz (0.1.0) sha256=790188290e17a044f8d85abe5be2a8e51f34376e0dedbfbffae58c6f40f8f267
   lutaml-hal (0.2.13) sha256=7cdd5e21e441bf77bed3f7f25e8b829b6f0021b733afd252a50e42a589f6d8c8
   lutaml-jsonschema (0.1.35) sha256=76e89232e2b2069ba2c7c11e95d380b53f0b31b475969aa82dfd7eb45974ddeb
+  lutaml-openapi (0.1.12) sha256=0606bc88d1beb3817e6c845b99a6daf031a464ab84122d28d4618897ff5ff38d
   lutaml-uml (1.0.11) sha256=29d7b743bdca0abdc6ac9e5b4cdd0fb82a88351a0b87e6c8d6a070227e5dfcc8
   marcel (2.1.0) sha256=f8b0327111dc7e516331eeefe052e981ce50e2bd826c1042a53cdf047fcc3512
   matrix (0.4.3) sha256=a0d5ab7ddcc1973ff690ab361b67f359acbb16958d1dc072b8b956a286564c5b
   memo_wise (1.13.0) sha256=30220c38c4cef410849bc73553c58664dc2c91c6379e4a1df22aea02358b716b
   metanorma (3.6.17)
-  metanorma-bipm (2.9.20) sha256=975a1b24ab1032b5a4ba05e8cb98634b593642e923345561f49d16f03e5ad6f4
+  metanorma-bipm (2.9.20)
+  metanorma-bsh (0.0.12)
+  metanorma-cc (2.9.14) sha256=bf764262770d25504dc5851f8196087fd1e15453949e6f3129f52f92866f7885
+  metanorma-cie (0.1.7) sha256=0af69587999c94e1a23c54bde8b43d257d992c76cb285faf520b1008e5782720
+  metanorma-cli (1.19.10)
+  metanorma-evs (0.1.15)
+  metanorma-gb (1.5.38) sha256=2173d7f2a1cdfe8fde5595627730df0a14193d5ea1e1df3d4ca2743019e350b6
+  metanorma-iec (2.9.17)
+  metanorma-ieee (1.7.18) sha256=27a58d72962dcf15186e1485c81e896872b53d1c875e29516931b7446d1b23ae
+  metanorma-ietf (3.7.36)
+  metanorma-ietf-data (0.2.0) sha256=3bae28b99b24212cc8b92dc3def3559dbeaf8868b319da8c21d42bda3f09bbf7
   metanorma-iho (1.4.24)
   metanorma-iso (3.5.76)
+  metanorma-itu (2.9.23)
   metanorma-jcgm (0.1.6) sha256=e2df4416b1ac4a1bb1429839a03d450587dc6528b20a030d69497390a77fe529
+  metanorma-jis (1.2.19)
+  metanorma-m3aawg (2.2.17) sha256=5e374676afe18244d6e858b6f297bd761201dbba3055c67643ee01b156afc184
+  metanorma-nist (2.9.17)
+  metanorma-ogc (2.10.14)
+  metanorma-oiml (0.1.18)
   metanorma-pdfa (0.1.7)
+  metanorma-plateau (1.3.16)
   metanorma-plugin-glossarist (0.5.17) sha256=489147092ee9ef99973e41f7ef8d9e2ef23e9f09b498e280ccccaf24a9d579ba
   metanorma-plugin-lutaml (0.7.121) sha256=cbe18ad1d89e57c5a654fcdd726d5001da94e74938bd8ad05aa0b27f7b96be8c
+  metanorma-plugin-openapi (0.1.13) sha256=93cb3df056c3c01422f5fd9bcc8f97de3d2c6572d6bd3d49bde94c5cc6454058
   metanorma-plugin-plantuml (1.0.18) sha256=ef09b3ac12c0a4a685c45eddb66d2e7c56795683cf5d22b8716dffa4e7339d29
+  metanorma-release (0.2.29) sha256=9174a66e4f7379f1034bb955bd202502390d0fd14ed0acd3f77f02d8a2fdda40
   metanorma-ribose (2.9.11)
-  metanorma-taste (1.1.49) sha256=b87392a7213473ab7cb641a15fdde9f8102df57e197085cbbf6c2d0c175c2f5a
+  metanorma-taste (1.1.49)
+  metanorma-un (0.12.36) sha256=6f53cdb5f3c709ead4ecbfdbdbc2da8e108d58b159c584824842dc7193785b21
   mime-types (3.7.1) sha256=9b985a987dc09f3ff2c6ad9ca61a8f4eea7b75ff33c55c101ae7251198590064
   mime-types-data (3.2026.1222) sha256=09d8846844dfd0ba2f166fb5e09b3665a7d9048c96971e1ce3c0f5959d1bfa94
   mini_portile2 (2.8.9) sha256=0cd7c7f824e010c072e33f68bc02d85a00aeb6fce05bb4819c03dfd3c140c289
   minitest (6.1.0) sha256=ff373595aa8888631e8a5463986a76b3845346ae6d7fa46e139c1633d418076e
   mml (2.4.24) sha256=7cbb25ce0ef540590ba324243adadf5ba86f13550c729288056417a9e68e0d51
   mn2pdf (2.84) sha256=948baca19b8aff8846afb5d5d9824dc94b329b9c196e0f7bbc427958061b51c3
+  mnconvert (1.89.0) sha256=02edfbf41118a8ff767f7c04f44db0c1faaed84e326f417fb24c4ed4e25f4b53
   moxml (0.6.85) sha256=90e42a6da80ffacb4d2839dd2dfd528d30e224bddab67df155318814b8589922
   multi_json (1.21.2) sha256=245531eaf54bdba57aba515ff08b4503505c5e09911daa89c5a561e2f85bea8e
   net-http (0.11.1) sha256=2d9b4c8547220c22943efa35447b324a8f84151a98a15159ff62f608981aac48
@@ -1157,6 +1506,7 @@ CHECKSUMS
   sqlite3 (2.10.2-arm64-darwin) sha256=5b0d235ea037e6dcd1b8387a19d73be571917db9f93044d35741cf933a21a37d
   strscan (3.2.1) sha256=4cc1ca69281dbf5d2c217ae3398757e6e9b85dc454dd123cbe06323d07d58895
   sts (0.6.23) sha256=ffa863201c066bcc6367e6e5926ca582d89275509a52e9082aa154aa45e8e327
+  suma (0.5.89) sha256=7d8250a9f8f668aee534e5292779d0cd3ba7bf7ee7bd84b2fab5507e19bf0297
   svg_conform (0.2.14) sha256=d88137e9abe33bd56e0b2f0cf04e75549813de20ec7ede2309172e8d8527f1bf
   svgpng (0.1.3) sha256=eb9d051a06dd911c4d5bec594a21608d29b3c686acaffbf4c13d56b273b16550
   svgpng (0.1.3-arm64-darwin) sha256=026c653966728a7bc65a6a9019943bd71afda3526563724ea9c1b8ace69e7b37
