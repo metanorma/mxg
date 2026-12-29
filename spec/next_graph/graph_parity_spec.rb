@@ -434,6 +434,25 @@ RSpec.describe NextGraph::GraphParity do
   end
 
 
+  it "resolves relative image srcs in SPA chunks against the page route" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      write(dir, "_site/assets/present.png", "png")
+      chunk_path = File.join(dir, "_site", "data", "doc-1.json")
+      chunk = JSON.parse(File.read(chunk_path))
+      chunk["entries"].first["content"] = {
+        "html" => '<img src="assets/present.png"><img src="assets/missing.png">',
+      }
+      File.write(chunk_path, JSON.pretty_generate(chunk))
+
+      diagnostics = parity(dir, input).diagnostics
+      assets = diagnostics.select { |item| item.code == "mxg:parity/unresolved-asset" }
+      expect(assets.map { |item| item.params["src"] }).to eq(["assets/missing.png"])
+    end
+  end
+
   it "checks the start route and symbolic variant routing" do
     Dir.mktmpdir("mxg-parity") do |dir|
       input = write_config(dir)

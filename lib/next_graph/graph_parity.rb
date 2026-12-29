@@ -578,7 +578,8 @@ module NextGraph
                 })
           next
         end
-        audit_chunk_assets(emission.output_id, root, chunk, chunk_path)
+        audit_chunk_assets(emission.output_id, root, chunk, chunk_path,
+                           route["file_path"].to_s)
       end
       audit_bundle_assets(emission.output_id, root, bundle)
 
@@ -930,14 +931,15 @@ module NextGraph
       audit_asset_srcs(output_id, root, path, html)
     end
 
-    def audit_chunk_assets(output_id, root, chunk, chunk_path)
+    def audit_chunk_assets(output_id, root, chunk, chunk_path, page_path)
       data = JSON.parse(File.read(chunk_path))
       Array(data["entries"]).each do |entry|
         content = entry["content"]
         html = content.is_a?(Hash) ? content["html"].to_s : ""
         next if html.empty?
 
-        audit_asset_srcs(output_id, root, "chunk #{chunk}", html)
+        audit_asset_srcs(output_id, root, "chunk #{chunk}", html,
+                         page_path: page_path)
       end
     rescue JSON::ParserError, SystemCallError
       nil
@@ -954,7 +956,7 @@ module NextGraph
       end
     end
 
-    def audit_asset_srcs(output_id, root, label, html)
+    def audit_asset_srcs(output_id, root, label, html, page_path: nil)
       html.scan(/\ssrc="([^"]*)"/).flatten.each do |raw|
         src = raw.to_s.strip
         next if src.empty?
@@ -963,7 +965,7 @@ module NextGraph
         target_part = src.split("#", 2).first.to_s.split("?", 2).first.to_s
         next if target_part.empty?
 
-        target = resolve_link_target(label, target_part)
+        target = resolve_link_target(page_path || label, target_part)
         next if target && File.file?(File.join(root, target))
 
         error("#{label} in #{output_id}: asset #{src.inspect} targets missing " \
