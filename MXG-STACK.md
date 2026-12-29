@@ -57,6 +57,9 @@ and CI.
 
 ```sh
 bundle update --conservative metanorma metanorma-iso metanorma-iho \
-  metanorma-pdfa metanorma-ribose
+  metanorma-pdfa metanorma-ribose metanorma-bipm metanorma-bsh \
+  metanorma-cli metanorma-evs metanorma-iec metanorma-ietf metanorma-itu \
+  metanorma-jis metanorma-nist metanorma-ogc metanorma-oiml \
+  metanorma-plateau metanorma-taste
 bundle install
 ```
