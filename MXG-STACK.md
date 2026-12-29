@@ -2,9 +2,12 @@
 
 The mxg stack is carried as one branch, `feat/mxg-stack`, in each metanorma
 repository — the same branch name everywhere. This repository's `Gemfile`
-pins the stack (`metanorma`, `metanorma-iso`, `metanorma-iho`,
-`metanorma-pdfa`, `metanorma-ribose`); the corpus Gemfiles pin the same
-branches.
+pins the whole stack (`metanorma`, `metanorma-iso`, `metanorma-iho`,
+`metanorma-pdfa`, `metanorma-ribose`, `metanorma-bipm`, `metanorma-bsh`,
+`metanorma-cli`, `metanorma-evs`, `metanorma-iec`, `metanorma-ietf`,
+`metanorma-itu`, `metanorma-jis`, `metanorma-nist`, `metanorma-ogc`,
+`metanorma-oiml`, `metanorma-plateau`, `metanorma-taste`); the corpus
+Gemfiles pin the same branches.
 
 The branches are the integration record for the stack
 (metanorma/mxg#24, release gate metanorma/mxg#64): they are pinned as-is by
@@ -32,6 +35,7 @@ and CI.
 | metanorma/metanorma-ogc | `feat/mxg-stack` | #1110 |
 | metanorma/metanorma-oiml | `feat/mxg-stack` | #136 |
 | metanorma/metanorma-pdfa | `feat/mxg-stack` | — (the branch sits on main head: the PDFA document class is already on main) |
+| metanorma/metanorma-plateau | `feat/mxg-stack` | — (the branch sits on main head) |
 
 ## What the stack brings
 
