@@ -14,6 +14,26 @@ gem "metanorma-ribose", github: "metanorma/metanorma-ribose",
 
 gem "metanorma-bipm", github: "metanorma/metanorma-bipm",
     branch: "feat/mxg-stack"
+gem "metanorma-bsi", github: "metanorma/metanorma-bsi",
+    branch: "feat/mxg-stack"
+gem "metanorma-cc", github: "metanorma/metanorma-cc",
+    branch: "feat/mxg-stack"
+gem "metanorma-cie", github: "metanorma/metanorma-cie",
+    branch: "feat/mxg-stack"
+gem "metanorma-en", github: "metanorma/metanorma-en",
+    branch: "feat/mxg-stack"
+gem "metanorma-gb", github: "metanorma/metanorma-gb",
+    branch: "feat/mxg-stack"
+gem "metanorma-iala", github: "metanorma/metanorma-iala",
+    branch: "feat/mxg-stack"
+gem "metanorma-ieee", github: "metanorma/metanorma-ieee",
+    branch: "feat/mxg-stack"
+gem "metanorma-jcgm", github: "metanorma/metanorma-jcgm",
+    branch: "feat/mxg-stack"
+gem "metanorma-m3aawg", github: "metanorma/metanorma-m3aawg",
+    branch: "feat/mxg-stack"
+gem "metanorma-un", github: "metanorma/metanorma-un",
+    branch: "feat/mxg-stack"
 gem "metanorma-bsh", github: "metanorma/metanorma-bsh",
     branch: "feat/mxg-stack"
 gem "metanorma-cli", github: "metanorma/metanorma-cli",
