@@ -497,7 +497,7 @@
       ea-uml:
         description: Enterprise Architect UML model (XMI, QEA, LUR) → UML model.
         input:
-          source: {kind: [file:xmi, file:qea], description: the EA UML source file}
+          source: {kind: [file:xmi, file:qea, file:lur], description: the EA UML source file}
         output:
           model: {kind: uml:model@2, description: the UML model}
       gml-dictionary:
@@ -531,7 +531,7 @@
             kind: [file:lml, file:yaml, file:json, file:xml]
             description: the data instance file
         output:
-          text: {kind: file:metanorma+adoc, description: the rendered adoc/md fragment}
+          text: {kind: [file:metanorma+adoc, file:md], description: the rendered adoc/md fragment}
         args:
           template:
             type: path
@@ -541,6 +541,13 @@
             values: [adoc, md]
             default: adoc
             description: output text format
+          context:
+            type: string
+            default: lutaml_data
+            description: the Liquid context name the loaded data is exposed under
+          location:
+            type: path
+            description: the base directory for XSD imports and includes (defaults to the definitions file's directory)
 
   - name: datastruct
     description: Render structured data (JSON / YAML / CSV) through a Liquid template.
@@ -622,6 +629,12 @@
           figure:
             kind: metanorma:figure@1
             description: the rendered diagram figure
+        args:
+          format:
+            type: enum
+            values: [svg, png, pdf, txt, eps]
+            default: svg
+            description: rendered image format (Etassia fallback renders SVG only)
   - name: etassia
     description: Diagram renderer — diagram source (mermaid, plantuml) → SVG.
     methods:

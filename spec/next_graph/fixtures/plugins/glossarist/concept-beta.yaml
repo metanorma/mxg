@@ -1,0 +1,15 @@
+---
+termid: 1.2
+term: beta
+groups:
+- general
+eng:
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: beta
+  definition:
+  - content: second concept
+  notes: []
+  examples: []
+  language_code: eng

@@ -88,6 +88,13 @@ kinds:
   description: QEA file model — an Enterprise Architect QEA file (.qea)
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
   mime: application/vnd.enterprise-architect.qea
+- kind: file:lur
+  namespace: file
+  name: lur
+  category: file-model
+  description: LUR file model — a LutaML UML Repository package file (.lur)
+  defined_in: "~/src/mn/next-graph/processors.yml (lutaml.ea-uml)"
+  mime: application/vnd.metanorma.lur
 - kind: file:gml
   namespace: file
   name: gml

@@ -1,0 +1,7 @@
+diagram MyView {
+  title "my diagram"
+  caption "my diagram"
+  class Foo {
+    +name: String [0..1]
+  }
+}
