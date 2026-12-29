@@ -327,6 +327,22 @@ RSpec.describe "plugin processor actions" do
         .to eq(["1.1"])
       expect(model.path).to eq(File.join(fixtures_path, "glossarist/concept-alpha.yaml"))
     end
+
+    it "converts a legacy V1 concept with scalar citation refs to a managed concept" do
+      model = call_action(
+        "glossarist", "concepts",
+        { concepts: source("glossarist_legacy/concept-source.yaml",
+                           "glossarist:managed-concept@3") },
+      )
+
+      concept = model.content.concepts.first
+      expect(concept).to be_a(Glossarist::ManagedConcept)
+      expect(concept.data.id).to eq("3.1.1.277")
+      expect(concept.default_designation).to eq("example")
+      citation = concept.localizations.fetch("eng").sources.first.origin
+      expect(citation.label).to eq("ISO/IEC 12785-1:2009")
+      expect(citation.locality.reference_from).to eq("3.23")
+    end
   end
 
   describe NextGraph::PlantumlDiagram do

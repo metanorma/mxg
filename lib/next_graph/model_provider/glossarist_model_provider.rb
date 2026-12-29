@@ -80,13 +80,58 @@ module NextGraph
 
       def managed_concept(concept)
         return concept if concept.is_a?(Glossarist::ManagedConcept)
-        return concept unless concept.respond_to?(:to_managed_concept)
+        return concept unless concept.is_a?(Glossarist::V1::Concept)
 
-        concept.to_managed_concept
+        normalize_legacy_sources(concept).to_managed_concept
       rescue Psych::SyntaxError, Lutaml::Model::InvalidFormatError
-        # Legacy concept files whose scalar citation source the library's
-        # Citation::Ref cannot parse stay as the V1 concept model.
+        # Legacy concept files whose citation shape the library's V1
+        # conversion cannot parse stay as the V1 concept model.
         concept
+      end
+
+      # Legacy V1 concept files write a citation ref as a scalar string
+      # (`origin.ref: "ISO ..."`). The V1 conversion parses language blocks
+      # through the base Citation model, whose Ref mapping expects the
+      # structured `{source:, id:, version:}` form, while the V3 citation
+      # mapping accepts either. Normalize the scalar to the structured form
+      # in the model's language-block hashes before conversion.
+      def normalize_legacy_sources(concept)
+        blocks = concept.language_blocks
+        return concept unless blocks.is_a?(Hash)
+
+        concept.language_blocks = blocks.transform_values do |block|
+          normalize_citation_values(block)
+        end
+        concept
+      end
+
+      def normalize_citation_values(value)
+        case value
+        when Hash
+          value.each_with_object({}) do |(key, item), normalized|
+            normalized[key] =
+              if citation_key?(key) && item.is_a?(Hash)
+                normalize_citation(item)
+              else
+                normalize_citation_values(item)
+              end
+          end
+        when Array
+          value.map { |item| normalize_citation_values(item) }
+        else
+          value
+        end
+      end
+
+      def citation_key?(key)
+        key == "origin" || key == "sourced_from"
+      end
+
+      def normalize_citation(citation)
+        ref = citation["ref"]
+        return citation unless ref.is_a?(String)
+
+        citation.merge("ref" => { "source" => ref })
       end
     end
   end
