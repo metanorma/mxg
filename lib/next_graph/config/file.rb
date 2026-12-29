@@ -14,6 +14,7 @@ module NextGraph
 
       attribute :schema_version, :string
       attribute :id, :string
+      attribute :strict, :boolean
       attribute :includes, :string, collection: true
       attribute :source_root, :string
       attribute :data_sources, DataSource, collection: true
@@ -26,6 +27,7 @@ module NextGraph
       key_value do
         map "schema_version", to: :schema_version
         map "id", to: :id
+        map "strict", to: :strict
         map "include", to: :includes
         map "source_root", to: :source_root
         map "data_sources", to: :data_sources

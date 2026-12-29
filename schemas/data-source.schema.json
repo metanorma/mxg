@@ -17,18 +17,16 @@
     "id": {
       "$ref": "#/$defs/id"
     },
-    "namespaces": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "string",
-        "minLength": 1
-      },
-      "description": "User namespace bindings: prefix → base path (custom LML schemas)."
+    "strict": {
+      "$ref": "#/$defs/strict"
     },
-    "roles": {
+    "include": {
+      "$ref": "#/$defs/include"
+    },
+    "source_root": {
       "type": "string",
       "minLength": 1,
-      "description": "Path to the text-role → model resolution table."
+      "description": "Base directory the data-source locations (file:/root:) resolve against — absolute or relative to the config file; defaults to the config file's directory."
     },
     "data_sources": {
       "type": "array",
@@ -36,17 +34,20 @@
       "items": {
         "$ref": "#/$defs/data_source"
       }
-    },
-    "source_root": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Base directory the data-source locations (file:/root:) resolve against — absolute or relative to the config file; defaults to the config file's directory."
     }
   },
   "$defs": {
-    "id": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    "strict": {
+      "type": "boolean",
+      "description": "Strict diagnostic policy: warnings fail the build as errors."
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Config files composed into this one (relative to this file): maps merge, lists append."
     },
     "data_source": {
       "type": "object",
@@ -113,6 +114,10 @@
           "pattern": "^(https?://|/|\\.)"
         }
       ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     }
   }
 }

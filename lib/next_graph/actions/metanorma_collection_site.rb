@@ -34,8 +34,10 @@ module NextGraph
       end
 
       root = File.expand_path(output_destination(configuration, name), step_dir)
+      model = result.model(name)
+      emission = model ? emission_record(model, configuration, name) : nil
       if nav
-        model = result.model(name) or
+        model or
           raise GraphActionError, "metanorma.collection-site: no site model for #{name.inspect}"
         model.navigation = MetanormaProcessor::SiteNavigation.new(
           model: model, graph: inputs.fetch("graph").content, nav: nav,
@@ -57,7 +59,8 @@ module NextGraph
       end
 
       GraphModel.new(id: result_id, kind: process.method.output_kind,
-                     path: root, root: root, provenance: provenance)
+                     path: root, root: root, emission: emission,
+                     provenance: provenance)
     end
   end
 end

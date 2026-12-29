@@ -62,6 +62,46 @@ module NextGraph
       end
     end
 
+    # the emission summary of a rendered SiteModel — the routes and view
+    # entries emitted by this output — carried on the produced GraphModel
+    # for the parity harness and the lineage record
+    def emission_record(site_model, configuration, name)
+      output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
+      GraphRecord.new([
+        ["output", name.to_s],
+        ["kind", output&.kind.to_s],
+        ["view", site_model.view_name.to_s],
+        ["layout", site_model.layout_name.to_s],
+        ["routes", Array(site_model.routes).map do |route|
+          GraphRecord.new([
+            ["path", route.path.to_s],
+            ["file_path", route.file_path.to_s],
+            ["kind", route.kind.to_s],
+            ["title", route.title.to_s],
+            ["entry_ids", Array(route.entry_ids).map(&:to_s)],
+          ])
+        end],
+        ["entries", Array(site_model.view_entries).map do |entry|
+          GraphRecord.new([
+            ["id", entry.id.to_s],
+            ["route", entry.route.to_s],
+            ["node_type", entry.node_type.to_s],
+            ["title", entry.title.to_s],
+            ["variant", entry.variant.to_s],
+            ["anchor", entry.anchor.to_s],
+            ["address", entry.address.to_s],
+            ["links", Array(entry.links).map do |link|
+              GraphRecord.new([
+                ["type", link.type.to_s],
+                ["target", link.target.to_s],
+                ["route", link.route.to_s],
+              ])
+            end],
+          ])
+        end],
+      ])
+    end
+
     # the content asset files of a SiteModel, read from the payload roots
     def payload_asset_files(model, roots)
       root_map = {}

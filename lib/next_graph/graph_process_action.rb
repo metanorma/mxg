@@ -15,6 +15,15 @@ module NextGraph
         @method_name = name if name
         @method_name
       end
+
+      # whether a cached output may drop its content (the model object is
+      # not serializable) because downstream steps can rehydrate it from
+      # the output files (metanorma.compile-documents reloads presentation
+      # XML when a child carries no parsed model)
+      def cache_content_omission(omit = nil)
+        @cache_content_omission = omit unless omit.nil?
+        @cache_content_omission == true
+      end
     end
 
     attr_reader :process, :inputs, :workspace

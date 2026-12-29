@@ -61,6 +61,8 @@
 # GraphProvenance.
 module NextGraph
   ROOT = File.expand_path("..", __dir__)
+  autoload :VERSION,             "next_graph/version"
+  autoload :SCHEMA_VERSION,      "next_graph/version"
 
   autoload :AsyncapiDocument,    "next_graph/actions/asyncapi_document"
   autoload :AsyncapiProcessor,   "next_graph/processors/asyncapi_processor"
@@ -102,6 +104,18 @@ module NextGraph
   autoload :GraphConfigLoader,   "next_graph/graph_config_loader"
   autoload :GraphConfigPositions, "next_graph/graph_config_positions"
   autoload :GraphConfigReport,   "next_graph/graph_config_report"
+  autoload :GraphArtifact,       "next_graph/graph_artifact"
+  autoload :GraphBuildReport,    "next_graph/graph_build_report"
+  autoload :GraphCache,          "next_graph/graph_cache"
+  autoload :GraphCanonical,      "next_graph/graph_canonical"
+  autoload :GraphConfigSchema,   "next_graph/graph_config_schema"
+  autoload :GraphDiagnosticReport, "next_graph/graph_diagnostic_report"
+  autoload :GraphLineage,        "next_graph/graph_lineage"
+  autoload :GraphLock,           "next_graph/graph_lock"
+  autoload :GraphMetrics,        "next_graph/graph_metrics"
+  autoload :GraphParity,         "next_graph/graph_parity"
+  autoload :GraphStep,           "next_graph/graph_step"
+  autoload :GraphSchemaGenerator, "next_graph/graph_schema_generator"
   autoload :GraphDiagnostic,     "next_graph/graph_diagnostic"
   autoload :GraphExpander,       "next_graph/graph_expander"
   autoload :GraphDag,            "next_graph/graph_dag"

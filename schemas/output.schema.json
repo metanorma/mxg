@@ -16,6 +16,12 @@
     "id": {
       "$ref": "#/$defs/id"
     },
+    "strict": {
+      "$ref": "#/$defs/strict"
+    },
+    "include": {
+      "$ref": "#/$defs/include"
+    },
     "outputs": {
       "type": "array",
       "items": {
@@ -24,38 +30,17 @@
     }
   },
   "$defs": {
-    "id": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    "strict": {
+      "type": "boolean",
+      "description": "Strict diagnostic policy: warnings fail the build as errors."
     },
-    "target_ref": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
-      "description": "A target — a model node id (a data source from input.yml or a target a step produces)."
-    },
-    "input_map": {
-      "type": "object",
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "$ref": "#/$defs/target_ref"
-          },
-          {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/target_ref"
-            }
-          }
-        ]
-      }
-    },
-    "processor_name": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*$"
-    },
-    "method_name": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*$"
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Config files composed into this one (relative to this file): maps merge, lists append."
     },
     "output": {
       "type": "object",
@@ -82,6 +67,41 @@
           "type": "object"
         }
       }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "processor_name": {
+      "description": "A processor name — the tool (metanorma, ceradoc, lutaml, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "method_name": {
+      "description": "A method of the processor (compile, parse, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "input_map": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/target_ref"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/target_ref"
+            }
+          }
+        ]
+      }
+    },
+    "target_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A target — a model node id: a data-source model declared in input.yml (id, kind, location) or a target a step produces (its `output`, declared in models: with its kind), or an expansion token ($in.<port>, $expansion.<id>.<port>)."
     }
   }
 }

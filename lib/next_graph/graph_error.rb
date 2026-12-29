@@ -3,14 +3,22 @@
 module NextGraph
   # The error hierarchy: a graph that cannot be loaded, validated, resolved
   # or executed raises a GraphError subclass with the reason (and the
-  # GraphOrigin position when known).
+  # GraphOrigin position when known), and a namespaced diagnostic code.
   class GraphError < StandardError
-    attr_reader :origin, :detail
+    DEFAULT_CODE = "mxg:error/general"
 
-    def initialize(message = nil, origin: nil)
+    attr_reader :origin, :detail, :code
+    attr_accessor :diagnostics
+
+    def initialize(message = nil, origin: nil, code: nil)
       @origin = origin
       @detail = message
+      @code = code.to_s.empty? ? self.class.default_code : code.to_s
       super(positioned(message, origin))
+    end
+
+    def self.default_code
+      const_defined?(:DEFAULT_CODE) ? const_get(:DEFAULT_CODE) : GraphError::DEFAULT_CODE
     end
 
     private
@@ -25,17 +33,27 @@ module NextGraph
 
   # a config declaration is missing or inconsistent (processor, method,
   # output port)
-  class GraphConfigError < GraphError; end
+  class GraphConfigError < GraphError
+    DEFAULT_CODE = "mxg:config/error"
+  end
 
   # the graph failed validation (kinds, ports, args, targets, cycles)
-  class GraphValidationError < GraphError; end
+  class GraphValidationError < GraphError
+    DEFAULT_CODE = "mxg:validation/error"
+  end
 
   # the target graph could not be resolved: unknown target or a cycle
-  class GraphResolutionError < GraphError; end
+  class GraphResolutionError < GraphError
+    DEFAULT_CODE = "mxg:resolution/error"
+  end
 
   # the executor or an action failed
-  class GraphExecutionError < GraphError; end
+  class GraphExecutionError < GraphError
+    DEFAULT_CODE = "mxg:execution/error"
+  end
 
   # a process action failed
-  class GraphActionError < GraphExecutionError; end
+  class GraphActionError < GraphExecutionError
+    DEFAULT_CODE = "mxg:action/error"
+  end
 end

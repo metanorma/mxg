@@ -42,6 +42,26 @@ module NextGraph
       @config.catalogue_path
     end
 
+    # the config-schema diagnostics collected while loading the config files
+    def config_diagnostics
+      @config.schema_diagnostics
+    end
+
+    # every composed config document path (roots and includes)
+    def config_document_paths
+      @config.documents.map(&:path)
+    end
+
+    # the kind registry path (models.yml)
+    def kinds_path
+      @config.kinds_path
+    end
+
+    # the strict diagnostic policy declared by the config
+    def strict?
+      @config.strict?
+    end
+
     # --- lookups ---------------------------------------------------------
 
     def input(id)

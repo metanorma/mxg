@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://metanorma.org/schema/next-graph/processes.schema.json",
   "title": "Metanorma collection workflow — processes (processes.yml)",
-  "description": "The workflow over the normalized graph: the model graph (`models:` — the targets the workflow produces, each with its kind; the data-source models are declared in input.yml: id = target name, kind + location) and the process steps (Graph Process interface: id, processor, method, input, args, output). A step has its own `id`; its `output` names the target it produces (a step and an output are different objects); each input port requires a target by name — a data source from input.yml or a step's output. needs and provides are native attributes of the graph node, not declared. Empty values are omitted.",
+  "description": "The workflow over the normalized graph: the model graph (`models:` — the targets the workflow produces, each with its kind; the data-source models are declared in input.yml: id = target name, kind + location), the process steps (Graph Process interface: id, processor, method, input, args, output), reusable components and expansions.",
   "type": "object",
   "required": [
     "schema_version",
@@ -16,6 +16,12 @@
     "id": {
       "$ref": "#/$defs/id"
     },
+    "strict": {
+      "$ref": "#/$defs/strict"
+    },
+    "include": {
+      "$ref": "#/$defs/include"
+    },
     "models": {
       "type": "array",
       "items": {
@@ -27,51 +33,32 @@
       "items": {
         "$ref": "#/$defs/process"
       }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "expansions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/expansion"
+      }
     }
   },
   "$defs": {
-    "id": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    "strict": {
+      "type": "boolean",
+      "description": "Strict diagnostic policy: warnings fail the build as errors."
     },
-    "kind_ref": {
-      "description": "A kind reference — the model type of the node: {family}:{type} optional +{syntax} (a file model, e.g. file:metanorma+xml, file:liquid+adoc = a liquid template over the adoc syntax, file:yaml), optional @version for model families (metanorma:document@1); or a URL/path to a user-defined LML model.",
-      "anyOf": [
-        {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$"
-        },
-        {
-          "type": "string",
-          "pattern": "^(https?://|/|\\.)"
-        }
-      ]
-    },
-    "processor_name": {
-      "description": "A processor name — the tool (metanorma, ceradoc, lutaml, …).",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*$"
-    },
-    "method_name": {
-      "description": "A method of the processor (compile, parse, …).",
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9-]*$"
-    },
-    "input_map": {
-      "type": "object",
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "$ref": "#/$defs/target_ref"
-          },
-          {
-            "type": "array",
-            "items": {
-              "$ref": "#/$defs/target_ref"
-            }
-          }
-        ]
-      }
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Config files composed into this one (relative to this file): maps merge, lists append."
     },
     "model_node": {
       "type": "object",
@@ -134,10 +121,140 @@
         }
       }
     },
+    "component": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/port_declaration"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_node"
+          }
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/process"
+          }
+        }
+      }
+    },
+    "expansion": {
+      "type": "object",
+      "required": [
+        "id",
+        "component"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "component": {
+          "$ref": "#/$defs/id"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "bind": {
+          "type": "object"
+        }
+      }
+    },
+    "port_declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/kind_ref"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/kind_ref"
+              }
+            }
+          ]
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "kind_ref": {
+      "description": "A kind reference — the model type of the node: {family}:{type} optional +{syntax} (a file model, e.g. file:metanorma+xml, file:liquid+adoc = a liquid template over the adoc syntax, file:yaml), optional @version for model families (metanorma:document@1); or a URL/path to a user-defined LML model.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^(https?://|/|\\.)"
+        }
+      ]
+    },
+    "processor_name": {
+      "description": "A processor name — the tool (metanorma, ceradoc, lutaml, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "method_name": {
+      "description": "A method of the processor (compile, parse, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "input_map": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/target_ref"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/target_ref"
+            }
+          }
+        ]
+      }
+    },
     "target_ref": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
-      "description": "A target — a model node id: a data-source model declared in input.yml (id, kind, location) or a target a step produces (its `output`, declared in models: with its kind)."
+      "minLength": 1,
+      "description": "A target — a model node id: a data-source model declared in input.yml (id, kind, location) or a target a step produces (its `output`, declared in models: with its kind), or an expansion token ($in.<port>, $expansion.<id>.<port>)."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     }
   }
 }

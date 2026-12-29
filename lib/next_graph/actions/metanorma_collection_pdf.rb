@@ -66,9 +66,12 @@ module NextGraph
       paths = files.map { |file| File.join(root, file.path.to_s) }.select { |p| File.exist?(p) }
       raise GraphActionError, "metanorma.collection-pdf: PDF not written under #{root}" if paths.empty?
 
+      model = result.model(name)
+      emission = model ? emission_record(model, configuration, name) : nil
       if paths.size == 1
         GraphModel.new(id: result_id, kind: process.method.output_kind,
-                       path: paths.first, provenance: provenance)
+                       path: paths.first, emission: emission,
+                       provenance: provenance)
       else
         children = paths.map do |path|
           relative = Pathname.new(path).relative_path_from(Pathname.new(root)).to_s
@@ -79,7 +82,7 @@ module NextGraph
         end
         GraphModel.new(id: result_id, kind: process.method.output_kind,
                        path: root, root: root, children: children,
-                       provenance: provenance)
+                       emission: emission, provenance: provenance)
       end
     end
 

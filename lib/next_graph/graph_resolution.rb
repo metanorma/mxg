@@ -17,6 +17,11 @@ module NextGraph
       @unresolved.empty?
     end
 
+    # the unresolved needs as typed diagnostics
+    def diagnostics
+      @unresolved.map(&:diagnostic)
+    end
+
     # the unresolved needs per need kind (a GraphRecord of kind → count)
     def unresolved_counts
       counts = []

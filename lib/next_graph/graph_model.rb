@@ -7,13 +7,14 @@ module NextGraph
   # directory a directory-backed model comes from (`root`), and the source
   # document path of a parsed document model (`source_path`).
   class GraphModel < GraphObject
-    attr_accessor :path, :root, :source_path
+    attr_accessor :path, :root, :source_path, :emission
 
-    def initialize(path: nil, root: nil, source_path: nil, **object)
+    def initialize(path: nil, root: nil, source_path: nil, emission: nil, **object)
       super(**object)
       @path = path
       @root = root
       @source_path = source_path
+      @emission = emission
     end
   end
 end

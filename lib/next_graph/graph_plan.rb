@@ -48,15 +48,7 @@ module NextGraph
     end
 
     def self.diagnostic_reports(diagnostics)
-      diagnostics.map do |diagnostic|
-        {
-          "severity" => diagnostic.severity,
-          "message" => diagnostic.message,
-          "position" => diagnostic.position,
-          "path" => diagnostic.origin&.path,
-          "line" => diagnostic.origin&.line,
-        }
-      end
+      GraphDiagnosticReport.diagnostic_reports(diagnostics)
     end
 
     private

@@ -16,7 +16,8 @@ module NextGraph
   # output1.yml and output2.yml — one shared data declaration, many
   # deliverables.
   class GraphConfigLoader
-    attr_reader :sample, :documents, :roots, :catalogue_path, :source_root_origin
+    attr_reader :sample, :documents, :roots, :catalogue_path, :source_root_origin,
+                :schema_diagnostics, :kinds_path
 
     def initialize(config_paths, catalogue_path: File.join(NextGraph::ROOT, "processors.yml"),
                    kinds_path: File.join(NextGraph::ROOT, "models.yml"))
@@ -29,9 +30,16 @@ module NextGraph
       @documents = []
       @loaded_paths = []
       @visiting = []
+      @schema_diagnostics = []
       roots.each { |root| load_root(root) }
       @processors_file = parse_processors(catalogue_path)
+      validate_catalogue_version
       @kinds_path = kinds_path
+    end
+
+    # the strict diagnostic policy declared by any composed config file
+    def strict?
+      @documents.any? { |document| document.declaration.strict == true }
     end
 
     # the source root: the first declared source_root (expanded) or the
@@ -42,7 +50,17 @@ module NextGraph
     end
 
     def kinds
-      @kinds ||= GraphKinds.load(@kinds_path)
+      @kinds ||= begin
+        loaded = GraphKinds.load(@kinds_path)
+        unless loaded.schema_version.to_s.empty? || loaded.schema_version.to_s == SCHEMA_VERSION
+          raise GraphConfigError.new(
+            "models.yml: unsupported schema_version #{loaded.schema_version.inspect} " \
+            "(this runner supports #{SCHEMA_VERSION.inspect})",
+            origin: GraphOrigin.new(path: @kinds_path, line: 1),
+          )
+        end
+        loaded
+      end
     end
 
     def processors
@@ -171,6 +189,7 @@ module NextGraph
       @visiting << path
       text = read_config(path)
       declaration = parse_config(path, text)
+      @schema_diagnostics.concat(GraphConfigSchema.new(path, text).diagnostics)
       document = GraphConfigDocument.new(path: path, declaration: declaration)
       positions = GraphConfigPositions.new(path, text)
       positions.assign(document)
@@ -207,6 +226,17 @@ module NextGraph
     rescue StandardError => e
       raise GraphConfigError.new("processors.yml cannot be read: #{e.message}",
                                 origin: GraphOrigin.new(path: path))
+    end
+
+    def validate_catalogue_version
+      version = @processors_file.schema_version
+      return if version.to_s.empty? || version.to_s == SCHEMA_VERSION
+
+      raise GraphConfigError.new(
+        "processors.yml: unsupported schema_version #{version.inspect} " \
+        "(this runner supports #{SCHEMA_VERSION.inspect})",
+        origin: GraphOrigin.new(path: @catalogue_path, line: 1),
+      )
     end
 
     def record_source_root_origin(path, declaration, positions)
@@ -253,6 +283,7 @@ module NextGraph
         @nested_visiting << path
         nested_text = read_config(path)
         nested = parse_config(path, nested_text)
+        @schema_diagnostics.concat(GraphConfigSchema.new(path, nested_text).diagnostics)
         GraphConfigPositions.new(path, nested_text).assign(
           GraphConfigDocument.new(path: path, declaration: nested)
         )

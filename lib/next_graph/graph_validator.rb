@@ -19,10 +19,12 @@ module NextGraph
       @diagnostics = nil
     end
 
-    # the diagnostics of the graph (computed once)
+    # the diagnostics of the graph (computed once): the config-schema
+    # diagnostics (unknown keys, missing keys, unsupported versions) and the
+    # graph type-checks, all as typed GraphDiagnostic instances
     def diagnostics
       @diagnostics ||= begin
-        @diagnostics = []
+        @diagnostics = @resolver.config_diagnostics.dup
         check_processes
         check_inputs
         check_models
@@ -53,8 +55,12 @@ module NextGraph
 
     private
 
-    def add_error(message, origin = nil)
-      @diagnostics << GraphDiagnostic.error(message, origin: origin)
+    def add_error(message, origin = nil, code: "mxg:validation/general",
+                  remediation: nil, params: nil)
+      @diagnostics << GraphDiagnostic.error(
+        message, origin: origin, code: code, remediation: remediation,
+        params: params,
+      )
     end
 
     def catalogue_origin
@@ -77,11 +83,11 @@ module NextGraph
     def check_step_id(process, label, seen_ids)
       id = process.id
       if !id.is_a?(String)
-        add_error("#{label}: step id missing (a step is a step — it has its own id, separate from its output)", process.origin)
+        add_error("#{label}: step id missing (a step is a step — it has its own id, separate from its output)", process.origin, code: "mxg:validation/missing-step-id")
       elsif seen_ids.include?(id)
-        add_error("step id #{id.inspect} is used by two steps", process.origin)
+        add_error("step id #{id.inspect} is used by two steps", process.origin, code: "mxg:validation/duplicate-step-id", params: { "step" => id })
       elsif @resolver.target(id)
-        add_error("step id #{id.inspect} collides with a target name — a step is a step, an output is an output", process.origin)
+        add_error("step id #{id.inspect} collides with a target name — a step is a step, an output is an output", process.origin, code: "mxg:validation/step-id-collision", params: { "step" => id })
       end
       seen_ids.add(id) if id.is_a?(String)
     end
@@ -89,21 +95,23 @@ module NextGraph
     def check_output_target(process, label, seen_outputs)
       target_name = process.output
       unless target_name.is_a?(String)
-        add_error("#{label}: output target missing (a step declares the target it produces)", process.origin)
+        add_error("#{label}: output target missing (a step declares the target it produces)", process.origin, code: "mxg:validation/missing-output-target")
         return
       end
 
-      add_error("#{label}: target #{target_name.inspect} is produced by two steps", process.origin) if seen_outputs.include?(target_name)
+      if seen_outputs.include?(target_name)
+        add_error("#{label}: target #{target_name.inspect} is produced by two steps", process.origin, code: "mxg:validation/duplicate-target-producer", params: { "target" => target_name })
+      end
       seen_outputs.add(target_name)
 
       if @resolver.input(target_name)
-        add_error("#{label}: target #{target_name.inspect} is also a data source in input.yml", process.origin)
+        add_error("#{label}: target #{target_name.inspect} is also a data source in input.yml", process.origin, code: "mxg:validation/target-input-collision", params: { "target" => target_name })
       elsif !@resolver.model_targets.key?(target_name)
-        add_error("#{label}: output target #{target_name.inspect} is not declared in models:", process.origin)
+        add_error("#{label}: output target #{target_name.inspect} is not declared in models:", process.origin, code: "mxg:validation/undeclared-target", params: { "target" => target_name })
       elsif !process.method.output.accepts?(@resolver.target(target_name).kind)
         add_error("#{label}: output target #{target_name.inspect} is kind #{@resolver.target(target_name).kind}, " \
                   "#{process.processor.name}.#{process.method.name} produces kind #{process.method.output_kinds.join(' | ')}",
-                  process.origin)
+                  process.origin, code: "mxg:validation/kind-mismatch", params: { "target" => target_name, "kind" => @resolver.target(target_name).kind })
       end
     end
 
@@ -115,9 +123,9 @@ module NextGraph
       (names | given.keys).each do |port_name|
         if !given.key?(port_name)
           port = ports.find { |p| p.name == port_name }
-          add_error("#{label}: input port #{port_name.inspect} is not bound", origin) unless port&.optional?
+          add_error("#{label}: input port #{port_name.inspect} is not bound", origin, code: "mxg:validation/unbound-port", params: { "port" => port_name }) unless port&.optional?
         elsif !names.include?(port_name)
-          add_error("#{label}: unknown input port #{port_name.inspect} (declared: #{names.join(', ')})", origin)
+          add_error("#{label}: unknown input port #{port_name.inspect} (declared: #{names.join(', ')})", origin, code: "mxg:validation/unknown-port", params: { "port" => port_name })
         else
           port = ports.find { |p| p.name == port_name }
           refs = given[port_name]
@@ -131,16 +139,16 @@ module NextGraph
       given.each do |name, value|
         arg = declared.find { |a| a.name == name }
         if arg.nil?
-          add_error("#{label}: unknown arg #{name.inspect} (declared: #{declared.map(&:name).join(', ')})", origin)
+          add_error("#{label}: unknown arg #{name.inspect} (declared: #{declared.map(&:name).join(', ')})", origin, code: "mxg:validation/unknown-arg", params: { "arg" => name })
           next
         end
         errors = arg.validate(value)
         if errors.empty?
           next
         elsif arg.type.to_s == "object" || arg.collection?
-          errors.each { |message| add_error("#{label}: arg #{name.inspect}: #{message}", origin) }
+          errors.each { |message| add_error("#{label}: arg #{name.inspect}: #{message}", origin, code: "mxg:validation/invalid-arg", params: { "arg" => name }) }
         else
-          add_error("#{label}: arg #{name.inspect} is #{value.inspect}, expected #{arg.expectation}", origin)
+          add_error("#{label}: arg #{name.inspect} is #{value.inspect}, expected #{arg.expectation}", origin, code: "mxg:validation/invalid-arg", params: { "arg" => name })
         end
       end
     end
@@ -172,22 +180,22 @@ module NextGraph
     def check_kind(label, kind, origin)
       return if @resolver.kinds.key?(kind)
 
-      add_error("#{label}: kind #{kind.inspect} is not defined in models.yml", origin)
+      add_error("#{label}: kind #{kind.inspect} is not defined in models.yml", origin, code: "mxg:validation/unknown-kind", params: { "kind" => kind })
     end
 
     def check_inputs
       @resolver.inputs.each do |input|
-        add_error("input.yml: data source #{input.id.inspect} declares no kind", input.origin) if input.kind.nil?
-        add_error("input.yml: data source #{input.id.inspect} declares no location (file: or root:)", input.origin) unless input.located?
+        add_error("input.yml: data source #{input.id.inspect} declares no kind", input.origin, code: "mxg:validation/missing-kind", params: { "source" => input.id }) if input.kind.nil?
+        add_error("input.yml: data source #{input.id.inspect} declares no location (file: or root:)", input.origin, code: "mxg:validation/missing-location", params: { "source" => input.id }) unless input.located?
       end
     end
 
     def check_models
       @resolver.model_targets.each do |target|
         if @resolver.inputs.key?(target.id)
-          add_error("model #{target.id.inspect}: declared in models: and also a data source in input.yml — declare it in input.yml only", target.origin)
+          add_error("model #{target.id.inspect}: declared in models: and also a data source in input.yml — declare it in input.yml only", target.origin, code: "mxg:validation/duplicate-declaration", params: { "target" => target.id })
         elsif !target.produced?
-          add_error("model #{target.id.inspect} (#{target.kind}) has no producer: no step outputs it", target.origin)
+          add_error("model #{target.id.inspect} (#{target.kind}) has no producer: no step outputs it", target.origin, code: "mxg:validation/missing-producer", params: { "target" => target.id })
         end
       end
     end
@@ -206,23 +214,23 @@ module NextGraph
     def check_action(label, process)
       return if process.method.action
 
-      add_error("#{label}: no action class implements #{process.processor.name}.#{process.method.name}", process.origin)
+      add_error("#{label}: no action class implements #{process.processor.name}.#{process.method.name}", process.origin, code: "mxg:validation/missing-action")
     end
 
     def check_target(owner, port, ref, port_decl, origin)
       unless ref.is_a?(String)
-        add_error("#{owner}: port #{port} has bad target #{ref.inspect}", origin)
+        add_error("#{owner}: port #{port} has bad target #{ref.inspect}", origin, code: "mxg:validation/invalid-target")
         return
       end
 
       target = @resolver.target(ref)
       unless target
-        add_error("#{owner}: port #{port} refs unknown target #{ref.inspect}", origin)
+        add_error("#{owner}: port #{port} refs unknown target #{ref.inspect}", origin, code: "mxg:validation/unknown-target", params: { "target" => ref })
         return
       end
       return if port_decl.accepts?(target.kind)
 
-      add_error("#{owner}: port #{port} ingests #{port_decl.kinds.join(' | ')}; target #{ref} is #{target.kind} — type mismatch, cannot ingest", origin)
+      add_error("#{owner}: port #{port} ingests #{port_decl.kinds.join(' | ')}; target #{ref} is #{target.kind} — type mismatch, cannot ingest", origin, code: "mxg:validation/port-type-mismatch", params: { "port" => port, "target" => ref, "kind" => target.kind })
     end
 
     def check_cycles
@@ -232,7 +240,7 @@ module NextGraph
         return if done.include?(name)
         if visiting.include?(name)
           target = @resolver.target(name)
-          add_error("cycle in the dependency graph at target #{name.inspect}", target&.origin)
+          add_error("cycle in the dependency graph at target #{name.inspect}", target&.origin, code: "mxg:validation/cycle", params: { "target" => name })
           return
         end
         visiting.add(name)

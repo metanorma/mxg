@@ -2,15 +2,17 @@
 
 require "thor"
 require "json"
+require "fileutils"
 
 module NextGraph
-  # The command-line interface (Thor): validate, plan, build, show the
-  # resolved configuration, and scaffold a new config.
+  # The command-line interface (Thor): validate, plan, build, parity, show
+  # the resolved configuration, and scaffold a new config.
   #
   #   bundle exec mxg CONFIG... [--out-root DIR] [--target NAME...] [--check]
-  #   bundle exec mxg validate CONFIG...
+  #   bundle exec mxg validate CONFIG... [--format text|json|sarif|html] [--report FILE]
   #   bundle exec mxg plan CONFIG... [--json] [--target NAME...]
-  #   bundle exec mxg build CONFIG... [--target NAME...] [--out-root DIR]
+  #   bundle exec mxg build CONFIG... [--target NAME...] [--out-root DIR] [--parity]
+  #   bundle exec mxg parity CONFIG... [--json] [--report FILE]
   #   bundle exec mxg config show --resolved CONFIG... [--json]
   #   bundle exec mxg init [DIR] [--id ID] [--force]
   #
@@ -20,7 +22,8 @@ module NextGraph
   # file (e.g. output1.yml) or an input.yml; its `include:` list composes
   # other config files relative to it.
   class CLI < Thor
-    COMMANDS = %w[validate plan build config init help execute].freeze
+    COMMANDS = %w[validate plan build parity config init help execute].freeze
+    REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
       true
@@ -52,17 +55,51 @@ module NextGraph
     end
 
     desc "validate CONFIG...", "Type-check the composed configuration and report diagnostics"
+    option :format, type: :string, default: "text",
+                    desc: "diagnostics format: text | json | sarif | html"
+    option :report, type: :string,
+                    desc: "write the aggregated diagnostics report to FILE (format from extension unless --format is explicit)"
+    option :strict, type: :boolean, default: false,
+                    desc: "treat warnings as errors"
     def validate(*configs)
-      resolver = GraphResolver.new(expand_paths(configs))
-      validator = GraphValidator.new(resolver)
-      validator.diagnostics.each { |diagnostic| puts diagnostic.to_s }
-      if validator.valid?
-        puts "validate: ok (#{resolver.processes.size} steps, #{resolver.targets.size} targets)"
-      else
-        raise GraphValidationError.new(
-          "validation failed: #{validator.errors.size} error(s)"
+      paths = expand_paths(configs)
+      format = report_format(options[:format])
+      resolver = nil
+      begin
+        resolver = GraphResolver.new(paths)
+      rescue GraphError => e
+        diagnostics = [GraphDiagnostic.from_error(e)]
+        report = GraphDiagnosticReport.new(
+          diagnostics: diagnostics, config_paths: paths,
+          strict: options[:strict] == true,
         )
+        emit_report(report, format: format, report_path: options[:report])
+        raise e
       end
+
+      validator = GraphValidator.new(resolver)
+      diagnostics = validator.diagnostics
+      strict = resolver.strict? || options[:strict] == true
+      report = GraphDiagnosticReport.new(
+        diagnostics: diagnostics, config_paths: paths, strict: strict
+      )
+      emit_report(report, format: format, report_path: options[:report])
+      unless machine_format?(format)
+        diagnostics.each { |diagnostic| puts diagnostic.to_s }
+        if report.passed?
+          puts "validate: ok (#{resolver.processes.size} steps, #{resolver.targets.size} targets)"
+        end
+      end
+      return if report.passed?
+
+      message = if valid_diagnostics?(diagnostics)
+                  "validation failed: #{report.warnings.size} warning(s) under strict policy"
+                else
+                  "validation failed: #{diagnostics.count(&:error?)} error(s)"
+                end
+      error = GraphValidationError.new(message)
+      error.diagnostics = diagnostics
+      raise error
     end
 
     desc "plan CONFIG...", "Resolve the plan without executing it"
@@ -103,10 +140,86 @@ module NextGraph
                     desc: "targets to build: artifact id or target name (default: all artifacts)"
     option :check, type: :boolean,
                    desc: "validate and print the plan, then stop"
+    option :format, type: :string, default: "text",
+                    desc: "diagnostics format: text | json | sarif | html"
+    option :report, type: :string,
+                    desc: "write the aggregated diagnostics report to FILE"
+    option :strict, type: :boolean, default: false,
+                    desc: "treat warnings as errors"
+    option :cache, type: :boolean, default: true,
+                   desc: "use the content-addressed target cache (--no-cache runs clean)"
+    option :lock, type: :string,
+                  desc: "verify the build against a lock file (write it when absent)"
+    option :parity, type: :boolean, default: false,
+                    desc: "run the cross-artifact parity harness after building"
     def build(*configs)
-      Build.new(expand_paths(configs),
-                out_root: options[:out_root],
-                targets: options[:target]).run(check_only: options[:check])
+      paths = expand_paths(configs)
+      format = report_format(options[:format])
+      build = Build.new(
+        paths, out_root: options[:out_root], targets: options[:target],
+        cache: options[:cache], strict: options[:strict] ? true : nil,
+        lock: options[:lock], parity: options[:parity],
+      )
+      error = nil
+      begin
+        build.run(check_only: options[:check])
+      rescue GraphError => e
+        error = e
+      end
+
+      diagnostics = error ? (error.diagnostics || build.all_diagnostics) : build.all_diagnostics
+      diagnostics = [GraphDiagnostic.from_error(error)] if error && diagnostics.empty?
+      report = GraphDiagnosticReport.new(
+        diagnostics: diagnostics, config_paths: paths, strict: build.strict?
+      )
+      emit_report(report, format: format, report_path: options[:report])
+      if error
+        unless machine_format?(format) || options[:check]
+          diagnostics.each { |diagnostic| puts diagnostic.to_s }
+        end
+        raise error
+      end
+      return if options[:check] || machine_format?(format)
+
+      diagnostics.each { |diagnostic| puts diagnostic.to_s }
+    end
+
+    desc "parity CONFIG...", "Run the cross-artifact parity harness over built outputs"
+    option :json, type: :boolean,
+                  desc: "output the parity diagnostics as a JSON document"
+    option :report, type: :string,
+                    desc: "write the aggregated diagnostics report to FILE"
+    def parity(*configs)
+      paths = expand_paths(configs)
+      format = options[:json] ? "json" : "text"
+      begin
+        resolver = GraphResolver.new(paths)
+      rescue GraphError => e
+        diagnostics = [GraphDiagnostic.from_error(e)]
+        report = GraphDiagnosticReport.new(diagnostics: diagnostics, config_paths: paths)
+        emit_report(report, format: format, report_path: options[:report])
+        raise e
+      end
+      sample = File.dirname(paths.first)
+      source_root = File.expand_path(resolver.source_root || sample, sample)
+      workspace = GraphWorkspace.new(sample: sample, source_root: source_root,
+                                     out_root: sample)
+      diagnostics = GraphParity.new(resolver: resolver, workspace: workspace).diagnostics
+      report = GraphDiagnosticReport.new(
+        diagnostics: diagnostics, config_paths: paths, strict: resolver.strict?
+      )
+      emit_report(report, format: format, report_path: options[:report])
+      unless options[:json]
+        diagnostics.each { |diagnostic| puts diagnostic.to_s }
+        puts "parity: ok (#{resolver.outputs.size} outputs)" if report.passed?
+      end
+      return if report.passed?
+
+      error = GraphValidationError.new(
+        "parity failed: #{report.errors.size} error(s), #{report.warnings.size} warning(s)"
+      )
+      error.diagnostics = diagnostics
+      raise error
     end
 
     desc "init [DIR]", "Scaffold a minimal valid configuration"
@@ -186,6 +299,56 @@ module NextGraph
         raise GraphValidationError.new(
           "validation failed: #{diagnostics.count(&:error?)} error(s)"
         )
+      end
+
+      def valid_diagnostics?(diagnostics)
+        diagnostics.none?(&:error?)
+      end
+
+      def report_format(value)
+        format = value.to_s.strip.downcase
+        format = "text" if format.empty?
+        return format if REPORT_FORMATS.include?(format)
+
+        raise GraphConfigError,
+              "unknown diagnostics format #{value.inspect} (choose from #{REPORT_FORMATS.join(', ')})"
+      end
+
+      def machine_format?(format)
+        %w[json sarif html].include?(format.to_s)
+      end
+
+      def render_report(report, format)
+        case format.to_s
+        when "json" then report.render_json
+        when "sarif" then report.render_sarif
+        when "html" then report.render_html
+        else report.render_text
+        end
+      end
+
+      # print the report on stdout for machine formats and/or write the
+      # report file (format by extension unless an explicit machine format
+      # was requested)
+      def emit_report(report, format:, report_path: nil)
+        if report_path
+          target_format = machine_format?(format) ? format : format_from_path(report_path)
+          content = render_report(report, target_format)
+          path = File.expand_path(report_path)
+          FileUtils.mkdir_p(File.dirname(path))
+          File.write(path, content)
+        end
+        puts render_report(report, format) if machine_format?(format)
+      end
+
+      def format_from_path(path)
+        name = path.to_s.downcase
+        return "sarif" if name.end_with?(".sarif", ".sarif.json")
+        return "json" if name.end_with?(".json")
+        return "html" if name.end_with?(".html", ".htm")
+        return "sarif" if name.end_with?(".sarif")
+
+        "text"
       end
     end
   end

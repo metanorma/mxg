@@ -1,0 +1,382 @@
+# frozen_string_literal: true
+
+require "psych"
+
+module NextGraph
+  # The config schema check — reads one config file's YAML AST and reports
+  # unknown keys, missing required keys, wrong value kinds and unsupported
+  # schema versions as positioned GraphDiagnostic instances (mxg:config/*).
+  # The allowed keys mirror the Config classes (lib/next_graph/config/) and
+  # the generated JSON schemas (schemas/*.schema.json).
+  class GraphConfigSchema
+    ROOT_KEYS = %w[
+      schema_version id include source_root data_sources components
+      expansions models processes outputs strict
+    ].freeze
+
+    SECTION_KEYS = {
+      "data_sources" => %w[id file root kind attach_to attributes aliases],
+      "components" => %w[id inputs outputs models processes],
+      "expansions" => %w[id component members bind],
+      "models" => %w[id kind attributes aliases children],
+      "processes" => %w[id processor method input args output],
+      "outputs" => %w[id processor method input args],
+    }.freeze
+
+    REQUIRED_KEYS = {
+      "data_sources" => %w[id],
+      "components" => %w[id],
+      "expansions" => %w[id component],
+      "models" => %w[id kind],
+      "processes" => %w[id processor method output],
+      "outputs" => %w[id processor method],
+    }.freeze
+
+    PORT_KEYS = %w[kind optional description].freeze
+
+    def initialize(path, text)
+      @path = path
+      @text = text
+      @diagnostics = nil
+    end
+
+    def diagnostics
+      @diagnostics ||= begin
+        @diagnostics = []
+        root = parse_root
+        check_root(root) if root
+        @diagnostics
+      end
+    end
+
+    private
+
+    def parse_root
+      Psych.parse(@text)&.root
+    rescue Psych::SyntaxError
+      nil
+    end
+
+    def check_root(root)
+      unless mapping?(root)
+        add_error("config root must be a mapping", line: line_of(root),
+                  code: "mxg:config/invalid-type")
+        return
+      end
+      pairs = pairs_of(root)
+      check_keys(pairs, ROOT_KEYS, "config")
+      check_schema_version(pairs)
+      check_scalar(pairs, "source_root", "config")
+      check_include(pairs)
+      check_strict(pairs)
+      SECTION_KEYS.each_key { |section| check_section(section, pairs[section]) }
+    end
+
+    def check_schema_version(pairs)
+      entry = pairs["schema_version"]
+      unless entry
+        add_error("missing required key \"schema_version\" in config",
+                  line: 1, code: "mxg:config/missing-schema-version",
+                  path: @path, section: "config")
+        return
+      end
+
+      value = scalar_value(entry[:value])
+      return if value == SCHEMA_VERSION
+
+      add_error(
+        "unsupported schema_version #{value.inspect} (this runner supports #{SCHEMA_VERSION.inspect})",
+        line: entry[:line], code: "mxg:config/unsupported-schema-version",
+        section: "config",
+        params: { "schema_version" => value, "supported" => SCHEMA_VERSION },
+        remediation: "set schema_version to #{SCHEMA_VERSION.inspect} or migrate the config",
+      )
+    end
+
+    def check_include(pairs)
+      entry = pairs["include"] or return
+      node = entry[:value]
+      unless sequence?(node)
+        add_error("\"include\" must be a list of config paths",
+                  line: node ? line_of(node) : entry[:line],
+                  code: "mxg:config/invalid-type", section: "config")
+        return
+      end
+
+      node.children.each do |child|
+        next if scalar_value(child).is_a?(String)
+
+        add_error("\"include\" entries must be config paths (strings)",
+                  line: line_of(child), code: "mxg:config/invalid-type",
+                  section: "config")
+      end
+    end
+
+    def check_strict(pairs)
+      entry = pairs["strict"] or return
+      value = scalar_value(entry[:value])
+      return if value == true || value == false
+
+      add_error("\"strict\" must be a boolean, got #{value.inspect}",
+                line: entry[:line], code: "mxg:config/invalid-type",
+                section: "config")
+    end
+
+    def check_scalar(pairs, key, section)
+      entry = pairs[key] or return
+      value = scalar_value(entry[:value])
+      return if value.is_a?(String) || value.is_a?(Numeric) || value == true || value == false
+
+      add_error("#{key.inspect} must be a scalar value",
+                line: entry[:line], code: "mxg:config/invalid-type",
+                section: section)
+    end
+
+    def check_section(section, entry)
+      return unless entry
+
+      node = entry[:value]
+      unless sequence?(node)
+        add_error("#{section.inspect} must be a list", line: entry[:line],
+                  code: "mxg:config/invalid-type", section: section)
+        return
+      end
+
+      node.children.each_with_index do |child, index|
+        check_entry(section, child, index)
+      end
+    end
+
+    def check_entry(section, node, index)
+      unless mapping?(node)
+        add_error("#{section} entry #{index + 1} must be a mapping",
+                  line: line_of(node), code: "mxg:config/invalid-type",
+                  section: section)
+        return
+      end
+
+      pairs = pairs_of(node)
+      id = scalar_value(pairs["id"] && pairs["id"][:value])
+      origin = { line: line_of(node), section: section, id: id }
+      check_keys(pairs, SECTION_KEYS[section], "#{section} entry", origin)
+      check_required(pairs, REQUIRED_KEYS[section], section, origin)
+      send("check_#{section}_entry", pairs, origin)
+    end
+
+    def check_data_sources_entry(pairs, origin)
+      file = pairs["file"]
+      root = pairs["root"]
+      if file && root
+        add_error("data source declares both \"file\" and \"root\" — exactly one location is required",
+                  code: "mxg:config/invalid-location",
+                  **origin_kwargs(origin), remediation: "keep either file: or root:")
+      elsif file.nil? && root.nil?
+        add_error("data source declares no location (\"file\" or \"root\")",
+                  code: "mxg:config/missing-location",
+                  **origin_kwargs(origin), remediation: "add file: or root:")
+      end
+      %w[file root kind attach_to].each { |key| check_scalar(pairs, key, "data_sources", origin) }
+      check_aliases(pairs, origin)
+    end
+
+    def check_models_entry(pairs, origin)
+      check_scalar(pairs, "kind", "models", origin)
+      check_aliases(pairs, origin)
+      children = pairs["children"] or return
+      node = children[:value]
+      unless sequence?(node)
+        add_error("\"children\" must be a list",
+                  **origin_kwargs(origin, line: children[:line]),
+                  code: "mxg:config/invalid-type")
+        return
+      end
+      node.children.each_with_index do |child, index|
+        check_entry("models", child, index)
+      end
+    end
+
+    def check_processes_entry(pairs, origin)
+      %w[processor method output].each { |key| check_scalar(pairs, key, "processes", origin) }
+      check_mapping(pairs, "input", "processes", origin)
+      check_mapping(pairs, "args", "processes", origin)
+    end
+
+    def check_outputs_entry(pairs, origin)
+      %w[processor method].each { |key| check_scalar(pairs, key, "outputs", origin) }
+      check_mapping(pairs, "input", "outputs", origin)
+      check_mapping(pairs, "args", "outputs", origin)
+    end
+
+    def check_components_entry(pairs, origin)
+      inputs = pairs["inputs"]
+      if inputs && mapping?(inputs[:value])
+        pairs_of(inputs[:value]).each do |_port, declaration|
+          next unless mapping?(declaration[:value])
+
+          check_keys(pairs_of(declaration[:value]), PORT_KEYS,
+                     "component input port", origin.merge(line: declaration[:line]))
+        end
+      end
+      %w[models processes].each do |section|
+        entry = pairs[section] or next
+        unless sequence?(entry[:value])
+          add_error("#{section.inspect} must be a list",
+                    **origin_kwargs(origin, line: entry[:line]),
+                    code: "mxg:config/invalid-type")
+          next
+        end
+        entry[:value].children.each_with_index do |child, index|
+          check_entry(section, child, index)
+        end
+      end
+    end
+
+    def check_expansions_entry(pairs, origin)
+      check_scalar(pairs, "component", "expansions", origin)
+      members = pairs["members"]
+      if members
+        node = members[:value]
+        if sequence?(node)
+          node.children.each do |child|
+            next if scalar_value(child).is_a?(String)
+
+            add_error("\"members\" entries must be descriptor ids (strings)",
+                      **origin_kwargs(origin, line: line_of(child)),
+                      code: "mxg:config/invalid-type")
+          end
+        elsif !scalar_value(node).is_a?(String)
+          add_error("\"members\" must be a list of descriptor ids",
+                    **origin_kwargs(origin, line: members[:line]),
+                    code: "mxg:config/invalid-type")
+        end
+      end
+      check_mapping(pairs, "bind", "expansions", origin)
+    end
+
+    def check_aliases(pairs, origin)
+      entry = pairs["aliases"] or return
+      node = entry[:value]
+      return if node.is_a?(Psych::Nodes::Sequence) && node.children.all? { |c| scalar_value(c).is_a?(String) }
+
+      add_error("\"aliases\" must be a list of strings",
+                **origin_kwargs(origin, line: entry[:line]),
+                code: "mxg:config/invalid-type")
+    end
+
+    def check_mapping(pairs, key, section, origin)
+      entry = pairs[key] or return
+      return if mapping?(entry[:value])
+
+      add_error("#{key.inspect} must be a mapping",
+                **origin_kwargs(origin, line: entry[:line]),
+                code: "mxg:config/invalid-type")
+    end
+
+    def check_scalar(pairs, key, section, origin = {})
+      entry = pairs[key] or return
+      value = scalar_value(entry[:value])
+      return if value.is_a?(String) || value.is_a?(Numeric) || value == true || value == false
+
+      add_error("#{key.inspect} must be a scalar value",
+                **origin_kwargs(origin, line: entry[:line]),
+                code: "mxg:config/invalid-type")
+    end
+
+    def check_keys(pairs, allowed, label, origin = {})
+      pairs.each do |key, entry|
+        next if allowed.include?(key)
+
+        add_error(
+          "unknown key #{key.inspect} in #{label} (allowed: #{allowed.join(', ')})",
+          line: entry[:line], code: "mxg:config/unknown-key",
+          section: origin[:section] || "config",
+          id: origin[:id], path: @path,
+          params: { "key" => key, "section" => origin[:section] || "config" },
+          remediation: "remove the key or check its spelling",
+        )
+      end
+    end
+
+    def check_required(pairs, required, section, origin)
+      required.each do |key|
+        next if pairs.key?(key)
+
+        add_error(
+          "missing required key #{key.inspect} in #{section} entry",
+          line: origin[:line], code: "mxg:config/missing-key",
+          section: section, id: origin[:id], path: @path,
+          params: { "key" => key, "section" => section },
+          remediation: "add #{key}: to the entry",
+        )
+      end
+    end
+
+    # the keyword arguments add_error takes from an entry origin hash
+    def origin_kwargs(origin, line: nil)
+      {
+        line: line || origin[:line] || 1,
+        section: origin[:section],
+        id: origin[:id],
+      }
+    end
+
+    def add_error(message, line:, code:, path: @path, section: nil, id: nil,
+                  remediation: nil, params: nil)
+      @diagnostics << GraphDiagnostic.error(
+        message,
+        origin: GraphOrigin.new(path: path, line: line, section: section, id: id),
+        code: code, remediation: remediation, params: params,
+      )
+    end
+
+    def mapping?(node)
+      node.is_a?(Psych::Nodes::Mapping)
+    end
+
+    def sequence?(node)
+      node.is_a?(Psych::Nodes::Sequence)
+    end
+
+    def scalar?(node)
+      node.is_a?(Psych::Nodes::Scalar)
+    end
+
+    def scalar_value(node)
+      return nil unless scalar?(node)
+
+      text = node.value
+      case node.tag
+      when "tag:yaml.org,2002:bool"
+        text == "true"
+      when "tag:yaml.org,2002:int"
+        text.to_i
+      when "tag:yaml.org,2002:float"
+        text.to_f
+      else
+        # Psych usually resolves plain scalars itself only on load; infer
+        # booleans for the strict policy key
+        if node.plain && %w[true false].include?(text)
+          text == "true"
+        else
+          text
+        end
+      end
+    end
+
+    def pairs_of(node)
+      result = {}
+      node.children.each_slice(2) do |key, value|
+        next unless scalar?(key)
+
+        result[key.value.to_s] = { value: value, line: key.start_line + 1 }
+      end
+      result
+    end
+
+    def line_of(node)
+      return 1 if node.nil?
+
+      node.start_line + 1
+    end
+  end
+end

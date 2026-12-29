@@ -21,5 +21,8 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
 
+      - name: Check generated schemas
+        run: bundle exec ruby script/generate_schemas.rb --check
+
       - name: Run specs
         run: bundle exec rspec

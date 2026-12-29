@@ -4,44 +4,462 @@
 # the config loader; otherwise Relaton's contributor model mapping is
 # incomplete during later rendering.
 require "relaton"
+require "json"
+require "psych"
+require "date"
 
 module NextGraph
   # Build — the reference runner: validates the graph, resolves the
   # requested outputs to the GraphDag, runs the DAG through the
-  # GraphExecutor (which keeps every built target in its GraphStore),
-  # links the needs × provides join over the built model graph
-  # (GraphLinker → GraphResolution) and writes the artifacts (the outputs,
-  # each a process instance over a processor method — `files.write`).
+  # GraphExecutor (which keeps every built target in its GraphStore and
+  # caches content-addressed targets), links the needs × provides join over
+  # the built model graph (GraphLinker → GraphResolution), writes the
+  # artifacts (the outputs, each a process instance over a processor method
+  # — `files.write`), optionally runs the cross-artifact parity harness,
+  # emits lineage records and the lock file, collects stale outputs and
+  # writes the build report.
   #
   # The work files stay under <sample>/build/: one directory per produced
-  # target (build/targets/<target-name>/); the artifacts go to
+  # target (build/targets/<target-name>/), the build report
+  # (build/report.json), the cache (build/cache/), the lineage records
+  # (build/lineage/<output>.json), the lock file (build/lock.json) and the
+  # stale-output registry (build/registry.json). The artifacts go to
   # <out-root>/<destination>/ (the destination arg of the output).
   class Build
-    attr_reader :resolver, :workspace, :executor, :model_graph, :resolution
+    attr_reader :resolver, :workspace, :executor, :model_graph, :resolution,
+                :diagnostic_report, :build_report, :artifacts, :lineage_records,
+                :diagnostics, :strict, :config_paths
 
-    def initialize(config_paths, out_root: nil, targets: nil)
+    def initialize(config_paths, out_root: nil, targets: nil, cache: true,
+                   strict: nil, lock: nil, parity: false, lockfile: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @sample = File.dirname(@config_paths.first)
       @out_root = out_root ? File.expand_path(out_root) : @sample
       @targets = targets
       @resolver = GraphResolver.new(@config_paths)
       source_root = File.expand_path(@resolver.source_root || @sample, @sample)
-      @workspace = GraphWorkspace.new(sample: @sample, source_root: source_root, out_root: @out_root)
+      @workspace = GraphWorkspace.new(sample: @sample, source_root: source_root,
+                                      out_root: @out_root)
       @executor = GraphExecutor.new(@resolver, @workspace)
+      @cache_enabled = cache != false
+      @strict = strict.nil? ? @resolver.strict? : strict == true
+      @lock_option = lock
+      @lockfile = lockfile
+      @parity_enabled = parity == true
+      @diagnostics = []
+      @artifacts = []
+      @lineage_records = {}
+      @emission_records = {}
+    end
+
+    def strict?
+      @strict
+    end
+
+    def all_diagnostics
+      @diagnostics
     end
 
     def run(check_only: false)
-      GraphValidator.new(@resolver).validate!
+      started = GraphMetrics.now
+      validator = GraphValidator.new(@resolver)
+      @diagnostics = validator.diagnostics.dup
+      fail_before_run(validator, started) unless validation_passes?(validator)
+
+      puts "validate: ok (#{@resolver.processes.size} steps, #{@resolver.targets.size} targets)"
       dag = @resolver.dag(@targets)
       puts "plan: #{dag.processes.map(&:output).join(' -> ')}"
       return if check_only
 
+      cache = GraphCache.new(@workspace.cache_dir, enabled: @cache_enabled)
+      @executor = GraphExecutor.new(@resolver, @workspace, cache: cache)
+      run_resolved(dag)
+      link_records(started)
+      write_artifacts(started)
+      run_parity
+      write_lineage
+      write_emission_sidecars
+      gc_stale_outputs
+      @diagnostics.concat(handle_lock)
+
+      finish(started)
+    end
+
+    private
+
+    def validation_passes?(validator)
+      return false unless validator.valid?
+      return false if @strict && validator.warnings.any?
+
+      true
+    end
+
+    def fail_before_run(validator, started)
+      message = if validator.errors.any?
+                  "validation failed:\n  #{validator.errors.map(&:to_s).join("\n  ")}"
+                else
+                  "validation failed: #{validator.warnings.size} warning(s) under strict policy"
+                end
+      error = GraphValidationError.new(message)
+      error.diagnostics = @diagnostics
+      write_failed_report(started, error)
+      raise error
+    end
+
+    def run_resolved(dag)
       @executor.run(dag)
+    rescue GraphError => e
+      record_error_diagnostic(e)
+      write_failed_report(GraphMetrics.now, e)
+      raise
+    end
+
+    def link_records(started)
       @model_graph = GraphModelGraph.new(@executor.store)
       @resolution = GraphLinker.new(@model_graph).resolve
       puts "link: #{@resolution.resolved.size} resolved, #{@resolution.unresolved.size} unresolved needs"
-      @executor.write_artifacts(@targets)
+      @diagnostics.concat(@resolution.diagnostics)
+      return unless @strict && !@resolution.resolved?
+
+      error = GraphValidationError.new(
+        "build failed: #{@resolution.unresolved.size} unresolved need(s) under strict policy"
+      )
+      error.diagnostics = @diagnostics
+      write_failed_report(started, error)
+      raise error
+    rescue GraphError => e
+      record_error_diagnostic(e)
+      write_failed_report(started, e)
+      raise
+    end
+
+    def write_artifacts(started)
+      @artifacts = @executor.write_artifacts(@targets)
+    rescue GraphError => e
+      record_error_diagnostic(e)
+      write_failed_report(started, e)
+      raise
+    end
+
+    def record_error_diagnostic(error)
+      @diagnostics << GraphDiagnostic.from_error(error)
+      error.diagnostics ||= @diagnostics
+    end
+
+    def run_parity
+      return unless @parity_enabled
+
+      parity = GraphParity.new(
+        resolver: @resolver, workspace: @workspace,
+        store: @executor.store, artifacts: @artifacts
+      )
+      @diagnostics.concat(parity.diagnostics)
+    end
+
+    def write_lineage
+      lineage = GraphLineage.new(
+        resolver: @resolver, workspace: @workspace, store: @executor.store,
+        artifacts: @artifacts, diagnostics: @diagnostics, strict: @strict
+      )
+      @lineage_records = lineage.write_all(@workspace.lineage_dir)
+    end
+
+    # the emission summary of every site/PDF output, written beside the
+    # build so `mxg parity CONFIG` can re-run parity without rebuilding
+    def write_emission_sidecars
+      dir = File.join(@workspace.work, "collection", "emissions")
+      @resolver.outputs.each do |output|
+        emission = output_emission(output)
+        next unless emission
+
+        record = GraphCanonical.value(emission)
+        @emission_records[output.id] = record
+        FileUtils.mkdir_p(dir)
+        File.write(File.join(dir, "#{output.id}.json"),
+                   JSON.pretty_generate(record))
+      end
+    end
+
+    def output_emission(output)
+      output.required_targets.each do |ref|
+        model = @executor.store[ref]
+        return model.emission if model && model.emission
+      end
+      nil
+    end
+
+    # stale-output GC: remove files this runner wrote on a previous build
+    # (recorded in build/registry.json) that the current build's artifact no
+    # longer owns. Only files registered as generated by mxg are touched.
+    def gc_stale_outputs
+      previous = read_registry
+      removed = 0
+      @artifacts.each do |artifact|
+        entry = previous[artifact.id]
+        next unless entry.is_a?(Hash) && entry["destination"].to_s == artifact.destination
+
+        stale = Array(entry["files"]).map(&:to_s) - artifact.files
+        stale.each do |relative|
+          path = File.expand_path(relative, artifact.root)
+          next unless path.start_with?("#{File.expand_path(artifact.root)}#{File::SEPARATOR}")
+          next unless File.file?(path)
+
+          File.delete(path)
+          removed += 1
+        end
+      end
+      puts "gc: removed #{removed} stale output file(s)" if removed.positive?
+      write_registry(previous)
+    end
+
+    def read_registry
+      path = @workspace.registry_path
+      return {} unless File.file?(path)
+
+      data = JSON.parse(File.read(path))
+      data.is_a?(Hash) ? data : {}
+    rescue JSON::ParserError, SystemCallError
+      {}
+    end
+
+    def write_registry(previous)
+      merged = previous.dup
+      @artifacts.each do |artifact|
+        merged[artifact.id] = {
+          "destination" => artifact.destination,
+          "files" => artifact.files,
+        }
+      end
+      FileUtils.mkdir_p(File.dirname(@workspace.registry_path))
+      File.write(@workspace.registry_path, JSON.pretty_generate(merged))
+    end
+
+    # --- lock file -------------------------------------------------------
+
+    def handle_lock
+      data = lock_data
+      path = @lock_option ? File.expand_path(@lock_option, @sample) : @workspace.lock_path
+      return write_lock(path, data) unless @lock_option && File.file?(path)
+
+      existing = GraphLock.read(path)
+      unless existing
+        return [GraphDiagnostic.error(
+          "lock file #{path} is not valid JSON",
+          code: "mxg:lock/invalid-lock",
+          params: { "path" => path },
+          remediation: "regenerate the lock file with a build",
+        )]
+      end
+      lock_mismatch_diagnostics(existing, data)
+    end
+
+    def write_lock(path, data)
+      GraphLock.write(path, data)
+      []
+    rescue SystemCallError => e
+      [GraphDiagnostic.error(
+        "cannot write lock file #{path}: #{e.message}",
+        code: "mxg:lock/write-failed",
+        params: { "path" => path },
+      )]
+    end
+
+    def lock_data
+      {
+        "schema_version" => GraphLock::SCHEMA_VERSION,
+        "engine" => {
+          "name" => "mxg", "version" => VERSION,
+          "schema_version" => SCHEMA_VERSION,
+        },
+        "config" => @resolver.config_document_paths.map do |path|
+          { "path" => path, "sha256" => GraphCanonical.path_sha256(path) }
+        end,
+        "catalogue" => {
+          "processors" => GraphCanonical.path_sha256(@resolver.catalogue_path),
+          "models" => GraphCanonical.path_sha256(@resolver.kinds_path),
+        },
+        "packages" => GraphLock.packages(@lockfile || GraphLock.default_lockfile),
+        "profiles" => GraphLock.profile_pins(rendering_config_path),
+        "targets" => @executor.node_keys.keys.sort.map do |target|
+          {
+            "target" => target,
+            "cache_key" => @executor.node_keys[target],
+          }
+        end,
+        "artifacts" => @artifacts.map do |artifact|
+          {
+            "id" => artifact.id,
+            "destination" => artifact.destination,
+            "checksum" => artifact.checksum,
+            "files" => artifact.file_records,
+          }
+        end,
+      }
+    end
+
+    def rendering_config_path
+      @rendering_config_path ||= begin
+        found = nil
+        @resolver.inputs.each do |input|
+          next unless input.kind.to_s == "file:yaml"
+          next unless input.file
+
+          path = @workspace.resolve_data_path(input.file, input.base_dir,
+                                              input.config_dir)
+          next unless File.file?(path)
+
+          data = Psych.safe_load(File.read(path), permitted_classes: [Date, Time],
+                                 aliases: false)
+          next unless data.is_a?(Hash) && data["outputs"].is_a?(Array) &&
+                      data["views"].is_a?(Array)
+
+          found = path
+          break
+        end
+        found
+      rescue Psych::Exception, SystemCallError
+        nil
+      end
+    end
+
+    def lock_mismatch_diagnostics(existing, current)
+      diagnostics = []
+      %w[engine config catalogue packages profiles targets].each do |section|
+        next if existing[section] == current[section]
+
+        diagnostics << GraphDiagnostic.error(
+          "lock file #{section} differs from the resolved build " \
+          "(lock #{GraphCanonical.digest(existing[section])[0, 12]}, " \
+          "resolved #{GraphCanonical.digest(current[section])[0, 12]})",
+          code: "mxg:lock/lock-mismatch",
+          params: {
+            "section" => section,
+            "lock_sha256" => GraphCanonical.digest(existing[section]),
+            "resolved_sha256" => GraphCanonical.digest(current[section]),
+          },
+          remediation: "build without --lock to refresh the lock file",
+        )
+      end
+      diagnostics.concat(lock_artifact_diagnostics(existing["artifacts"],
+                                                   current["artifacts"]))
+      diagnostics
+    end
+
+    def lock_artifact_diagnostics(locked, resolved)
+      locked_by_id = Array(locked).each_with_object({}) do |item, map|
+        map[item["id"].to_s] = item
+      end
+      resolved_by_id = Array(resolved).each_with_object({}) do |item, map|
+        map[item["id"].to_s] = item
+      end
+      diagnostics = []
+      (resolved_by_id.keys - locked_by_id.keys).each do |id|
+        diagnostics << lock_artifact_error(
+          "artifact #{id.inspect} is not in the lock file",
+          id, nil, resolved_by_id[id]["checksum"],
+        )
+      end
+      (locked_by_id.keys - resolved_by_id.keys).each do |id|
+        diagnostics << lock_artifact_error(
+          "artifact #{id.inspect} is pinned in the lock file but not built",
+          id, locked_by_id[id]["checksum"], nil,
+        )
+      end
+      (resolved_by_id.keys & locked_by_id.keys).each do |id|
+        locked_checksum = locked_by_id[id]["checksum"].to_s
+        resolved_checksum = resolved_by_id[id]["checksum"].to_s
+        next if locked_checksum == resolved_checksum
+
+        diagnostics << lock_artifact_error(
+          "artifact #{id.inspect} does not reproduce the locked checksum " \
+          "(lock #{locked_checksum[0, 12]}, built #{resolved_checksum[0, 12]})",
+          id, locked_checksum, resolved_checksum,
+        )
+      end
+      diagnostics
+    end
+
+    def lock_artifact_error(message, id, locked_checksum, resolved_checksum)
+      GraphDiagnostic.error(
+        message,
+        code: "mxg:lock/artifact-mismatch",
+        params: {
+          "artifact" => id,
+          "lock_checksum" => locked_checksum,
+          "resolved_checksum" => resolved_checksum,
+        },
+        remediation: "build without --lock to refresh the lock file",
+      )
+    end
+
+    # --- report ----------------------------------------------------------
+
+    def finish(started)
+      @diagnostic_report = GraphDiagnosticReport.new(
+        diagnostics: @diagnostics, config_paths: @config_paths, strict: @strict
+      )
+      @build_report = build_report_for(started, @diagnostic_report)
+      @build_report.write(@workspace.report_path)
+      write_diagnostics_artifact
+      unless @diagnostic_report.passed?
+        error = GraphValidationError.new(failure_message)
+        error.diagnostics = @diagnostics
+        raise error
+      end
       puts "build: ok"
+    end
+
+    def failure_message
+      counts = @diagnostic_report.counts
+      if counts["error"].positive?
+        "build failed: #{counts['error']} error(s), #{counts['warning']} warning(s)"
+      else
+        "build failed: #{counts['warning']} warning(s) under strict policy"
+      end
+    end
+
+    def write_failed_report(started, error)
+      @diagnostic_report = GraphDiagnosticReport.new(
+        diagnostics: @diagnostics, config_paths: @config_paths, strict: @strict
+      )
+      @build_report = build_report_for(started, @diagnostic_report,
+                                       status: "failed", error: error.message)
+      @build_report.write(@workspace.report_path)
+      write_diagnostics_artifact
+    rescue SystemCallError
+      nil
+    end
+
+    def build_report_for(started, report, status: nil, error: nil)
+      GraphBuildReport.new(
+        config_paths: @config_paths, strict: @strict,
+        status: status || (report.passed? ? "ok" : "failed"),
+        steps: @executor.steps, artifacts: @artifacts,
+        cache: @executor.cache_stats, diagnostic_report: report,
+        duration_ms: GraphMetrics.ms_since(started),
+        memory_kb: GraphMetrics.rss_kb, error: error,
+      )
+    end
+
+    # build/collection/diagnostics.json — errors, warnings and unresolved
+    # needs in the machine-readable diagnostic model
+    def write_diagnostics_artifact
+      dir = File.join(@workspace.work, "collection")
+      FileUtils.mkdir_p(dir)
+      report = @diagnostic_report ||
+        GraphDiagnosticReport.new(diagnostics: @diagnostics,
+                                  config_paths: @config_paths, strict: @strict)
+      data = {
+        "schema_version" => SCHEMA_VERSION,
+        "errors" => GraphDiagnosticReport.diagnostic_reports(report.errors),
+        "warnings" => GraphDiagnosticReport.diagnostic_reports(report.warnings),
+        "unresolved-needs" => GraphDiagnosticReport.diagnostic_reports(
+          report.diagnostics.select { |d| d.code == "mxg:link/unresolved-need" }
+        ),
+      }
+      File.write(File.join(dir, "diagnostics.json"), JSON.pretty_generate(data))
+    rescue SystemCallError
+      nil
     end
   end
 end

@@ -1,12 +1,17 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "pathname"
 
 module NextGraph
   # files.write — the files engine: write the input file or directory model
   # at the destination as an artifact. A set model whose children carry
   # relative_path writes each child's file at its relative path; a list of
   # models (an expansion output) writes every model into the destination.
+  #
+  # The written file paths (relative to the destination root) are recorded
+  # on the produced model so lineage, the build report and stale-output GC
+  # know exactly which files this artifact owns.
   class FilesWrite < GraphProcessAction
     method_name "write"
 
@@ -17,13 +22,16 @@ module NextGraph
       dest = workspace.destination(destination)
       FileUtils.mkdir_p(dest)
 
+      @written = []
       models = Array(model)
       written = models.flat_map { |item| write_model(item, dest) }
       single = written.size == 1 && written.first != dest
+      relative = @written.map { |path| relative_to(path, dest) }.compact.uniq.sort
 
       GraphModel.new(id: result_id, kind: models.first.kind,
                      path: single ? written.first : dest,
                      root: single ? nil : dest,
+                     attributes: GraphRecord.new([["written_paths", relative]]),
                      provenance: provenance)
     end
 
@@ -39,17 +47,19 @@ module NextGraph
         [dest]
       else
         src = model.path or raise GraphActionError, "files.write: #{model.kind} model has no file"
-        path = File.join(dest, File.basename(src))
-        FileUtils.cp(src, path)
-        [path]
+        write_file(src, File.join(dest, File.basename(src)))
       end
     end
 
     def write_child(child, dest)
       src = child.path or raise GraphActionError, "files.write: #{child.kind} child has no file"
-      path = File.join(dest, child.attributes["relative_path"])
+      write_file(src, File.join(dest, child.attributes["relative_path"].to_s))
+    end
+
+    def write_file(src, path)
       FileUtils.mkdir_p(File.dirname(path))
       FileUtils.cp(src, path)
+      @written << path
       path
     end
 
@@ -58,16 +68,23 @@ module NextGraph
     # inside it (dest/name/name); a file is overwritten, a directory is
     # descended into
     def copy_directory(source, dest)
-      Dir.children(source).each do |name|
+      Dir.children(source).sort.each do |name|
         src = File.join(source, name)
         target = File.join(dest, name)
         if File.directory?(src)
           FileUtils.mkdir_p(target)
           copy_directory(src, target)
         else
-          FileUtils.cp(src, target)
+          write_file(src, target)
         end
       end
+    end
+
+    def relative_to(path, dest)
+      Pathname.new(File.expand_path(path))
+              .relative_path_from(Pathname.new(File.expand_path(dest))).to_s
+    rescue ArgumentError
+      nil
     end
   end
 end

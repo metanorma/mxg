@@ -12,6 +12,11 @@ module NextGraph
   class MetanormaCompileDocuments < GraphProcessAction
     method_name "compile-documents"
 
+    # a cached compile output drops the parsed presentation models carried
+    # on its children: downstream site/PDF steps reload them from the
+    # presentation XML beside each compiled leaf
+    cache_content_omission true
+
     def call
       load_metanorma!
       documents = inputs.fetch("documents")

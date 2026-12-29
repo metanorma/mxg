@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metanorma.org/schema/next-graph/config.schema.json",
+  "title": "Metanorma collection composed build specification",
+  "description": "One schema-versioned configuration model composed with include: sources (data_sources), components, expansions, models, processes, outputs and the strict diagnostic policy. Composes with include (maps merge, lists append).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "strict": {
+      "$ref": "#/$defs/strict"
+    },
+    "include": {
+      "$ref": "#/$defs/include"
+    },
+    "source_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "data_sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/data_source"
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/model_node"
+      }
+    },
+    "processes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/process"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "expansions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/expansion"
+      }
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/output"
+      }
+    }
+  },
+  "$defs": {
+    "strict": {
+      "type": "boolean",
+      "description": "Strict diagnostic policy: warnings fail the build as errors."
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Config files composed into this one (relative to this file): maps merge, lists append."
+    },
+    "data_source": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A single source file."
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A directory of same-schema files."
+        },
+        "attach_to": {
+          "type": "string",
+          "description": "The clause anchor the model attaches to."
+        },
+        "attributes": {
+          "type": "object",
+          "description": "Config-declared attributes (role, category, …)."
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Citation aliases for cross-document resolution (e.g. ISO 32000-2)."
+        },
+        "kind": {
+          "$ref": "#/$defs/kind_ref",
+          "description": "Required when the source cannot self-declare (a directory, a header-less format); optional otherwise and must agree with the file's own declaration."
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "required": [
+            "root"
+          ]
+        }
+      ]
+    },
+    "model_node": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind_ref"
+        },
+        "attributes": {
+          "type": "object"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_node"
+          }
+        }
+      }
+    },
+    "process": {
+      "type": "object",
+      "required": [
+        "id",
+        "processor",
+        "method",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "processor": {
+          "$ref": "#/$defs/processor_name"
+        },
+        "method": {
+          "$ref": "#/$defs/method_name"
+        },
+        "input": {
+          "$ref": "#/$defs/input_map"
+        },
+        "args": {
+          "type": "object"
+        },
+        "output": {
+          "$ref": "#/$defs/target_ref"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "required": [
+        "id",
+        "processor",
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "processor": {
+          "$ref": "#/$defs/processor_name"
+        },
+        "method": {
+          "$ref": "#/$defs/method_name"
+        },
+        "input": {
+          "$ref": "#/$defs/input_map"
+        },
+        "args": {
+          "type": "object"
+        }
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/port_declaration"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_node"
+          }
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/process"
+          }
+        }
+      }
+    },
+    "expansion": {
+      "type": "object",
+      "required": [
+        "id",
+        "component"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "component": {
+          "$ref": "#/$defs/id"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "bind": {
+          "type": "object"
+        }
+      }
+    },
+    "port_declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/kind_ref"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/kind_ref"
+              }
+            }
+          ]
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "kind_ref": {
+      "description": "A kind reference — the model type of the node: {family}:{type} optional +{syntax} (a file model, e.g. file:metanorma+xml, file:liquid+adoc = a liquid template over the adoc syntax, file:yaml), optional @version for model families (metanorma:document@1); or a URL/path to a user-defined LML model.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^(https?://|/|\\.)"
+        }
+      ]
+    },
+    "processor_name": {
+      "description": "A processor name — the tool (metanorma, ceradoc, lutaml, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "method_name": {
+      "description": "A method of the processor (compile, parse, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "input_map": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/target_ref"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/target_ref"
+            }
+          }
+        ]
+      }
+    },
+    "target_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A target — a model node id: a data-source model declared in input.yml (id, kind, location) or a target a step produces (its `output`, declared in models: with its kind), or an expansion token ($in.<port>, $expansion.<id>.<port>)."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+    }
+  }
+}

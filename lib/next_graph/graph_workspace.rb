@@ -24,6 +24,27 @@ module NextGraph
       dir
     end
 
+    # the build report, cache, lineage, lock and stale-output registry
+    def report_path
+      File.join(@work, "report.json")
+    end
+
+    def cache_dir
+      File.join(@work, "cache")
+    end
+
+    def lineage_dir
+      File.join(@work, "lineage")
+    end
+
+    def lock_path
+      File.join(@work, "lock.json")
+    end
+
+    def registry_path
+      File.join(@work, "registry.json")
+    end
+
     # the artifact directory for an output's destination arg
     def destination(destination)
       File.join(@out_root, destination.to_s)
