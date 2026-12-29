@@ -378,7 +378,7 @@ RSpec.describe NextGraph::GraphParity do
       expect(codes).to include(
         "mxg:a11y/missing-language", "mxg:a11y/missing-main-landmark",
         "mxg:a11y/duplicate-id", "mxg:a11y/unlabelled-control",
-        "mxg:a11y/image-alt"
+        "mxg:a11y/image-alt", "mxg:parity/unresolved-asset"
       )
       image = diagnostics.find { |item| item.code == "mxg:a11y/image-alt" }
       expect(image.severity).to eq("warning")

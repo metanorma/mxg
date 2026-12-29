@@ -24,5 +24,16 @@ jobs:
       - name: Check generated schemas
         run: bundle exec ruby script/generate_schemas.rb --check
 
+      - uses: actions/checkout@v6
+        with:
+          repository: metanorma/mxg-pilot-data
+          path: pilot-data
+
+      - name: Validate the pilot configurations
+        run: |
+          for case in 1-site-manifest 2-bipm-si-brochure 3-suma-iso-10303 4-pdfa-site 6-iho-s4; do
+            bundle exec ruby ./mxg validate "pilot-data/$case/input.yml"
+          done
+
       - name: Run specs
         run: bundle exec rspec

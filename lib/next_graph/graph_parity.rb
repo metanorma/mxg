@@ -567,16 +567,20 @@ module NextGraph
       routes.each do |route|
         chunk = route["data_chunk"].to_s
         next if chunk.empty?
-        next if File.file?(File.join(root, chunk))
-
-        error("SPA output #{emission.output_id}: route #{route['path']} " \
-              "references missing data chunk #{chunk}",
-              code: "mxg:site/missing-file",
-              params: {
-                "output" => emission.output_id,
-                "route" => route["path"].to_s, "file" => chunk,
-              })
+        chunk_path = File.join(root, chunk)
+        unless File.file?(chunk_path)
+          error("SPA output #{emission.output_id}: route #{route['path']} " \
+                "references missing data chunk #{chunk}",
+                code: "mxg:site/missing-file",
+                params: {
+                  "output" => emission.output_id,
+                  "route" => route["path"].to_s, "file" => chunk,
+                })
+          next
+        end
+        audit_chunk_assets(emission.output_id, root, chunk, chunk_path)
       end
+      audit_bundle_assets(emission.output_id, root, bundle)
 
       audit_search_index(emission.output_id, Array(bundle.dig("search", "documents")),
                          route_paths)
@@ -921,6 +925,53 @@ module NextGraph
               params: {
                 "output" => output_id, "from" => path, "href" => href,
                 "target" => target, "fragment" => fragment,
+              })
+      end
+      audit_asset_srcs(output_id, root, path, html)
+    end
+
+    def audit_chunk_assets(output_id, root, chunk, chunk_path)
+      data = JSON.parse(File.read(chunk_path))
+      Array(data["entries"]).each do |entry|
+        content = entry["content"]
+        html = content.is_a?(Hash) ? content["html"].to_s : ""
+        next if html.empty?
+
+        audit_asset_srcs(output_id, root, "chunk #{chunk}", html)
+      end
+    rescue JSON::ParserError, SystemCallError
+      nil
+    end
+
+    def audit_bundle_assets(output_id, root, bundle)
+      Array(bundle["assets"]).each do |asset|
+        path = asset.is_a?(Hash) ? asset["path"].to_s : asset.to_s
+        next if path.empty? || File.file?(File.join(root, path))
+
+        error("SPA output #{output_id}: asset manifest lists missing file #{path.inspect}",
+              code: "mxg:parity/unresolved-asset",
+              params: { "output" => output_id, "asset" => path })
+      end
+    end
+
+    def audit_asset_srcs(output_id, root, label, html)
+      html.scan(/\ssrc="([^"]*)"/).flatten.each do |raw|
+        src = raw.to_s.strip
+        next if src.empty?
+        next if src.start_with?("data:", "http://", "https://", "//")
+
+        target_part = src.split("#", 2).first.to_s.split("?", 2).first.to_s
+        next if target_part.empty?
+
+        target = resolve_link_target(label, target_part)
+        next if target && File.file?(File.join(root, target))
+
+        error("#{label} in #{output_id}: asset #{src.inspect} targets missing " \
+              "file #{target.inspect}",
+              code: "mxg:parity/unresolved-asset",
+              params: {
+                "output" => output_id, "page" => label, "src" => src,
+                "target" => target,
               })
       end
     end
