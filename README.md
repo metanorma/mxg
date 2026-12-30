@@ -1402,3 +1402,5 @@ migration policy and the YAML line. CI runs both `--check` scripts and
   diagram render, identifier parse, plugin templates → text / JS output
   models) are not yet wired into a sample `processes.yml`.
 - Review follow-ups on the input definitions are tracked in `REVIEW.md`.
+- The Suma and ISO 10303 SMOL/SRL replacement requirements, gap matrix and
+  sign-off criteria are recorded in `SUMA-REPLACEMENT.md` (#82).
