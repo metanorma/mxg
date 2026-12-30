@@ -101,13 +101,23 @@ RSpec.describe NextGraph::GraphParity do
     "#{SITEMAP_HEAD}#{entries.join("\n")}\n</urlset>\n"
   end
 
-  def static_page(title:, links: [], anchor: nil)
+  def static_page(title:, links: [], anchor: nil, path: "index.html")
     anchors = anchor ? %(<h2 id="#{anchor}">#{title} details</h2>) : ""
     links_html = links.map { |href| %(<a href="#{href}">link</a>) }.join("\n")
     <<~HTML
       <!DOCTYPE html>
       <html lang="en">
-      <head><meta charset="utf-8"><title>#{title}</title></head>
+      <head>
+        <meta charset="utf-8">
+        <title>#{title}</title>
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="#{title}">
+        <meta property="og:url" content="https://example.test/demo/#{path}">
+        <meta property="og:image" content="/assets/og.png">
+        <meta property="og:image:alt" content="Demo">
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Demo","url":"https://example.test/demo"}</script>
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"#{title}","url":"https://example.test/demo/#{path}"}</script>
+      </head>
       <body>
         <a class="skip-link" href="#main-content">Skip to content</a>
         <main id="main-content">
@@ -124,7 +134,16 @@ RSpec.describe NextGraph::GraphParity do
     <<~HTML
       <!DOCTYPE html>
       <html lang="en">
-      <head><meta charset="utf-8"><title>Demo</title></head>
+      <head>
+        <meta charset="utf-8">
+        <title>Demo</title>
+        <meta property="og:type" content="website">
+        <meta property="og:title" content="Demo">
+        <meta property="og:url" content="https://example.test/demo">
+        <meta property="og:image" content="/assets/og.png">
+        <meta property="og:image:alt" content="Demo">
+        <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Demo","url":"https://example.test/demo"}</script>
+      </head>
       <body>
         <a class="skip-link" href="#main-content">Skip to content</a>
         <div id="app"></div>
@@ -184,11 +203,14 @@ RSpec.describe NextGraph::GraphParity do
 
     write(dir, "_site-static/sitemap.xml", sitemap(*routes))
     write(dir, "_site-static/robots.txt", "User-agent: *\nAllow: /\n")
-    write(dir, "_site-static/404.html", static_page(title: "Not found"))
+    write(dir, "_site-static/404.html",
+          static_page(title: "Not found", path: "404.html"))
     write(dir, "_site-static/index.html",
-          static_page(title: "Home", links: ["/doc-1.html#overview"]))
+          static_page(title: "Home", links: ["/doc-1.html#overview"],
+                      path: "index.html"))
     write(dir, "_site-static/doc-1.html",
-          static_page(title: "Doc 1", links: ["/index.html"], anchor: "overview"))
+          static_page(title: "Doc 1", links: ["/index.html"],
+                      anchor: "overview", path: "doc-1.html"))
     write(dir, "_site-static/assets/search-index.json", JSON.pretty_generate(
       "documents" => routes.map do |route|
         { "id" => route, "route" => "/#{route}", "title" => route }
@@ -522,6 +544,162 @@ RSpec.describe NextGraph::GraphParity do
         item.code == "mxg:parity/invalid-pdf"
       end
       expect(invalid).not_to be_nil
+    end
+  end
+
+  it "reports missing, invalid and mismatched JSON-LD structured data" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      page_path = File.join(dir, "_site-static", "doc-1.html")
+      html = File.read(page_path)
+
+      File.write(page_path,
+                 html.gsub(%r{<script type="application/ld\+json">.*?</script>}m, ""))
+      missing = parity(dir, input).diagnostics.find do |item|
+        item.code == "mxg:site/missing-structured-data"
+      end
+      expect(missing).not_to be_nil
+      expect(missing.params["page"]).to eq("doc-1.html")
+
+      invalid = html.sub(
+        %r{<script type="application/ld\+json">.*?</script>}m,
+        '<script type="application/ld+json">{not json</script>',
+      )
+      File.write(page_path, invalid)
+      invalid_codes = parity(dir, input).diagnostics.map(&:code)
+      expect(invalid_codes).to include("mxg:site/invalid-structured-data")
+
+      wrong_url = html.sub(
+        '"url":"https://example.test/demo/doc-1.html"',
+        '"url":"https://example.test/demo/other.html"',
+      )
+      File.write(page_path, wrong_url)
+      mismatch = parity(dir, input).diagnostics.find do |item|
+        item.code == "mxg:site/invalid-structured-data"
+      end
+      expect(mismatch).not_to be_nil
+      expect(mismatch.params["route"]).to eq("doc-1.html")
+    end
+  end
+
+  it "reports missing Open Graph metadata, image alt and mismatched og:url" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      page_path = File.join(dir, "_site-static", "doc-1.html")
+      html = File.read(page_path)
+
+      no_title = html.sub('<meta property="og:title" content="Doc 1">', "")
+      File.write(page_path, no_title)
+      missing = parity(dir, input).diagnostics.find do |item|
+        item.code == "mxg:site/missing-open-graph" &&
+          item.params["field"] == "og:title"
+      end
+      expect(missing).not_to be_nil
+
+      no_alt = html.sub('<meta property="og:image:alt" content="Demo">', "")
+      File.write(page_path, no_alt)
+      alt = parity(dir, input).diagnostics.find do |item|
+        item.code == "mxg:site/missing-open-graph" &&
+          item.params["field"] == "og:image:alt"
+      end
+      expect(alt).not_to be_nil
+
+      wrong_url = html.sub(
+        '<meta property="og:url" content="https://example.test/demo/doc-1.html">',
+        '<meta property="og:url" content="https://example.test/demo/other.html">',
+      )
+      File.write(page_path, wrong_url)
+      mismatch = parity(dir, input).diagnostics.find do |item|
+        item.code == "mxg:site/invalid-open-graph"
+      end
+      expect(mismatch).not_to be_nil
+      expect(mismatch.params["route"]).to eq("doc-1.html")
+    end
+  end
+
+  it "checks the SPA view entry index against routes and chunk payloads" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      bundle_path = File.join(dir, "_site", "site-bundle.json")
+      bundle = JSON.parse(File.read(bundle_path))
+
+      dropped = JSON.parse(JSON.generate(bundle))
+      dropped["view_entries"].reject! { |entry| entry["id"] == "doc-1" }
+      File.write(bundle_path, JSON.pretty_generate(dropped))
+      unknown = parity(dir, input).diagnostics.select do |item|
+        item.code == "mxg:site/unresolved-view-entry"
+      end
+      expect(unknown.map { |item| item.params["entry"] }).to include("doc-1")
+      expect(unknown.map { |item| item.params["route"] })
+        .to include("doc-1.html")
+
+      duplicated = JSON.parse(JSON.generate(bundle))
+      duplicated["view_entries"] << { "id" => "home", "route" => "/index.html" }
+      File.write(bundle_path, JSON.pretty_generate(duplicated))
+      expect(parity(dir, input).diagnostics.map(&:code))
+        .to include("mxg:site/duplicate-view-entry")
+
+      dangling = JSON.parse(JSON.generate(bundle))
+      dangling["view_entries"] << { "id" => "ghost", "route" => "/ghost.html" }
+      File.write(bundle_path, JSON.pretty_generate(dangling))
+      ghost = parity(dir, input).diagnostics.find do |item|
+        item.code == "mxg:site/unresolved-view-entry" &&
+          item.params["entry"] == "ghost"
+      end
+      expect(ghost).not_to be_nil
+      expect(ghost.params["route"]).to eq("/ghost.html")
+
+      absent = JSON.parse(JSON.generate(bundle))
+      absent.delete("view_entries")
+      File.write(bundle_path, JSON.pretty_generate(absent))
+      expect(parity(dir, input).diagnostics.map(&:code))
+        .to include("mxg:site/missing-view-entries")
+    end
+  end
+
+  it "checks cross-document anchors and image alt in SPA chunk content" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      write(dir, "_site/assets/present.png", "png")
+      chunk_path = File.join(dir, "_site", "data", "doc-1.json")
+      chunk = JSON.parse(File.read(chunk_path))
+      chunk["entries"].first["content"] = {
+        "html" => '<h2 id="overview">Overview</h2>' \
+                  '<a href="/index.html#home">Home</a>' \
+                  '<a href="/index.html#missing">Missing</a>' \
+                  '<a href="#overview">Local</a>' \
+                  '<a href="#nope">Local missing</a>' \
+                  '<a href="/nope.html">Unknown route</a>' \
+                  '<a href="https://example.test">External</a>' \
+                  '<img src="assets/present.png">' \
+                  '<img src="assets/present.png" alt="Diagram">',
+      }
+      File.write(chunk_path, JSON.pretty_generate(chunk))
+
+      diagnostics = parity(dir, input).diagnostics
+      anchors = diagnostics.select do |item|
+        item.code == "mxg:parity/unresolved-anchor"
+      end
+      expect(anchors.map { |item| item.params["fragment"] })
+        .to contain_exactly("missing", "nope")
+      link = diagnostics.find { |item| item.code == "mxg:parity/unresolved-link" }
+      expect(link).not_to be_nil
+      expect(link.params["href"]).to eq("/nope.html")
+      image = diagnostics.find do |item|
+        item.code == "mxg:a11y/image-alt" &&
+          item.params["page"] == "doc-1.html"
+      end
+      expect(image).not_to be_nil
+      expect(image.severity).to eq("warning")
+      expect(image.params["count"]).to eq(1)
     end
   end
 end

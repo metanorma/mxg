@@ -557,13 +557,14 @@ module NextGraph
       end
 
       routes = Array(bundle["routes"])
-      route_paths = routes.map { |route| normalize_route(route["path"]) }
+      route_paths = routes.map { |route| spa_route_path(route) }
       duplicates = route_paths.tally.select { |_, count| count > 1 }.keys
       duplicates.each do |path|
         error("SPA output #{emission.output_id}: duplicate route #{path.inspect}",
               code: "mxg:parity/duplicate-route",
               params: { "output" => emission.output_id, "route" => path })
       end
+      spa_chunks = {}
       routes.each do |route|
         chunk = route["data_chunk"].to_s
         next if chunk.empty?
@@ -578,9 +579,21 @@ module NextGraph
                 })
           next
         end
-        audit_chunk_assets(emission.output_id, root, chunk, chunk_path,
-                           route["file_path"].to_s)
+        begin
+          data = JSON.parse(File.read(chunk_path))
+        rescue JSON::ParserError => e
+          error("SPA output #{emission.output_id}: invalid data chunk #{chunk}: #{e.message}",
+                code: "mxg:site/invalid-output",
+                params: { "output" => emission.output_id, "file" => chunk })
+          next
+        end
+        spa_chunks[spa_route_path(route)] = {
+          route: route, chunk: chunk, entries: Array(data["entries"]),
+        }
       end
+      audit_spa_view_entries(emission.output_id, bundle, routes, route_paths,
+                             spa_chunks)
+      audit_spa_chunks(emission.output_id, root, route_paths, spa_chunks)
       audit_bundle_assets(emission.output_id, root, bundle)
 
       audit_search_index(emission.output_id, Array(bundle.dig("search", "documents")),
@@ -590,7 +603,10 @@ module NextGraph
       audit_start_route(emission.output_id, bundle, route_paths)
       audit_variant_index(emission.output_id, bundle, route_paths, config)
       shell = File.join(root, "index.html")
-      audit_spa_shell(emission.output_id, shell) if File.file?(shell)
+      if File.file?(shell)
+        audit_spa_shell(emission.output_id, shell,
+                        base_url: emission.base_url)
+      end
     rescue JSON::ParserError => e
       error("SPA output #{emission.output_id}: invalid site-bundle.json: #{e.message}",
             code: "mxg:site/invalid-output",
@@ -793,9 +809,9 @@ module NextGraph
 
 
     # the SPA shell is the client-side runtime page: doctype, language,
-    # title, skip link and image alt basics (the rendered route content is
-    # the model's own HTML, checked on the static serialization)
-    def audit_spa_shell(output_id, path)
+    # title, skip link, metadata and image alt basics (the rendered route
+    # content is the model's own HTML, checked on the static serialization)
+    def audit_spa_shell(output_id, path, base_url: nil)
       html = File.read(path)
       checks = [
         [/\A\s*<!DOCTYPE html>/i, "mxg:a11y/doctype", "missing HTML doctype"],
@@ -818,11 +834,13 @@ module NextGraph
                 params: { "output" => output_id, "page" => "index.html",
                           "count" => missing_alt.size })
       end
+      audit_page_metadata(output_id, "index.html", html,
+                          route_path: "index.html", base_url: base_url.to_s)
     end
 
     # --- static page links and accessibility -----------------------------
 
-    def audit_static_pages(output_id, root, route_paths, _base_url)
+    def audit_static_pages(output_id, root, route_paths, base_url)
       pages = route_paths.each_with_object({}) do |path, map|
         file = File.join(root, path)
         next unless File.file?(file) && path.end_with?(".html")
@@ -833,6 +851,8 @@ module NextGraph
       pages.each do |path, html|
         audit_page_a11y(output_id, path, html, ids_by_page)
         audit_page_links(output_id, root, path, html, ids_by_page)
+        audit_page_metadata(output_id, path, html,
+                            route_path: path, base_url: base_url)
       end
     end
 
@@ -931,18 +951,380 @@ module NextGraph
       audit_asset_srcs(output_id, root, path, html)
     end
 
-    def audit_chunk_assets(output_id, root, chunk, chunk_path, page_path)
-      data = JSON.parse(File.read(chunk_path))
-      Array(data["entries"]).each do |entry|
+    # --- SPA view entries, chunk links and images -------------------------
+
+    def spa_route_path(route)
+      path = route["path"].to_s
+      path = route["file_path"].to_s if path.empty?
+      normalize_route(path)
+    end
+
+    # the SPA view index, bundle routes and chunk payloads agree: every view
+    # entry names a bundle route, every route's entry id(s) and chunk entries
+    # name view entries, and every view entry is carried by its chunk
+    def audit_spa_view_entries(output_id, bundle, routes, route_paths, chunks)
+      entries = bundle["view_entries"]
+      unless entries.is_a?(Array)
+        error("SPA output #{output_id}: site-bundle.json carries no view_entries index",
+              code: "mxg:site/missing-view-entries",
+              params: { "output" => output_id })
+        return
+      end
+
+      by_id = {}
+      entries.each do |entry|
+        next unless entry.is_a?(Hash)
+
+        id = entry["id"].to_s
+        route = normalize_route(entry["route"])
+        if id.empty?
+          error("SPA output #{output_id}: view entry has no id",
+                code: "mxg:site/unresolved-view-entry",
+                params: { "output" => output_id, "route" => entry["route"].to_s })
+          next
+        end
+        if by_id.key?(id)
+          error("SPA output #{output_id}: duplicate view entry #{id.inspect}",
+                code: "mxg:site/duplicate-view-entry",
+                params: { "output" => output_id, "entry" => id })
+        else
+          by_id[id] = entry
+        end
+        next if route.empty? || route_paths.include?(route)
+
+        error("SPA output #{output_id}: view entry #{id.inspect} targets unknown route " \
+              "#{entry['route'].inspect}",
+              code: "mxg:site/unresolved-view-entry",
+              params: { "output" => output_id, "entry" => id,
+                        "route" => entry["route"].to_s })
+      end
+
+      routes.each do |route|
+        ids = Array(route["entry_ids"]).map(&:to_s)
+        ids << route["entry_id"].to_s unless route["entry_id"].to_s.empty?
+        ids = ids.map(&:to_s).reject(&:empty?).uniq
+        if ids.empty?
+          error("SPA output #{output_id}: route #{route['path']} names no view entry",
+                code: "mxg:site/unresolved-view-entry",
+                params: { "output" => output_id,
+                          "route" => route["path"].to_s })
+          next
+        end
+        ids.each do |entry_id|
+          next if by_id.key?(entry_id)
+
+          error("SPA output #{output_id}: route #{route['path']} names unknown view " \
+                "entry #{entry_id.inspect}",
+                code: "mxg:site/unresolved-view-entry",
+                params: { "output" => output_id,
+                          "route" => route["path"].to_s,
+                          "entry" => entry_id })
+        end
+      end
+
+      chunks.each do |route_path, chunk|
+        chunk[:entries].each do |entry|
+          next unless entry.is_a?(Hash)
+
+          id = entry["id"].to_s
+          next if id.empty? || by_id.key?(id)
+
+          error("SPA output #{output_id}: chunk for #{route_path} carries unknown view " \
+                "entry #{id.inspect}",
+                code: "mxg:site/unresolved-view-entry",
+                params: { "output" => output_id, "route" => route_path,
+                          "entry" => id })
+        end
+      end
+      by_id.each do |entry_id, entry|
+        route = normalize_route(entry["route"])
+        next if route.empty?
+        chunk = chunks[route]
+        next if chunk.nil?
+        next if chunk[:entries].any? do |item|
+          item.is_a?(Hash) && item["id"].to_s == entry_id
+        end
+
+        error("SPA output #{output_id}: view entry #{entry_id.inspect} is not carried " \
+              "by its route chunk #{route.inspect}",
+              code: "mxg:site/unresolved-view-entry",
+              params: { "output" => output_id, "entry" => entry_id,
+                        "route" => route })
+      end
+    end
+
+    # the content HTML of every SPA chunk: internal links and fragments
+    # resolve (within the page's own chunk or across routes), assets exist
+    # and images carry alt text
+    def audit_spa_chunks(output_id, root, route_paths, chunks)
+      ids_by_route = chunks.each_with_object({}) do |(route_path, chunk), map|
+        map[route_path] = spa_chunk_ids(chunk)
+      end
+      chunks.each do |route_path, chunk|
+        chunk[:entries].each do |entry|
+          content = entry.is_a?(Hash) ? entry["content"] : nil
+          html = content.is_a?(Hash) ? content["html"].to_s : ""
+          next if html.empty?
+
+          label = "chunk #{chunk[:chunk]}"
+          audit_asset_srcs(output_id, root, label, html,
+                           page_path: route_path)
+          audit_spa_chunk_links(output_id, root, route_path, html, route_paths,
+                                ids_by_route)
+          audit_spa_chunk_images(output_id, route_path, html)
+        end
+      end
+    end
+
+    def spa_chunk_ids(chunk)
+      chunk[:entries].flat_map do |entry|
+        next [] unless entry.is_a?(Hash)
+
+        ids = [entry["id"].to_s, entry["anchor"].to_s]
         content = entry["content"]
         html = content.is_a?(Hash) ? content["html"].to_s : ""
-        next if html.empty?
+        ids.concat(html.scan(/\sid="([^"]+)"/).flatten)
+        ids
+      end.reject(&:empty?).uniq
+    end
 
-        audit_asset_srcs(output_id, root, "chunk #{chunk}", html,
-                         page_path: page_path)
+    def audit_spa_chunk_links(output_id, root, route_path, html, route_paths,
+                              ids_by_route)
+      own_ids = ids_by_route[route_path] || []
+      html.scan(/<a\b[^>]*\bhref="([^"]*)"/i).flatten.each do |raw|
+        href = raw.to_s.strip
+        next if href.empty? || href.include?("{{") || href.include?("{%")
+        next if SKIP_LINK_SCHEMES.any? { |scheme| href.start_with?(scheme) }
+        next if href.start_with?("//")
+
+        if href.start_with?("#")
+          fragment = href.delete_prefix("#")
+          next if fragment.empty? || own_ids.include?(fragment)
+
+          error("chunk #{route_path} in #{output_id}: link #{href.inspect} targets " \
+                "missing anchor #{fragment.inspect}",
+                code: "mxg:parity/unresolved-anchor",
+                params: { "output" => output_id, "from" => route_path,
+                          "href" => href, "target" => route_path,
+                          "fragment" => fragment })
+          next
+        end
+
+        target_part, fragment = href.split("#", 2)
+        target_part = target_part.split("?", 2).first.to_s
+        next if target_part.empty?
+
+        target = normalize_route(resolve_link_target(route_path, target_part))
+        unless route_paths.include?(target)
+          next if File.file?(File.join(root, target))
+
+          error("chunk #{route_path} in #{output_id}: link #{href.inspect} targets " \
+                "unknown route #{target.inspect}",
+                code: "mxg:parity/unresolved-link",
+                params: { "output" => output_id, "from" => route_path,
+                          "href" => href, "target" => target })
+          next
+        end
+        next if fragment.nil? || fragment.empty?
+        next if Array(ids_by_route[target]).include?(fragment)
+
+        error("chunk #{route_path} in #{output_id}: link #{href.inspect} targets " \
+              "missing anchor #{fragment.inspect} in #{target}",
+              code: "mxg:parity/unresolved-anchor",
+              params: {
+                "output" => output_id, "from" => route_path, "href" => href,
+                "target" => target, "fragment" => fragment,
+              })
       end
-    rescue JSON::ParserError, SystemCallError
-      nil
+    end
+
+    def audit_spa_chunk_images(output_id, route_path, html)
+      missing_alt = html.scan(/<img\b[^>]*>/i).reject { |tag| tag.match?(/\balt=/i) }
+      return if missing_alt.empty?
+
+      warning(
+        "chunk #{route_path} in #{output_id}: #{missing_alt.size} image(s) without " \
+        "alt text (first: #{missing_alt.first[0, 80]})",
+        code: "mxg:a11y/image-alt",
+        params: { "output" => output_id, "page" => route_path,
+                  "count" => missing_alt.size },
+        remediation: "add alt text to the image elements in the source documents",
+      )
+    end
+
+    # --- structured metadata (JSON-LD / Open Graph) -----------------------
+
+    def audit_page_metadata(output_id, label, html, route_path:, base_url:)
+      audit_structured_data(output_id, label, html,
+                            route_path: route_path, base_url: base_url)
+      audit_open_graph(output_id, label, html,
+                       route_path: route_path, base_url: base_url)
+    end
+
+    def structured_data_blocks(html)
+      html.scan(
+        %r{<script\b[^>]*\btype=["']application/ld\+json["'][^>]*>(.*?)</script>}im,
+      ).flatten
+    end
+
+    def audit_structured_data(output_id, label, html, route_path:, base_url:)
+      blocks = structured_data_blocks(html)
+      if blocks.empty?
+        error("#{label} in #{output_id}: no JSON-LD structured data",
+              code: "mxg:site/missing-structured-data",
+              params: { "output" => output_id, "page" => label })
+        return
+      end
+
+      documents = blocks.filter_map do |block|
+        JSON.parse(block.to_s.strip)
+      rescue JSON::ParserError => e
+        error("#{label} in #{output_id}: invalid JSON-LD (#{e.message})",
+              code: "mxg:site/invalid-structured-data",
+              params: { "output" => output_id, "page" => label })
+        nil
+      end
+      documents.each do |document|
+        audit_structured_data_document(
+          output_id, label, document, route_path: route_path,
+                                     base_url: base_url,
+        )
+      end
+    end
+
+    def audit_structured_data_document(output_id, label, document,
+                                       route_path:, base_url:)
+      nodes = structured_data_nodes(document)
+      context = document.is_a?(Hash) ? document["@context"] : nil
+      if nodes.empty?
+        error("#{label} in #{output_id}: JSON-LD carries no typed object",
+              code: "mxg:site/invalid-structured-data",
+              params: { "output" => output_id, "page" => label })
+        return
+      end
+      nodes.each do |node|
+        types = Array(node["@type"]).map(&:to_s).reject(&:empty?)
+        if context.to_s.empty? && node["@context"].to_s.empty?
+          error("#{label} in #{output_id}: JSON-LD object has no @context",
+                code: "mxg:site/invalid-structured-data",
+                params: { "output" => output_id, "page" => label })
+        end
+        if types.empty?
+          error("#{label} in #{output_id}: JSON-LD object has no @type",
+                code: "mxg:site/invalid-structured-data",
+                params: { "output" => output_id, "page" => label })
+          next
+        end
+        audit_structured_data_url(
+          output_id, label, node, types,
+          route_path: route_path, base_url: base_url,
+        )
+      end
+    end
+
+    def structured_data_nodes(document)
+      case document
+      when Array
+        document.flat_map { |item| structured_data_nodes(item) }
+      when Hash
+        graph = document["@graph"]
+        return [document] unless graph.is_a?(Array)
+
+        nodes = graph.flat_map { |item| structured_data_nodes(item) }
+        nodes.empty? ? [document] : nodes
+      else
+        []
+      end
+    end
+
+    def audit_structured_data_url(output_id, label, node, types,
+                                  route_path:, base_url:)
+      url = node["url"].to_s
+      return if url.empty?
+
+      if types.include?("WebPage")
+        expected = normalize_route(route_path)
+        actual = route_from_url(url, base_url)
+        return if actual == expected
+
+        error("#{label} in #{output_id}: JSON-LD WebPage url #{url.inspect} does " \
+              "not match the page route #{expected.inspect}",
+              code: "mxg:site/invalid-structured-data",
+              params: { "output" => output_id, "page" => label, "url" => url,
+                        "route" => expected })
+      elsif types.include?("WebSite") && !base_url.to_s.empty?
+        base = base_url.to_s.sub(%r{/+\z}, "")
+        return if url.sub(%r{/+\z}, "") == base
+
+        error("#{label} in #{output_id}: JSON-LD WebSite url #{url.inspect} does " \
+              "not match the site base_url #{base_url.inspect}",
+              code: "mxg:site/invalid-structured-data",
+              params: { "output" => output_id, "page" => label, "url" => url,
+                        "base_url" => base_url.to_s })
+      end
+    end
+
+    def open_graph_meta(html)
+      html.scan(/<meta\b[^>]*>/i).each_with_object({}) do |tag, map|
+        property = tag[/\bproperty=["'](og:[^"']+)["']/i, 1]
+        content = tag[/\bcontent=["']([^"']*)["']/i, 1]
+        next if property.nil? || content.nil?
+
+        map[property] = content
+      end
+    end
+
+    def audit_open_graph(output_id, label, html, route_path:, base_url:)
+      meta = open_graph_meta(html)
+      if meta.empty?
+        error("#{label} in #{output_id}: no Open Graph metadata",
+              code: "mxg:site/missing-open-graph",
+              params: { "output" => output_id, "page" => label })
+        return
+      end
+
+      %w[og:type og:title].each do |field|
+        next unless meta[field].to_s.strip.empty?
+
+        error("#{label} in #{output_id}: missing #{field} Open Graph metadata",
+              code: "mxg:site/missing-open-graph",
+              params: { "output" => output_id, "page" => label,
+                        "field" => field })
+      end
+      url = meta["og:url"].to_s
+      if url.empty?
+        unless base_url.to_s.empty?
+          error("#{label} in #{output_id}: missing og:url Open Graph metadata",
+                code: "mxg:site/missing-open-graph",
+                params: { "output" => output_id, "page" => label,
+                          "field" => "og:url" })
+        end
+      else
+        audit_open_graph_url(output_id, label, url,
+                             route_path: route_path, base_url: base_url)
+      end
+      image = meta["og:image"].to_s
+      if !image.strip.empty? && meta["og:image:alt"].to_s.strip.empty?
+        error("#{label} in #{output_id}: og:image has no og:image:alt text",
+              code: "mxg:site/missing-open-graph",
+              params: { "output" => output_id, "page" => label,
+                        "field" => "og:image:alt" })
+      end
+    end
+
+    def audit_open_graph_url(output_id, label, url, route_path:, base_url:)
+      base = base_url.to_s.sub(%r{/+\z}, "")
+      return if !base.empty? && url.sub(%r{/+\z}, "") == base
+
+      expected = normalize_route(route_path)
+      return if expected == "index.html"
+      return if route_from_url(url, base_url) == expected
+
+      error("#{label} in #{output_id}: og:url #{url.inspect} does not match the " \
+            "page route #{expected.inspect}",
+            code: "mxg:site/invalid-open-graph",
+            params: { "output" => output_id, "page" => label, "url" => url,
+                      "route" => expected })
     end
 
     def audit_bundle_assets(output_id, root, bundle)

@@ -11,25 +11,30 @@ module NextGraph
     # emit routes and reports unresolved queries, empty selections and
     # duplicate/ambiguous layout paths as diagnostics.
     class Evaluator
-      VARIANT_FIELDS = Predicate::VARIANT_FIELDS
-      PLACEHOLDERS = %w[
-        slug id kind ancestor_path edition locale script language stage
-        amendment direction
-      ].freeze
+      VARIANT_FIELDS = VariantAxes::FIELDS
+      PLACEHOLDERS = (
+        %w[slug id kind ancestor_path] +
+        VariantAxes::FIELDS + VariantAxes::ALIASES.keys
+      ).uniq.freeze
 
-      attr_reader :definition, :graph, :parameters, :profiles, :bindings
+      attr_reader :definition, :graph, :parameters, :profiles, :bindings, :pins
 
       def initialize(definition:, graph: nil, nodes: nil, parameters: {},
-                     profiles: {})
+                     profiles: {}, pins: [])
         @definition = definition
         @graph = graph
         @raw_nodes = nodes
         @parameters = parameters || {}
         @profiles = profiles || {}
         @bindings = {}
+        @pins = Array(pins).map { |pin| normalize_pin(pin) }
       end
 
-      def evaluate
+      # definition-only validation: every stage's declarations and references
+      # (no graph needed) — parameters, query fields/operators, compose,
+      # transforms, artifact kinds, profiles, path templates, pins and the
+      # fidelity contract
+      def validate
         diagnostics = []
         resolve_bindings(diagnostics)
         validate_query(diagnostics)
@@ -38,6 +43,13 @@ module NextGraph
         validate_emissions(diagnostics)
         validate_presentations(diagnostics)
         validate_label(diagnostics)
+        validate_pins(diagnostics)
+        validate_fidelity_contract(diagnostics)
+        diagnostics
+      end
+
+      def evaluate
+        diagnostics = validate
 
         nodes = load_nodes(diagnostics)
         query = @definition.select
@@ -45,6 +57,9 @@ module NextGraph
         composed = compose_nodes(selected)
         entries = composed.map { |node| entry_for(node, nodes) }
         entries = apply_derives(entries, nodes, diagnostics)
+        pin_reports = resolve_pins(entries, nodes, diagnostics)
+        derived_views = collect_derived_views(diagnostics)
+        check_fidelity(entries, nodes, diagnostics)
         emissions = build_emissions(entries, diagnostics)
 
         output_model = OutputModel.new(
@@ -56,10 +71,12 @@ module NextGraph
           parameters: @bindings,
           fidelity: @definition.fidelity&.report,
           stages: stages,
+          amendments: derived_views&.amendments,
+          locale_variants: derived_views&.locale_variants,
         )
         Result.new(
           output_model: output_model, diagnostics: diagnostics,
-          parameters: @bindings, lineage: lineage_for(output_model)
+          parameters: @bindings, lineage: lineage_for(output_model, pin_reports)
         )
       end
 
@@ -68,8 +85,20 @@ module NextGraph
       def error(message, code:, params: nil, remediation: nil)
         GraphDiagnostic.error(
           message, code: code, params: params, remediation: remediation,
-          channel: "projection",
+          channel: "projection", origin: origin,
         )
+      end
+
+      def warning(message, code:, params: nil, remediation: nil)
+        GraphDiagnostic.warning(
+          message, code: code, params: params, remediation: remediation,
+          channel: "projection", origin: origin,
+        )
+      end
+
+      # the declaration's origin position (from the config loader), when set
+      def origin
+        @definition.respond_to?(:origin) ? @definition.origin : nil
       end
 
       # --- parameters ------------------------------------------------------
@@ -107,14 +136,16 @@ module NextGraph
       end
 
       # variant fields from query predicates plus parameter bindings (a
-      # binding resolves against the graph as a variant filter; the query's
-      # own variant predicate takes precedence)
+      # binding resolves against the graph as a variant filter; variant-axis
+      # aliases such as amendment_state bind the canonical amendment field;
+      # the query's own variant predicate takes precedence)
       def effective_variant_filter(query)
         filter = query.variant_filter
+        bindings = VariantAxes.filter_from_bindings(@bindings)
         VARIANT_FIELDS.each do |field|
           next if filter.key?(field)
 
-          value = @bindings[field]
+          value = bindings[field]
           filter[field] = value.to_s unless value.nil? || value.to_s.empty?
         end
         filter
@@ -228,6 +259,61 @@ module NextGraph
         validate_profile(@definition.label&.profile, diagnostics)
       end
 
+      # a projection pin is a RevisionPin (or a PinnedReference wrapping one);
+      # a plain mapping (address/edition/content hash, or a typed formula /
+      # vocabulary identity) is read through the lutaml-model mapping
+      def validate_pins(diagnostics)
+        @pins.each_with_index do |pin, index|
+          next if valid_pin?(pin)
+
+          diagnostics << error(
+            "projection pin #{index + 1} is not a revision pin " \
+            "(got #{pin.class})",
+            code: "mxg:projection/invalid-pin",
+            params: { "index" => index + 1 },
+            remediation: "declare pins as address, edition and optional content hash",
+          )
+        end
+      end
+
+      def valid_pin?(pin)
+        pin.is_a?(RevisionPin) || pin.is_a?(PinnedReference)
+      end
+
+      def normalize_pin(pin)
+        return pin unless pin.is_a?(Hash)
+
+        RevisionPin.from_hash(pin)
+      rescue Lutaml::Model::Error, ArgumentError
+        pin
+      end
+
+      def validate_fidelity_contract(diagnostics)
+        fidelity = @definition.fidelity
+        return unless fidelity
+
+        unknown_preserves = Array(fidelity.preserves).map(&:to_s) - Fidelity::PRESERVES
+        unless unknown_preserves.empty?
+          diagnostics << error(
+            "unsupported fidelity preserves dimension(s) #{unknown_preserves.join(', ')} " \
+            "(supported: #{Fidelity::PRESERVES.join(', ')})",
+            code: "mxg:projection/invalid-fidelity",
+            params: { "section" => "preserves", "values" => unknown_preserves },
+            remediation: "declare only supported fidelity dimensions",
+          )
+        end
+        unknown_allows = Array(fidelity.allows).map(&:to_s) - Fidelity::ALLOWS
+        return if unknown_allows.empty?
+
+        diagnostics << error(
+          "unsupported fidelity allows reshaping(s) #{unknown_allows.join(', ')} " \
+          "(supported: #{Fidelity::ALLOWS.join(', ')})",
+          code: "mxg:projection/invalid-fidelity",
+          params: { "section" => "allows", "values" => unknown_allows },
+          remediation: "declare only supported fidelity reshapings",
+        )
+      end
+
       def validate_artifact_kind(kind, diagnostics)
         return if !kind.to_s.empty? && ArtifactKinds.lookup(kind)
 
@@ -243,7 +329,7 @@ module NextGraph
       def validate_profile(profile, diagnostics)
         name = profile.to_s
         return if name.empty?
-        return if @profiles.empty? || @profiles.key?(name) || @profiles.key?(name.to_sym)
+        return if @profiles.key?(name) || @profiles.key?(name.to_sym)
 
         diagnostics << error(
           "unresolved profile #{name.inspect} in the projection definition",
@@ -355,17 +441,20 @@ module NextGraph
 
       def apply_derives(entries, nodes, diagnostics)
         result = entries
+        @derived_view_results = []
         Array(@definition.derives).each do |derive|
           klass = Transforms.lookup(derive.name)
           next unless klass
 
-          parameters = GraphDiagnosticReport.record_value(
-            GraphRecord.from(derive.parameters || {})
-          )
+          parameters = resolve_derive_parameters(derive.parameters)
           begin
             transform = klass.new(parameters: parameters)
             context = TransformContext.new(nodes: nodes, entries: result)
             result = transform.apply(result, context)
+            if transform.is_a?(DerivedViewTransform)
+              view = transform.derived_view(result, context)
+              @derived_view_results << view if view
+            end
           rescue ArgumentError => e
             diagnostics << error(
               "transform #{derive.name.inspect}: #{e.message}",
@@ -375,6 +464,181 @@ module NextGraph
           end
         end
         result
+      end
+
+      # a derive parameter may bind a projection parameter by reference:
+      # `${edition}` / `${amendment_state}` resolve from the parameter bindings
+      def resolve_derive_parameters(raw)
+        parameters = GraphDiagnosticReport.record_value(
+          GraphRecord.from(raw || {})
+        )
+        return parameters unless parameters.is_a?(Hash)
+
+        parameters.each_with_object({}) do |(key, value), map|
+          map[key] = resolve_derive_value(value)
+        end
+      end
+
+      def resolve_derive_value(value)
+        return value unless value.is_a?(String)
+
+        match = value.match(/\A\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))\z/)
+        return value unless match
+
+        name = match[1] || match[2]
+        bound = @bindings[name]
+        bound.nil? || bound.to_s.empty? ? value : bound
+      end
+
+      # collect the OutputModel-level derived views contributed by transforms
+      # (amendment-state fold / RoU, locale-variant routing and parity)
+      def collect_derived_views(diagnostics)
+        results = Array(@derived_view_results)
+        return nil if results.empty?
+
+        views = DerivedViews.from_results(results)
+        diagnostics.concat(views.diagnostics)
+        views
+      end
+
+      # --- fidelity --------------------------------------------------------
+
+      # verify the OutputModel against the definition's declared fidelity
+      # contract: what it promises to preserve must still hold after
+      # selection, composition and the derives
+      def check_fidelity(entries, nodes, diagnostics)
+        fidelity = @definition.fidelity
+        return unless fidelity
+
+        check_fidelity_ids(entries, diagnostics) if fidelity.preserves?("ids")
+        check_fidelity_addresses(entries, diagnostics) if fidelity.preserves?("addresses")
+        check_fidelity_anchors(entries, nodes, diagnostics) if fidelity.preserves?("anchors")
+        check_fidelity_links(entries, nodes, diagnostics) if fidelity.preserves?("links")
+        check_fidelity_titles(entries, diagnostics) if fidelity.preserves?("titles")
+        check_fidelity_variants(entries, diagnostics) if fidelity.preserves?("variants")
+        check_fidelity_semantics(entries, diagnostics) if fidelity.preserves?("semantics")
+      end
+
+      def check_fidelity_ids(entries, diagnostics)
+        entries.each do |entry|
+          next unless entry.id.to_s.empty?
+
+          diagnostics << error(
+            "projection fidelity violation: entry has no id",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "ids" },
+          )
+        end
+        entries.map(&:id).tally.each do |id, count|
+          next if id.to_s.empty? || count < 2
+
+          diagnostics << error(
+            "projection fidelity violation: entry id #{id.inspect} appears #{count} times",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "ids", "entry" => id, "count" => count },
+            remediation: "keep node identities unique in the OutputModel",
+          )
+        end
+      end
+
+      def check_fidelity_addresses(entries, diagnostics)
+        entries.each do |entry|
+          next unless entry.address.to_s.empty?
+
+          diagnostics << error(
+            "projection fidelity violation: entry #{entry.id.inspect} has no address",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "addresses", "entry" => entry.id },
+          )
+        end
+      end
+
+      def check_fidelity_anchors(entries, nodes, diagnostics)
+        by_id = {}
+        nodes.each { |node| by_id[node.id.to_s] ||= node }
+        entries.each do |entry|
+          node = by_id[entry.id]
+          next unless node
+
+          expected = node.metadata_value("anchor").to_s
+          next if expected.empty?
+
+          actual = entry.attributes["anchor"].to_s
+          actual = entry.attributes[:anchor].to_s if actual.empty?
+          next if actual == expected
+
+          diagnostics << error(
+            "projection fidelity violation: anchor #{expected.inspect} of entry " \
+            "#{entry.id.inspect} was not preserved",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "anchors", "entry" => entry.id,
+                      "anchor" => expected },
+            remediation: "preserve the node's authored anchor in the entry attributes",
+          )
+        end
+      end
+
+      def check_fidelity_links(entries, nodes, diagnostics)
+        references = {}
+        nodes.each do |node|
+          [node.id, node.address, *node.aliases].each do |reference|
+            value = reference.to_s
+            references[value] = true unless value.empty?
+          end
+        end
+        entries.each do |entry|
+          entry.relations.each do |relation|
+            target = relation["target"].to_s
+            next if target.empty? || references.key?(target)
+
+            diagnostics << warning(
+              "projection fidelity violation: relation target #{target.inspect} " \
+              "of entry #{entry.id.inspect} is not in the graph",
+              code: "mxg:projection/fidelity-violation",
+              params: { "dimension" => "links", "entry" => entry.id,
+                        "target" => target },
+              remediation: "select the target node or adjust the fidelity contract",
+            )
+          end
+        end
+      end
+
+      def check_fidelity_titles(entries, diagnostics)
+        entries.each do |entry|
+          next unless entry.title.to_s.empty?
+
+          diagnostics << warning(
+            "projection fidelity violation: entry #{entry.id.inspect} has no title",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "titles", "entry" => entry.id },
+            remediation: "preserve the node title or adjust the fidelity contract",
+          )
+        end
+      end
+
+      def check_fidelity_variants(entries, diagnostics)
+        entries.each do |entry|
+          next unless entry.variant.nil? || entry.variant.empty?
+
+          diagnostics << warning(
+            "projection fidelity violation: entry #{entry.id.inspect} has no variant",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "variants", "entry" => entry.id },
+          )
+        end
+      end
+
+      def check_fidelity_semantics(entries, diagnostics)
+        entries.each do |entry|
+          next unless entry.kind.to_s.empty? || entry.family.to_s.empty?
+
+          diagnostics << error(
+            "projection fidelity violation: entry #{entry.id.inspect} lost its kind/family",
+            code: "mxg:projection/fidelity-violation",
+            params: { "dimension" => "semantics", "entry" => entry.id },
+            remediation: "preserve the node kind and family on the entry",
+          )
+        end
       end
 
       # --- emit ------------------------------------------------------------
@@ -418,10 +682,15 @@ module NextGraph
           end.join("/"),
         }
         VARIANT_FIELDS.each { |field| values[field] = entry.variant_value(field) }
-        template.gsub(/\{([^}]+)\}/) do
+        VariantAxes::ALIASES.each do |alias_key, field|
+          values[alias_key] = values[field]
+        end
+        path = template.gsub(/\{([^}]+)\}/) do
           key = Regexp.last_match(1).to_s
           values[key].to_s
         end
+        # a root entry (no ancestor_path) emits a relative route, not "/slug"
+        path.gsub(%r{\A/+}, "")
       end
 
       def slug(text)
@@ -435,18 +704,19 @@ module NextGraph
         stages = ["select"]
         stages << "compose" if @definition.compose
         stages << "derive" unless Array(@definition.derives).empty?
+        stages << "pin" unless @pins.empty?
         stages << "label" if @definition.label
         stages << "present" unless Array(@definition.present).empty?
         stages << "emit" unless Array(@definition.emits).empty?
         stages
       end
 
-      def lineage_for(output_model)
+      def lineage_for(output_model, pin_reports = [])
         profile_lineage = {}
         @profiles.each do |name, value|
           profile_lineage[name.to_s] = GraphCanonical.value(value)
         end
-        {
+        lineage = {
           "schema_version" => "1",
           "projection" => {
             "name" => @definition.name.to_s,
@@ -468,6 +738,103 @@ module NextGraph
             }
           end,
         }
+        lineage["pins"] = pin_reports unless pin_reports.empty?
+        lineage
+      end
+
+      # --- revision pins (#43) ---------------------------------------------
+
+      # resolve the declared revision pins against the loaded projection
+      # nodes: mismatches/staleness become evaluation diagnostics, and a
+      # resolved (or stale) pin is attached as derived data on its entry.
+      # Formula and vocabulary pins resolve their typed identity against the
+      # payloads the projection nodes carry (the shared RevisionPinResolver);
+      # a pin rejected by #validate_pins is reported there and skipped here
+      def resolve_pins(entries, nodes, diagnostics)
+        pins = @pins.select { |pin| valid_pin?(pin) }
+        return [] if pins.empty?
+
+        resolver = RevisionPinResolver.new(nodes: nodes)
+        entries_by_key = {}
+        entries.each do |entry|
+          entries_by_key[entry.id.to_s] = entry
+          entries_by_key[entry.address.to_s] = entry
+        end
+        pins.map do |pin|
+          resolve_pin_entry(pin, resolver, entries_by_key, diagnostics)
+        end
+      end
+
+      def resolve_pin_entry(pin, resolver, entries_by_key, diagnostics)
+        resolution =
+          begin
+            resolver.resolve(pin)
+          rescue ArgumentError => e
+            diagnostics << error(
+              e.message, code: "mxg:projection/invalid-pin",
+            )
+            return { "status" => "invalid" }
+          end
+        diagnostics << resolution.diagnostic if resolution.diagnostic
+        report = {
+          "pin" => pin_report(resolution.pin),
+          "status" => resolution.status.to_s,
+          "node" => pin_node_report(resolution.node),
+        }.compact
+        entry = pin_entry(resolution.node, entries_by_key)
+        if entry && resolution.status != :unresolved
+          entry.set_derived("revision_pin", report)
+        end
+        report
+      end
+
+      def pin_report(pin)
+        pin.is_a?(RevisionPin) ? pin.to_hash : nil
+      end
+
+      def pin_node_report(node)
+        return nil if node.nil?
+
+        case node
+        when Node
+          { "id" => node.id.to_s, "address" => node.address.to_s,
+            "kind" => node.kind.to_s }
+        when Formula::FormulaNode
+          { "id" => node.id.to_s, "address" => node.address.to_s,
+            "kind" => "formula" }
+        when Formula::VocabularyTier
+          { "kind" => "vocabulary",
+            "vocabulary" => node.vocabulary.to_s,
+            "version" => node.version.to_s }
+        else
+          { "class" => node.class.name.to_s }
+        end
+      end
+
+      def pin_entry(node, entries_by_key)
+        return nil if node.nil?
+
+        keys =
+          case node
+          when Node
+            [node.id.to_s, node.address.to_s]
+          when Formula::FormulaNode
+            [node.id.to_s, node.address.to_s]
+          when Formula::VocabularyTier
+            identity = VocabularyPinIdentity.new(
+              vocabulary: node.vocabulary, version: node.version,
+            )
+            [identity.identity_address, "#{node.vocabulary}@#{node.version}"]
+          else
+            []
+          end
+        keys.each do |key|
+          next if key.empty?
+
+          entry = entries_by_key[key]
+          return entry if entry
+        end
+        nil
       end
     end
   end
