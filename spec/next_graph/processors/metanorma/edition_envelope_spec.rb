@@ -175,10 +175,12 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
   end
 
   it "normalises a leaf whose presentation XML carries repeated edition elements" do
+    # an unknown ext child (the flavor extension) makes the PDFA leaf's
+    # StandardBibData keep its two editions as an array
     path = write("dup_edition.xml", <<~XML)
       <?xml version="1.0" encoding="UTF-8"?>
-      <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" version="3.6.17" schema-version="v2.3.0" flavor="standoc">
-      <bibdata type="standard"><title language="en" type="main">Dup Edition</title><docidentifier type="test">DOC-DUP</docidentifier><edition language="">1</edition><edition language="en">first edition</edition></bibdata>
+      <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" version="3.6.17" schema-version="v2.3.0" flavor="pdfa">
+      <bibdata type="standard"><ext><flavor>ribose</flavor></ext><title language="en" type="main">Dup Edition</title><docidentifier type="test">DOC-DUP</docidentifier><edition language="">1</edition><edition language="en">first edition</edition></bibdata>
       <sections><clause id="_sec_dup" obligation="normative"><title>Section</title><fmt-title depth="1" id="_ft_dup">Section</fmt-title><p id="_p_dup">Body</p></clause></sections>
       </metanorma>
     XML
@@ -187,7 +189,10 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
       entries: entries, xmls: { "dup" => path },
       bibdata: bibdata, stylesheet: "unused", work_dir: dir,
     ).xml
-    root = parse_standoc(xml)
+    NextGraph::MetanormaFlavors.load_document_classes(["pdfa"])
+    root = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
+                                                      .flavor_class("pdfa")
+                                                      .from_xml(xml)
 
     expect(root.bibdata.edition.content).to eq("2.0")
     expect(xml.scan("<edition").length).to eq(1)
