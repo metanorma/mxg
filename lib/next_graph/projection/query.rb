@@ -11,8 +11,7 @@ module NextGraph
       OPERATORS = %w[eq ne in exists prefix contains].freeze
       SIMPLE_FIELDS = %w[id kind title anchor canonical identity.canonical
                          address content_hash metadata].freeze
-      VARIANT_FIELDS = %w[edition locale script language stage amendment
-                          direction].freeze
+      VARIANT_FIELDS = VariantAxes::FIELDS
 
       attribute :field, :string
       attribute :operator, :string, default: "eq"
@@ -30,9 +29,10 @@ module NextGraph
         name = field.to_s
         return true if SIMPLE_FIELDS.include?(name)
         return true if name.start_with?("metadata.") && name.length > "metadata.".length
-        return true if VARIANT_FIELDS.include?(name)
-        return true if name.start_with?("variant.") &&
-                       VARIANT_FIELDS.include?(name.delete_prefix("variant."))
+        return true if VariantAxes.known?(name)
+        if name.start_with?("variant.")
+          return VariantAxes.known?(name.delete_prefix("variant."))
+        end
 
         false
       end
@@ -86,9 +86,11 @@ module NextGraph
           if name.start_with?("metadata.")
             node.metadata_value(name.delete_prefix("metadata."))
           elsif name.start_with?("variant.")
-            node.variant(name.delete_prefix("variant."))
-          elsif VARIANT_FIELDS.include?(name)
-            node.variant(name)
+            field = VariantAxes.canonical_field(name.delete_prefix("variant.")) ||
+                    name.delete_prefix("variant.")
+            node.variant(field)
+          elsif VariantAxes.known?(name)
+            node.variant(VariantAxes.canonical_field(name))
           end
         end
       end
@@ -119,10 +121,26 @@ module NextGraph
       end
 
       def variant_filter
-        VARIANT_FIELDS.each_with_object({}) do |field, filter|
+        filter = VARIANT_FIELDS.each_with_object({}) do |field, map|
           value = public_send(field).to_s
+          map[field] = value unless value.empty?
+        end
+        VariantAxes::ALIASES.each_key do |alias_key|
+          field = VariantAxes::ALIASES[alias_key]
+          next if filter.key?(field)
+
+          value = framework_value(alias_key).to_s
           filter[field] = value unless value.empty?
         end
+        filter
+      end
+
+      # a query key not declared as an attribute (a variant-axis alias such
+      # as amendment_state) survives through the framework serialization;
+      # read it through the framework's own to_hash
+      def framework_value(key)
+        hash = to_hash
+        hash[key.to_s]
       end
 
       def matches?(node, effective_variant: {})
@@ -132,7 +150,10 @@ module NextGraph
         return false unless metadata_matches?(node)
         return false unless predicates.all? { |predicate| predicate.matches?(node) }
         return false unless ancestor_kinds_match?(node)
-        return false if depth && node.level > depth
+        # depth is the maximum ancestor depth (the number of edges from the
+        # root), matching the corpus view-query semantics: depth 3 on the
+        # publication -> edition -> part -> clause spine includes the clause
+        return false if depth && node.ancestors.size > depth
 
         true
       end
@@ -154,7 +175,8 @@ module NextGraph
 
       def variant_matches?(node, filter)
         filter.all? do |field, expected|
-          node.variant(field).to_s == expected.to_s
+          canonical = VariantAxes.canonical_field(field) || field.to_s
+          node.variant(canonical).to_s == expected.to_s
         end
       end
 

@@ -1,0 +1,43 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::Compose
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::Compose {
+  definition "The compose stage: ordered spine traversal, include/exclude kinds, derived context (ancestors / address / title) and subtree collapse."
+
+  attribute order {
+    type String
+    default = "source"
+  }
+
+  attribute context {
+    type Boolean
+    default = true
+  }
+
+  attribute include_kinds {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute exclude_kinds {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute collapse_kinds {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  mapping key_value {
+    map "order" order
+    map "context" context
+    map "include_kinds" include_kinds
+    map "exclude_kinds" exclude_kinds
+    map "collapse_kinds" collapse_kinds
+  }
+}

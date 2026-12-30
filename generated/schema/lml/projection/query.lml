@@ -1,0 +1,61 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::Query
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::Query {
+  definition "The typed query model behind select: node kind, identity set, ancestry/depth, metadata, predicates and variant predicates."
+
+  attribute kind, String
+
+  attribute ids {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute ancestor_kinds {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute depth, Integer
+
+  attribute metadata, Hash
+
+  attribute predicates {
+    type Projection::Predicate
+    cardinality 0..n
+    default = []
+  }
+
+  attribute edition, String
+
+  attribute locale, String
+
+  attribute script, String
+
+  attribute language, String
+
+  attribute stage, String
+
+  attribute amendment, String
+
+  attribute direction, String
+
+  mapping key_value {
+    map "kind" kind
+    map "ids" ids
+    map "ancestor_kinds" ancestor_kinds
+    map "depth" depth
+    map "metadata" metadata
+    map "predicates" predicates
+    map "edition" edition
+    map "locale" locale
+    map "script" script
+    map "language" language
+    map "stage" stage
+    map "amendment" amendment
+    map "direction" direction
+  }
+}

@@ -1,0 +1,105 @@
+// Generated from the lutaml-model declaration NextGraph::Config::File
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::File {
+  definition "One config file — input.yml, processes.yml, output.yml, or a deliverable/output file: any subset of the declarations, plus `include:` references to other config files that compose into this one."
+
+  attribute schema_version, String
+
+  attribute id, String
+
+  attribute strict, Boolean
+
+  includes: String [0..n] {
+    definition "Config files composed into this one (relative to this file): maps merge, lists append."
+  }
+
+  attribute source_root, String
+
+  attribute data_sources {
+    type Config::DataSource
+    cardinality 0..n
+  }
+
+  attribute components {
+    type Config::Component
+    cardinality 0..n
+  }
+
+  attribute expansions {
+    type Config::Expansion
+    cardinality 0..n
+  }
+
+  attribute models {
+    type Config::Model
+    cardinality 0..n
+  }
+
+  attribute processes {
+    type Config::Process
+    cardinality 0..n
+  }
+
+  attribute outputs {
+    type Config::Output
+    cardinality 0..n
+  }
+
+  attribute views {
+    type Config::View
+    cardinality 0..n
+  }
+
+  attribute layouts {
+    type Config::Layout
+    cardinality 0..n
+  }
+
+  attribute profiles {
+    type Config::Profile
+    cardinality 0..n
+  }
+
+  attribute site, Config::Site
+
+  attribute variants, Hash
+
+  attribute parameters {
+    type Projection::Parameter
+    cardinality 0..n
+  }
+
+  attribute transforms {
+    type Projection::TransformDeclaration
+    cardinality 0..n
+  }
+
+  attribute projections {
+    type Projection::Definition
+    cardinality 0..n
+  }
+
+  mapping key_value {
+    map "schema_version" schema_version
+    map "id" id
+    map "strict" strict
+    map "include" includes
+    map "source_root" source_root
+    map "data_sources" data_sources
+    map "components" components
+    map "expansions" expansions
+    map "models" models
+    map "processes" processes
+    map "outputs" outputs
+    map "views" views
+    map "layouts" layouts
+    map "profiles" profiles
+    map "site" site
+    map "variants" variants
+    map "parameters" parameters
+    map "transforms" transforms
+    map "projections" projections
+  }
+}

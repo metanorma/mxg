@@ -1,0 +1,724 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://metanorma.org/schema/next-graph/processes.schema.json",
+  "title": "Metanorma collection workflow — processes (processes.yml)",
+  "description": "The workflow over the normalized graph: the model graph (`models:` — the targets the workflow produces, each with its kind; the data-source models are declared in input.yml: id = target name, kind + location), the process steps (Graph Process interface: id, processor, method, input, args, output), reusable components and expansions.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1"
+    },
+    "id": {
+      "$ref": "#/$defs/id"
+    },
+    "strict": {
+      "type": "boolean"
+    },
+    "include": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Config files composed into this one (relative to this file): maps merge, lists append."
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/model_node"
+      }
+    },
+    "processes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/process"
+      }
+    },
+    "components": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/component"
+      }
+    },
+    "expansions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/expansion"
+      }
+    },
+    "views": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "layouts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/layout"
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile"
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "transforms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/transform"
+      }
+    },
+    "projections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/projection"
+      }
+    },
+    "site": {
+      "$ref": "#/$defs/site"
+    },
+    "variants": {
+      "$ref": "#/$defs/variant"
+    }
+  },
+  "$defs": {
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/port_declaration"
+          }
+        },
+        "outputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_node"
+          }
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/process"
+          }
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "description": "A reusable graph component — a parameterized subgraph with typed input ports, local models and processes, and named output ports that point at local target names."
+    },
+    "compose": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "order": {
+          "type": "string"
+        },
+        "context": {
+          "type": "boolean"
+        },
+        "include_kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exclude_kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "collapse_kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "The compose stage: ordered spine traversal, include/exclude kinds, derived context (ancestors / address / title) and subtree collapse."
+    },
+    "emit": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "layout": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "path_template": {
+          "type": "string"
+        }
+      },
+      "description": "The emit stage: artifact kind + layout + destination (+ optional profile and path template); one emit per artifact kind emitted from the same entries."
+    },
+    "expansion": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "component": {
+          "$ref": "#/$defs/id"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "bind": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "component"
+      ],
+      "description": "An expansion of a component over member descriptor ids. For each member, an instance id equals the member id; component input ports bind either from shared `bind` values or from child targets `<member>/<port>`."
+    },
+    "fidelity": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "preserves": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allows": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "description": "A projection's fidelity contract: what node identities, anchors, links, text and semantics it preserves, and what reshaping it allows — parity is declared rather than assumed."
+    },
+    "id": {
+      "type": "string"
+    },
+    "input_map": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/target_ref"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/target_ref"
+            }
+          }
+        ]
+      }
+    },
+    "kind_ref": {
+      "description": "A kind reference — the model type of the node: {family}:{type} optional +{syntax} (a file model, e.g. file:metanorma+xml, file:liquid+adoc = a liquid template over the adoc syntax, file:yaml), optional @version for model families (metanorma:document@1); or a URL/path to a user-defined LML model.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$"
+        },
+        {
+          "type": "string",
+          "pattern": "^(https?://|/|\\.)"
+        }
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "strategy": {
+          "type": "string"
+        },
+        "group_by": {
+          "type": "string"
+        },
+        "path_template": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "A layout declaration of the composed build spec (#15): the strategy mapping view entries to output envelopes (one-entry-per-route, one-entry-per-file, grouped, single-publication) and its path template."
+    },
+    "method_name": {
+      "description": "A method of the processor (compile, parse, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "model_node": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind_ref"
+        },
+        "attributes": {
+          "type": "object"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/model_node"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "description": "A model node of processes.yml `models:` — the produced target and its kind, optionally with nested child targets."
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "description": "string | integer | boolean | enum | variant"
+        },
+        "default": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "A typed projection parameter (#22): a name, a type (string | integer | boolean | enum | variant), an optional default and enum constraints."
+    },
+    "port_declaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/kind_ref"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/kind_ref"
+              }
+            }
+          ]
+        },
+        "optional": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "predicate": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "field": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "A typed predicate over a node field or metadata (`metadata.<key>`, `variant.<field>`, id, kind, title, address, …). No arbitrary expression language: field + operator + value(s)."
+    },
+    "process": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "processor": {
+          "$ref": "#/$defs/processor_name"
+        },
+        "method": {
+          "$ref": "#/$defs/method_name"
+        },
+        "input": {
+          "$ref": "#/$defs/input_map"
+        },
+        "args": {
+          "type": "object"
+        },
+        "output": {
+          "$ref": "#/$defs/target_ref"
+        }
+      },
+      "required": [
+        "id",
+        "processor",
+        "method",
+        "output"
+      ],
+      "description": "A workflow step of processes.yml `processes:` — its own id, the processor and method it calls, the targets its input ports require, its args, and the target its `output` names."
+    },
+    "processor_name": {
+      "description": "A processor name — the tool (metanorma, ceradoc, lutaml, …).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "options": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "A profile reference of the composed build spec (#15): the profile name, kind (site / theme / pdf / document), version, source and options."
+    },
+    "profile_binding": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "profile": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "style": {
+          "type": "string"
+        }
+      },
+      "description": "A profile binding: a profile reference for label (LADL label style) or present (presentation profile per output kind)."
+    },
+    "projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/parameter"
+          }
+        },
+        "select": {
+          "$ref": "#/$defs/query"
+        },
+        "compose": {
+          "$ref": "#/$defs/compose"
+        },
+        "derive": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/transform"
+          }
+        },
+        "label": {
+          "$ref": "#/$defs/profile_binding"
+        },
+        "present": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/profile_binding"
+          }
+        },
+        "emit": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/emit"
+          }
+        },
+        "fidelity": {
+          "$ref": "#/$defs/fidelity"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "The projection language definition: select → compose → derive → label → present → emit."
+    },
+    "query": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ancestor_kinds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "predicates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/predicate"
+          }
+        },
+        "edition": {
+          "type": "string"
+        },
+        "locale": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "amendment": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string"
+        }
+      },
+      "description": "The typed query model behind select: node kind, identity set, ancestry/depth, metadata, predicates and variant predicates."
+    },
+    "redirect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "description": "A static redirect of the site block: from → to with status."
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "type": "string"
+        },
+        "base_path": {
+          "type": "string"
+        },
+        "start_route": {
+          "type": "string"
+        },
+        "routing_policy": {
+          "type": "object"
+        },
+        "redirects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/redirect"
+          }
+        },
+        "nav_override": {
+          "type": "string"
+        },
+        "search": {
+          "type": "object"
+        },
+        "feeds": {
+          "type": "object"
+        },
+        "metadata": {
+          "type": "object"
+        },
+        "edit_url": {
+          "type": "string"
+        }
+      },
+      "description": "The site block of the composed build spec (#15): base URL, start route, routing policy, redirects, metadata and search settings."
+    },
+    "target_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A target — a model node id: a data-source model declared in input.yml (id, kind, location) or a target a step produces (its `output`, declared in models: with its kind), or an expansion token ($in.<port>, $expansion.<id>.<port>)."
+    },
+    "transform": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "A named registered transform declaration (derive stage): the transform name and its typed parameters (validated against the transform's parameter schema)."
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "edition": {
+          "type": "string"
+        },
+        "locale": {
+          "type": "string"
+        },
+        "script": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "amendment": {
+          "type": "string"
+        },
+        "amendment_state": {
+          "type": "string"
+        },
+        "direction": {
+          "type": "string"
+        }
+      },
+      "description": "Variant axes (edition, locale, script, language, stage, amendment/amendment_state, direction)."
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "query": {
+          "type": "object",
+          "description": "The typed node query (kind, ids, ancestor_kinds, depth, predicates, variant fields)."
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "description": "A view declaration of the composed build spec (#15): a named typed query over the collection graph (the rendering configuration's view)."
+    }
+  }
+}

@@ -1,0 +1,65 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::Definition
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::Definition {
+  definition "The projection language definition: select → compose → derive → label → present → emit."
+
+  attribute schema_version {
+    type String
+    default = "1"
+  }
+
+  attribute name {
+    type String
+    cardinality 1
+  }
+
+  attribute description, String
+
+  attribute parameters {
+    type Projection::Parameter
+    cardinality 0..n
+    default = []
+  }
+
+  attribute select, Projection::Query
+
+  attribute compose, Projection::Compose
+
+  attribute derives {
+    type Projection::TransformDeclaration
+    cardinality 0..n
+    default = []
+  }
+
+  attribute label, Projection::ProfileBinding
+
+  attribute present {
+    type Projection::ProfileBinding
+    cardinality 0..n
+    default = []
+  }
+
+  attribute emits {
+    type Projection::Emit
+    cardinality 0..n
+    default = []
+  }
+
+  attribute fidelity, Projection::Fidelity
+
+  mapping key_value {
+    map "schema_version" schema_version
+    map "name" name
+    map "description" description
+    map "parameters" parameters
+    map "select" select
+    map "compose" compose
+    map "derive" derives
+    map "label" label
+    map "present" present
+    map "emit" emits
+    map "fidelity" fidelity
+  }
+}

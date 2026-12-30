@@ -22,16 +22,23 @@ module NextGraph
       @serializer = serializer
     end
 
-    # the serializer object for an OutputModel (the registered factory)
-    def build_serializer(model, asset_files: {})
-      return nil unless @serializer
+    # the serializer object for an OutputModel (the registered factory, or
+    # the OutputModel → serializer registry binding for this kind)
+    def build_serializer(model, asset_files: {}, **options)
+      if @serializer
+        return call_serializer(@serializer, model, asset_files, options)
+      end
 
-      @serializer.call(model, asset_files)
+      registration = OutputModels::SerializerRegistry.for_artifact_kind(@name)
+      return nil unless registration
+
+      registration.build(model, asset_files: asset_files, **options)
     end
 
     # render the OutputModel to emitted bytes/files through the serializer
-    def emit(model, asset_files: {})
-      serializer = build_serializer(model, asset_files: asset_files) or
+    def emit(model, asset_files: {}, **options)
+      serializer = build_serializer(model, asset_files: asset_files,
+                                    **options) or
         raise GraphActionError,
               "artifact kind #{@name.inspect} has no registered serializer"
       serializer.emit
@@ -53,6 +60,24 @@ module NextGraph
         "description" => @description,
       }.compact
     end
+
+    private
+
+    # serializers registered directly on the kind keep the two-argument
+    # (model, asset_files) contract; option-carrying factories accept the
+    # options hash as a third argument
+    def call_serializer(factory, model, asset_files, options)
+      return factory.call(model, asset_files) if options.empty?
+
+      arity = factory.parameters.count do |kind, _|
+        kind == :req || kind == :opt
+      end
+      if arity <= 2
+        factory.call(model, asset_files.merge(options))
+      else
+        factory.call(model, asset_files, options)
+      end
+    end
   end
 
   # The artifact-kind registry (#28): the registered artifact kinds, looked
@@ -72,11 +97,6 @@ module NextGraph
             serializer_name: "Metanorma::Document::SiteModel::SpaSerializer",
             action_name: "NextGraph::MetanormaCollectionSite",
             description: "The SPA site bundle: index shell, routes, data chunks, search, redirects",
-            serializer: lambda do |model, asset_files|
-              Metanorma::Document::SiteModel::SpaSerializer.new(
-                model, asset_files: asset_files
-              )
-            end,
           ),
           "site-static" => ArtifactKind.new(
             name: "site-static",
@@ -86,11 +106,6 @@ module NextGraph
             serializer_name: "Metanorma::Document::SiteModel::StaticSerializer",
             action_name: "NextGraph::MetanormaCollectionSite",
             description: "The static site: one self-contained HTML page per route",
-            serializer: lambda do |model, asset_files|
-              Metanorma::Document::SiteModel::StaticSerializer.new(
-                model, asset_files: asset_files
-              )
-            end,
           ),
           "pdf" => ArtifactKind.new(
             name: "pdf",

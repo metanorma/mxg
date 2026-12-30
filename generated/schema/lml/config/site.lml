@@ -1,0 +1,43 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Site
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Site {
+  definition "The site block of the composed build spec (#15): base URL, start route, routing policy, redirects, metadata and search settings."
+
+  attribute base_url, String
+
+  attribute base_path, String
+
+  attribute start_route, String
+
+  attribute routing_policy, Hash
+
+  attribute redirects {
+    type Config::Redirect
+    cardinality 0..n
+  }
+
+  attribute nav_override, String
+
+  attribute search, Hash
+
+  attribute feeds, Hash
+
+  attribute metadata, Hash
+
+  attribute edit_url, String
+
+  mapping key_value {
+    map "base_url" base_url
+    map "base_path" base_path
+    map "start_route" start_route
+    map "routing_policy" routing_policy
+    map "redirects" redirects
+    map "nav_override" nav_override
+    map "search" search
+    map "feeds" feeds
+    map "metadata" metadata
+    map "edit_url" edit_url
+  }
+}

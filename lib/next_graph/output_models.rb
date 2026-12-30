@@ -20,6 +20,19 @@ module NextGraph
       @model_kinds.include?(kind.to_s)
     end
 
+    # the OutputModel → serializer registry bindings for this OutputModel
+    def serializer_registrations
+      OutputModels.serializers_for(name)
+    end
+
+    def serializer_for(format = nil)
+      OutputModels.serializer_for(name, format)
+    end
+
+    def build_serializer(format = nil, model: nil, **options)
+      OutputModels.build_serializer(name, format, model: model, **options)
+    end
+
     def report
       {
         "name" => @name,
@@ -55,6 +68,7 @@ module NextGraph
                          "envelope rendered through the profile's XSL",
             model_kinds: %w[file:metanorma+pdf],
             serializers: %w[
+              Metanorma::Document::SiteModel::PdfSerializer
               NextGraph::MetanormaCollectionPdf
               NextGraph::MetanormaProcessor::EditionEnvelope
               NextGraph::MetanormaProcessor::DocumentPdf
@@ -66,6 +80,7 @@ module NextGraph
             model_kinds: %w[file:metanorma+html file:metanorma+xml
                             metanorma:document-set@1 metanorma:html-set@1],
             serializers: %w[
+              Metanorma::Document::SiteModel::DocumentSerializer
               NextGraph::MetanormaHtml
               NextGraph::MetanormaCompileDocuments
             ],
@@ -74,30 +89,39 @@ module NextGraph
             name: "CollectionGraphModel",
             description: "The collection graph — the semantic model the projections read",
             model_kinds: %w[metanorma:collection-graph@1],
-            serializers: [],
+            serializers: %w[NextGraph::OutputModels::CollectionGraphSerializer],
           ),
           "SchemaPayloadModel" => OutputModelDefinition.new(
             name: "SchemaPayloadModel",
             description: "EXPRESS schema schema/site payloads",
             model_kinds: %w[express:plain-schema-set@1 express:schema-manifest@1],
-            serializers: %w[NextGraph::ExpressirExport],
+            serializers: %w[
+              NextGraph::OutputModels::SchemaPayloadSerializer
+              NextGraph::ExpressirExport
+            ],
           ),
           "VocabularyModel" => OutputModelDefinition.new(
             name: "VocabularyModel",
             description: "Glossarist concept / vocabulary payloads",
             model_kinds: %w[glossarist:managed-concept@3 glossarist:concept@3],
-            serializers: %w[NextGraph::GlossaristConcepts],
+            serializers: %w[
+              NextGraph::OutputModels::VocabularySerializer
+              NextGraph::GlossaristConcepts
+            ],
           ),
           "DiagnosticsModel" => OutputModelDefinition.new(
             name: "DiagnosticsModel",
             description: "Typed diagnostics rendered as text, JSON, SARIF or HTML",
-            serializers: %w[NextGraph::GraphDiagnosticReport],
+            serializers: %w[
+              NextGraph::OutputModels::DiagnosticsSerializer
+              NextGraph::GraphDiagnosticReport
+            ],
           ),
           "ProjectionOutputModel" => OutputModelDefinition.new(
             name: "ProjectionOutputModel",
             description: "The projection evaluator's OutputModel: selected entries, emitted " \
                          "artifact kinds, label/presentation bindings and fidelity contract",
-            serializers: [],
+            serializers: %w[NextGraph::OutputModels::ProjectionPayloadSerializer],
           ),
         }
       end
@@ -124,3 +148,5 @@ module NextGraph
     end
   end
 end
+
+require_relative "output_models/serializer_registry"

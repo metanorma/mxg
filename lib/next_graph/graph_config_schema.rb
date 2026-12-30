@@ -7,7 +7,15 @@ module NextGraph
   # unknown keys, missing required keys, wrong value kinds and unsupported
   # schema versions as positioned GraphDiagnostic instances (mxg:config/*).
   # The allowed keys mirror the Config classes (lib/next_graph/config/) and
-  # the generated JSON schemas (schemas/*.schema.json).
+  # the generated JSON schemas.
+  #
+  # Additively, the generated JSON Schema (NextGraph::LmlSchemaGenerator) and
+  # its schema_version compatibility policy (LmlSchemaVersionPolicy) validate
+  # the same document: version mismatches emit mxg:schema/* diagnostics with
+  # the YAML origin, and structural violations the legacy checker does not
+  # cover (patterns, minimum lengths/items, generated model rules) emit
+  # mxg:schema/* without duplicating a diagnostic already reported at the same
+  # position.
   class GraphConfigSchema
     ROOT_KEYS = %w[
       schema_version id include source_root data_sources components
@@ -37,7 +45,7 @@ module NextGraph
     ].freeze
 
     VARIANT_KEYS = %w[
-      edition locale script language stage amendment direction
+      edition locale script language stage amendment amendment_state direction
     ].freeze
 
     REQUIRED_KEYS = {
@@ -68,11 +76,38 @@ module NextGraph
         @diagnostics = []
         root = parse_root
         check_root(root) if root
+        append_generated_diagnostics
         @diagnostics
       end
     end
 
     private
+
+    # The generated schema + version policy hook: additive to the legacy
+    # checks above, with positioned diagnostics from the same YAML text.
+    def append_generated_diagnostics
+      loaded = load_document
+      return unless loaded.is_a?(Hash)
+
+      document = LmlSchemaValidator.document_for(loaded)
+      existing_positions = @diagnostics.map(&:position)
+      LmlSchemaValidator.version_diagnostics(
+        loaded, path: @path, text: @text, document: document
+      ).each { |diagnostic| @diagnostics << diagnostic }
+      LmlSchemaValidator.structural_diagnostics(
+        loaded, path: @path, text: @text, document: document
+      ).each do |diagnostic|
+        next if existing_positions.include?(diagnostic.position)
+
+        @diagnostics << diagnostic
+      end
+    end
+
+    def load_document
+      Psych.safe_load(@text, aliases: false)
+    rescue Psych::Exception
+      nil
+    end
 
     def parse_root
       Psych.parse(@text)&.root

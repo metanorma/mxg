@@ -244,11 +244,14 @@
         "amendment": {
           "type": "string"
         },
+        "amendment_state": {
+          "type": "string"
+        },
         "direction": {
           "type": "string"
         }
       },
-      "description": "Variant axes (edition, locale, script, language, stage, amendment, direction)."
+      "description": "Variant axes (edition, locale, script, language, stage, amendment/amendment_state, direction)."
     },
     "parameter": {
       "type": "object",
@@ -262,7 +265,7 @@
         },
         "type": {
           "type": "string",
-          "description": "string | integer | boolean | enum"
+          "description": "string | integer | boolean | enum | variant"
         },
         "default": {
           "type": "string"

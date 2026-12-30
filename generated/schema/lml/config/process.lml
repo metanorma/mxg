@@ -1,0 +1,42 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Process
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Process {
+  definition "A workflow step of processes.yml `processes:` — its own id, the processor and method it calls, the targets its input ports require, its args, and the target its `output` names."
+
+  attribute id {
+    type String
+    cardinality 1
+  }
+
+  attribute processor {
+    type String
+    cardinality 1
+    pattern /^[a-z][a-z0-9-]*$/
+  }
+
+  attribute processor_method {
+    type String
+    cardinality 1
+    pattern /^[a-z][a-z0-9-]*$/
+  }
+
+  attribute input, Hash
+
+  attribute args, Hash
+
+  attribute output {
+    type String
+    cardinality 1
+  }
+
+  mapping key_value {
+    map "id" id
+    map "processor" processor
+    map "method" processor_method
+    map "input" input
+    map "args" args
+    map "output" output
+  }
+}

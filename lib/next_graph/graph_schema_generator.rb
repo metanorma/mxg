@@ -385,11 +385,11 @@ module NextGraph
       end
 
       def variant_def
-        properties = %w[edition locale script language stage amendment direction]
+        properties = %w[edition locale script language stage amendment amendment_state direction]
                      .each_with_object({}) { |field, map| map[field] = string_prop }
         object_def(
           properties,
-          description: "Variant axes (edition, locale, script, language, stage, amendment, direction).",
+          description: "Variant axes (edition, locale, script, language, stage, amendment/amendment_state, direction).",
         )
       end
 
@@ -397,7 +397,7 @@ module NextGraph
         object_def(
           {
             "name" => string_prop,
-            "type" => string_prop("string | integer | boolean | enum"),
+            "type" => string_prop("string | integer | boolean | enum | variant"),
             "default" => string_prop,
             "values" => {
               "type" => "array",
