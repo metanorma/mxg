@@ -260,11 +260,51 @@ The plugin model sources and their document blocks:
 | asyncapi | `[asyncapi,path=…]` | AsyncAPI document | `asyncapi.document` |
 | glossarist | `[glossarist,…]`, `glossarist::render[]` | Glossarist concepts | `glossarist.concepts` |
 | plantuml | `[plantuml]`, `plantuml_image::…[]` | PlantUML diagram | `plantuml.diagram` |
+| etassia | `[plantuml]`, `[sirena]`, `plantuml_image::…[]` | PlantUML / Sirena diagram (SVG) | `etassia.render` |
 
 The `metanorma-plugin-*` processors are rewritten as graph processes in this
 framework: each block/macro is a processor method (above: `processor` +
 `method`) with `input` → `args` → `output`; its Liquid template is a
 `template` output.
+
+### Plugin subsystem — `lib/next_graph/plugins/`
+
+The plugin features live in mxg, not in the `metanorma-plugin-*` gems. Each
+model/tool family is one plugin under `lib/next_graph/plugins/`:
+
+```
+lib/next_graph/plugins.rb              # NextGraph::Plugins: registry, Context,
+                                       #   single ceradoc before_parse/after_parse
+                                       #   hook pair (Plugins.install!)
+lib/next_graph/plugins/plugin.rb       # Plugin base class
+lib/next_graph/plugins/context.rb      # per-parse Context (base_dir, docfile,
+                                       #   shared attributes, state(plugin))
+lib/next_graph/plugins/registry.rb     # Registry over FAMILIES
+lib/next_graph/plugins/<family>.rb     # family class < Plugin
+lib/next_graph/plugins/<family>/...    # pure family implementation
+```
+
+A family subclasses `NextGraph::Plugins::Plugin`, declares
+`plugin_name`/`processor_names`, and overrides:
+
+- `preprocess_source(text, context)` — rewrite the source before ceradoc
+  parses it (expands the plugin's own directive grammar into AsciiDoc);
+- `postprocess_core(core, context)` — transform the parsed CoreModel
+  (typed inline expansion, e.g. LutaML model references).
+
+`Plugins.install!` registers one `before_parse` and one final `after_parse`
+ceradoc hook; the registry runs every family in `FAMILIES` order (families
+with a lower `priority` run first). Parse entry points wrap their parse in
+`Plugins.with_context(base_dir:, docfile:)` so the hooks run with the source
+context (the Metanorma document builder's source context is picked up
+automatically); a driver that resolves includes after the parse passes
+`defer_postprocess: true` and runs the final pass with
+`Plugins.postprocess_core(core, :asciidoc, final: true)`. Plugin code never loads
+Asciidoctor and never parses document syntax itself: ceradoc owns the
+document grammar; the plugin only expands its own directives and returns
+typed model data. Families reuse pure engine libraries (lutaml-model,
+lutaml-openapi, glossarist, …) directly, without the legacy Asciidoctor
+extension wrappers.
 
 Any of these can itself be a data source — `{id, file, kind}` with the
 kind reference (`kind: file:yaml`, `kind: ladl:label-style@1`,
@@ -738,6 +778,301 @@ the SMOL "all parts"
 deliverable needs descriptors for parts 44–51 (the legacy manifest files are
 no longer read).
 
+## Flavor packages (v1)
+
+A flavor or taste is a data package rooted at a directory carrying a v1
+`flavor.yaml` manifest (`NextGraph::FlavorPackage`, alias `FlavorManifest`,
+`lib/next_graph/flavor_package.rb`). The payload layout:
+
+```
+flavor.yaml            manifest: identity, capability, declaration paths, provenance
+inputs/                per-format syntax bindings
+model/                 composition + component declarations
+validation/            model rules
+ladl/                  label-style profiles (.lml) + selection.yaml
+presentation/          presentation profile
+i18n.yaml              locale table index (i18n/<locale>.yaml)
+boilerplate/           normative boilerplate + index.yaml
+outputs/{site,theme,docx,sts,pdf,epub}/  profiles + assets
+assets/                publisher assets (logos, ...)
+```
+
+The manifest declares `schema_version: "1"`, `id`, `version`, `name`,
+`authors`, `license`, `lifecycle` (`draft|experimental|active|deprecated|archived`),
+`capabilities`, `declarations` (paths relative to the package root:
+`inputs`, `model`, `validation`, `ladl`, `label_selection`, `presentation`,
+`i18n`, `boilerplate`, `site`, `theme`, `docx`, `sts`, `pdf`, `epub`,
+`assets`, and `labels` — label-style profiles `{name, path, extends}`),
+`branding` (the publisher `name`, `abbreviation` and `logo` asset path
+relative to the package root — #58) and `provenance` (`source`, `gem`,
+`version`, `repository`, `revision`, `path`).
+`FlavorPackage#validation_diagnostics` / `#validate!` check the required
+fields, lifecycle and capability names, label `extends` references, the
+branding block (`branding.name`, `branding.abbreviation`, `branding.logo`
+existence) and that every declared path exists relative to the package
+root; failures raise `FlavorPackageError` (`mxg:flavor/*`).
+`FlavorPackage#declaration_values` exposes the declarations and branding as
+a `FlavorPrecedence` layer (`branding.abbreviation`, `branding.logo`, …).
+
+**Loading and discovery** (`lib/next_graph/flavor_package_loader.rb`,
+`NextGraph::FlavorPackageLoader`): load by explicit path (package directory
+or `flavor.yaml`), by config profile reference (`source: flavor` /
+`source: metanorma-taste` with options `flavor`/`taste`, `data_dir`/`dir` or
+`path`, accepting `Config::Profile` or a Metanorma `ProfileReference`), or by
+string reference (`flavor:iho`, `taste:elf`, `path:...`). `discover(id)`
+scans configured roots and gem `data/*/flavor.yaml` manifests and matches the
+manifest's own `id`, not the directory name. `MetanormaFlavors.load_profiles`
+/ `require_flavor` register discovered packages for the engine and keep the
+gem-require fallback for flavors whose gem still ships only the Ruby shim.
+
+**Precedence** (`lib/next_graph/flavor_precedence.rb`,
+`NextGraph::FlavorPrecedence`): engine < flavor < taste < document <
+invocation. A higher layer always wins; an undeclared key falls through to
+the next lower layer; nested keys resolve by dotted path (`site.title`); a
+`FlavorPackage` contributes its declaration paths as a layer.
+
+**Package data (#21)**: label-style selection is data (`ladl/selection.yaml`,
+`NextGraph::FlavorLabelSelection`), i18n tables are indexed by `i18n.yaml`
+(`NextGraph::FlavorLocaleIndex`) and normative boilerplate by
+`boilerplate/index.yaml`; locale index paths resolve relative to the package
+root with a default-locale fallback. The IHO Ruby shims read `data/iho` for
+label style, i18n and boilerplate with the legacy `lib/` files as fallback.
+Reference packages: `metanorma-iho` `data/iho/flavor.yaml` and
+`metanorma-iso` `data/iso/flavor.yaml`. The full shape is SPEC.md Part 4.
+
+**Publisher branding (#58)**: a package's `branding:` block declares the
+publisher name, abbreviation and logo asset in the flavor's own package data
+(IHO `outputs/theme/assets/iho-logo.svg`, ISO
+`outputs/theme/assets/iso-logo.svg`, OIML `assets/oiml-logo_icon-light.svg`);
+generated output resolves the publisher logo from the flavor package (the
+theme's logo-file lookup reads the package assets), never from an external
+SDO logo database, and a document-supplied logo (bibdata) may override the
+flavor default. Resolving `publisher_logo` in generated HTML/STS output
+belongs to the OIML/IHO flavor gems (#58); the runner-side package data,
+branding block and precedence layer live here.
+
+**Package-only proof and remaining gaps (#34)**. `spec/next_graph/flavor_package_only_spec.rb`
+copies the IHO and ISO packages into a directory tree with no flavor gem
+source and proves that the theme, assets, label profiles and selection,
+i18n, boilerplate, site/presentation profiles and branding logo load,
+validate, discover by manifest id and resolve through a rendering
+configuration's `source: flavor` profile from that copy alone. The OIML
+package spec proves the same theme/branding surface. Remaining gaps: both
+packages' PDF profiles (`outputs/pdf/pdf.xsl` for ISO, `pdf.xsl` for IHO)
+still `xsl:import` their stylesheet from the gem's `lib/isodoc/<flavor>/`
+tree, and the ISO DOCX template data stays under the gem's
+`data/iso-dis/` beside the package (declared `docx: ../../data/iso-dis`).
+
+**Fleet conversion roster (#34/#51)**: `flavor-roster.yml` (validated by
+`NextGraph::FlavorRoster`, `lib/next_graph/flavor_roster.rb`) lists every
+flavor and taste target in the agreed conversion order with its status
+(`reference`, `in_progress`, `planned`), owning gem, package directory,
+manifest path and capabilities. The roster is data: validation checks the
+conversion order covers every target exactly once, every taste names a
+declared base flavor, and every started target declares its package
+manifest; `FlavorRoster.load(path)` reports malformed files as
+`FlavorPackageError` (or `mxg:flavor/*` diagnostics).
+
+## TypeScript bindings and multi-runtime parity (#48)
+
+`NextGraph::TsBindings` (`lib/next_graph/ts_bindings.rb`,
+`lib/next_graph/ts_bindings/`) generates deterministic TypeScript model
+bindings and runtime validators from the LML SSOT JSON Schemas
+(`generated/schema/json/*.schema.json`, produced by `LmlSchemaGenerator`,
+falling back to `schemas/*.schema.json` when absent).
+`script/generate_ts_bindings.rb [--check]` writes and checks
+`bindings/typescript/`: one `<schema>.ts` per schema (interfaces/type
+aliases plus `validateDocument` returning typed `mxg:schema/*` diagnostics),
+`runtime.ts` (canonical JSON + SHA-256 matching `GraphCanonical`, schema
+validation helpers, the node-family and artifact-kind registries injected
+from Ruby, and the portable projection evaluator), `contract_cli.ts` and
+`index.ts`.
+
+`NextGraph::ProjectionContract` (`lib/next_graph/projection_contract.rb`)
+is the runtime-neutral projection evaluation contract: a portable `Bundle`
+(projection definition, collection graph, parameters, profiles) evaluated by
+Ruby's `Projection::Evaluator` and by the generated TypeScript runtime; both
+return the same OutputModel report, canonical checksum and diagnostic codes.
+`NextGraph::TsBindings::Parity` runs the same bundle under `node` and
+compares canonical JSON; `Parity#verify!` raises
+`mxg:parity/runtime-mismatch` on a mismatch. Pilot fixtures live under
+`spec/next_graph/fixtures/ts_bindings/` and cover variant bindings,
+compose/collapse, the amendment fold/kind index, duplicate routes and
+diagnostics. TypeScript is the first runtime; Python/Rust bindings remain
+open.
+
+The contract also defines a portable serialized-output surface so byte
+parity is checked, not just AST parity. `ProjectionContract::Serializer`
+(Ruby) and `serializeOutputModel`/`serializeOutputModelFiles` (TypeScript)
+emit the same deterministic files: `output-model.json` (canonical JSON of
+the OutputModel), `routes.jsonl` (one canonical JSON route record per
+emission/route) and `site-pages/<route path>` (deterministic minimal HTML
+pages for `site-*` emissions), plus a manifest
+`{files: [{path, bytes, sha256}], checksum}`. `ProjectionContract::Result`
+carries this `serialized` manifest, `contract_cli.ts BUNDLE.json [OUT_DIR]`
+writes the files for exact byte comparison, and `ParityResult` reports
+`ruby_serialized_checksum`/`typescript_serialized_checksum`. The byte-parity
+spec writes both runtimes' output to temporary directories and compares the
+file set, manifest and every file's bytes. Full SiteModel/PDF/DOCX
+serializers remain Ruby-side; the byte-parity surface covers the portable
+OutputModel, route and site-page artifacts.
+
+## Package registry (#50)
+
+`NextGraph::PackageRegistry` (`lib/next_graph/package_registry.rb`) is a
+local filesystem package registry: `registry.json` holds the index
+(`RegistryIndex` of `PackageRelease` entries sorted by id and version) and
+`packages/<id>/<version>/` holds the published payload. Packages are data
+packages (`flavor.yaml` through `FlavorPackage`, optionally carrying the
+signed envelope `mxg-package.json` from `SignedPackage`).
+
+- `publish` copies a package directory into the store, records its
+  deterministic payload directory checksum and (when signed) the signed
+  manifest digest; publishing the identical payload again is idempotent,
+  while a different payload for an existing version is refused
+  (`mxg:registry/version-exists`). `register` registers a prebuilt entry
+  after checking its declared checksum.
+- `resolve(id, version:, include_prerelease:, allow_deprecated:)` returns a
+  `ResolvedPackage` (entry, root, `FlavorPackage` manifest). No version or
+  `latest`/`*` selects the highest stable non-deprecated version; exact
+  versions and `^`, `~`, `>=`, `<=`, `>`, `<`, `=` constraints are
+  supported; prerelease and deprecated versions are excluded unless
+  requested or pinned exactly.
+- `verify(id, version:, trust_policy:)` recomputes the payload checksum and
+  signed manifest digest and, with a `SignedPackage::TrustPolicy`, runs
+  signature verification; failures are typed diagnostics
+  (`mxg:registry/checksum-mismatch`, `mxg:registry/manifest-mismatch`,
+  `mxg:package/*`).
+- `write_lock`/`read_lock` write and read `PackageLock` (exact pinned
+  `LockedPackage` entries with checksums and relative store paths);
+  `resolve_lock(lock, verify: true)` resolves the locked packages offline
+  from the payload store alone and fails on a checksum or signature change.
+- `audit(trust_policy:)` returns an `AuditReport` per package
+  (verification, lifecycle, prerelease/deprecated flags, signature outcome,
+  issue codes); `provenance(id, version:)` returns `PackageProvenance`
+  (checksum facts, verification, the manifest's upstream provenance and
+  per-file SHA-256 digests).
+
+The registry is local-filesystem only: no network service, authentication,
+concurrency locking across processes or per-runtime clients are provided;
+all operations read and write one local directory tree, and
+`resolve_lock`/offline resolution never consult the registry index.
+
+Typical workflow:
+
+```ruby
+registry = NextGraph::PackageRegistry.new("/path/to/registry")
+entry = registry.publish("/path/to/package")          # or trust_policy: policy
+resolved = registry.resolve("iho", version: "^1.0.0") # -> ResolvedPackage
+registry.write_lock("/path/to/mxg-lock.json", ids: ["iho"],
+                    constraints: { "iho" => "^1.0.0" }, trust_policy: policy)
+offline = NextGraph::PackageRegistry.new("/path/to/copied/packages-root")
+offline.resolve_lock("/path/to/mxg-lock.json", trust_policy: policy) # no index
+registry.verify("iho", trust_policy: policy)          # Verification
+report = registry.audit(trust_policy: policy)         # AuditReport
+report.summary # => {"total"=>1,"verified"=>1,...}
+registry.provenance("iho", version: "1.0.0").report   # per-file digests
+```
+
+Command line (`NextGraph::RegistryCommand`, `lib/next_graph/cli/registry_command.rb`):
+
+```
+bundle exec mxg registry publish SOURCE --root REGISTRY [--trust-policy FILE] [--json]
+bundle exec mxg registry resolve ID --root REGISTRY [--version CONSTRAINT] [--include-prerelease] [--allow-deprecated] [--json]
+bundle exec mxg registry verify ID [VERSION] --root REGISTRY [--trust-policy FILE] [--json]
+bundle exec mxg registry lock [IDS...] --root REGISTRY --output LOCKFILE [--constraint ID=CONSTRAINT]... [--trust-policy FILE] [--json]
+bundle exec mxg registry audit --root REGISTRY [--trust-policy FILE] [--json]
+```
+
+`--root` defaults to `./mxg-registry` (or `MXG_REGISTRY_ROOT`); `--json`
+prints the typed report. `verify` and `audit` exit non-zero with a typed
+diagnostic when verification fails.
+
+## Fleet conversion (#51)
+
+`NextGraph::FleetConversion` (`lib/next_graph/fleet_conversion.rb`)
+converts flavor and taste sources into v1 data packages and tracks
+per-package status.
+
+- `Discovery` enumerates flavor worktrees (`metanorma-*` gem checkouts,
+  including worktree names such as `metanorma-iho-mxg-stack` and
+  `metanorma-iso-ceradoc`), taste data directories (and the
+  `metanorma-taste` worktree's `data/`), and `mn-samples-*` repositories. A
+  worktree that already carries `data/<flavor>/flavor.yaml` contributes a
+  `Target` with `manifest_present: true`: identity, version, authors,
+  license, lifecycle, capabilities, declaration paths and provenance come
+  from the `FlavorPackage` manifest (IHO and ISO are the reference
+  manifests); otherwise metadata comes from the gemspec/version file.
+  Samples map to targets by `:mn-document-class:` or repository name, and
+  their MXG config files (`input.yml`, `processes.yml`, `output.yml` and
+  schema-versioned YAML) are recorded in `SampleMapping#configs`; unmatched
+  samples are kept in `unmapped_samples`. Flavor and taste names that
+  collide are disambiguated (for example `taste-iala`).
+- `ConversionManifest` is the typed manifest (`Target` entries with the
+  package/config mapping and optional existing `FlavorDeclarations`).
+- `ConversionPlan` reports per target the package/config mapping, source
+  presence, manifest presence/declarations, blockers (missing source,
+  invalid manifest, missing metadata), per-step status and completion. A
+  target with an existing manifest is `packaged`; the steps its declarations
+  cover (ladl, i18n, boilerplate, presentation, outputs, inputs, model,
+  validation, manifest, verify) report `done`, the rest stay `pending`.
+- `LayoutMapping` maps an existing worktree manifest's flat declarations
+  to the canonical package layout without touching the worktree:
+  `site.yaml`/`site.yml` -> `outputs/site/site.yaml`,
+  `theme.yaml`/`theme.yml` -> `outputs/theme/theme.yaml`,
+  `pdf` files -> `outputs/pdf/`, `docx` -> `outputs/docx/`,
+  `sts`/`epub` -> `outputs/sts/`/`outputs/epub/`, `assets` ->
+  `outputs/theme/assets/`, `templates` -> `outputs/theme/templates/`,
+  `i18n.yaml` -> `i18n.yaml` (other i18n files under `i18n/`),
+  `boilerplate`/`presentation`/`inputs`/`model`/`validation` under
+  their own directories, and `ladl`/`label_selection`/`labels` files
+  under `ladl/` (preserving label `name` and `extends`). Declared
+  relative paths are resolved against the source directory, including
+  external paths such as `../../lib/...` or `../../data/...`, and copied
+  read-only into the package. `PlanEntry#layout_mapping` reports each
+  entry (`field`, `source`, `source_path`, `canonical`, `kind`,
+  `exists`, label metadata). Existing worktree files are never moved or
+  deleted, and a worktree's flat `flavor.yaml` remains a valid fallback
+  for existing readers.
+- `LegacyLayoutMapping` maps flavor gems that keep their resources in the
+  legacy `lib/metanorma/<id>/` layout (no `data/<id>` payload): the
+  discovery step sets `source` to the legacy directory and records
+  `legacy_source`, resolving the former "source directory missing"
+  blockers without touching the gem. `themes/<id>/theme.yaml` and
+  `assets/`/`templates/` map to `outputs/theme/`, `themes/<id>/site.yaml`
+  to `presentation/site.yaml`, `*.lml` to `ladl/`, `i18n/*` to `i18n/`,
+  boilerplate templates to `boilerplate/`, `pdf/xsl/*.xsl` and root
+  `*.xsl` to `outputs/pdf/`, `docx/` to `outputs/docx/`, `sts/` to
+  `outputs/sts/`, `validate/` and `validation_policy/`/
+  `validation_profile/` to `validation/`, root `*.rng` and `schema/` to
+  `inputs/`, rendering style configuration to `presentation/`, and root
+  media to `outputs/theme/assets/`. Ruby shims (`.rb`) are never copied:
+  the package is data only and the legacy gem stays the code fallback.
+  When a flavor has both a partial `data/<id>` payload and legacy
+  `lib/metanorma/<id>` resources the two are combined (data wins on
+  destination, identical-content duplicates are skipped); a pure DOCX
+  payload directory keeps its relative paths under `outputs/docx/`.
+  Converted manifests derive their capabilities from the declarations
+  they produce; `PlanEntry#legacy_mapping` reports the legacy entries.
+- `Converter` maps a source directory into the v1 layout in the packages
+  root: `ladl/` (label `.lml` profiles + `selection.yaml`, preserving label
+  `extends`), `i18n.yaml`/`i18n/`, `boilerplate/`, `presentation/`,
+  `outputs/{site,theme,pdf,docx,sts,epub}` plus `outputs/theme/assets` and
+  `templates`, `inputs/`, `model/` and `validation/`, then writes
+  `flavor.yaml` through `FlavorPackage` and verifies with
+  `FlavorPackage.load`.
+- `Runner` executes the steps (`STEPS`) into `packages_root`, persisting
+  per-target/per-step `ConversionState` (status, detail, input/output
+  digests, written outputs) after every step. A resumed run skips completed
+  steps whose input and output digests still match, reruns changed inputs
+  or tampered/missing outputs, retries failed or missing-source targets, and
+  records the package checksum and completion. Code-bearing flavor gems are
+  never deleted by the runner; shim retirement remains a deliberate manual
+  step once packages are complete.
+
+A deterministic fixture mirroring the IHO and ISO worktree manifests lives
+in `spec/next_graph/fixtures/fleet_conversion/`.
+
 ## Model catalogue
 
 `models.yml` — every model kind used across the design and where it is
@@ -758,11 +1093,15 @@ The runner beyond the workflow engine:
 **Diagnostics** (`lib/next_graph/graph_diagnostic.rb`,
 `graph_diagnostic_report.rb`, `graph_config_schema.rb`). Every validation,
 config, resolution, lock and parity finding is a `GraphDiagnostic` with a
-namespaced `code` (`mxg:config/*`, `mxg:validation/*`, `mxg:resolution/*`,
-`mxg:execution/*`, `mxg:lock/*`, `mxg:parity/*`, `mxg:a11y/*`,
-`mxg:link/unresolved-need`), severity, message, origin `path:line`,
-`message_ref` + typed `params`, remediation and origin channel. `mxg
-validate` / `mxg build` emit text, JSON, SARIF 2.1.0 or navigable HTML
+namespaced `code` (`mxg:config/*`, `mxg:schema/*`, `mxg:validation/*`,
+`mxg:resolution/*`, `mxg:execution/*`, `mxg:lock/*`, `mxg:parity/*`,
+`mxg:a11y/*`, `mxg:link/unresolved-need`, `mxg:flavor/*`, `mxg:projection/*`,
+`mxg:verification/*`), severity, message, origin `path:line`,
+`message_ref` + typed `params`, remediation and origin channel. Config
+files are checked by `GraphConfigSchema` (legacy `mxg:config/*`) and,
+additively, by the generated LML JSON Schema + `LmlSchemaVersionPolicy`
+(`mxg:schema/*`, #33) — see "Composed configuration and schemas" below.
+`mxg validate` / `mxg build` emit text, JSON, SARIF 2.1.0 or navigable HTML
 (`--format`, `--report FILE`); errors fail the build and `--strict` (or
 `strict: true` in the composed config) promotes warnings to failures.
 `mxg build` also writes `build/report.json` and
@@ -791,15 +1130,39 @@ alone).
 entry in every emission (with both sides on a renamed/missing route or
 entry), emission routes and links resolve (`href`/`src`, fragments and
 anchors), PDF coverage against site entries, SPA bundle audit (bundle files,
-duplicate routes, data chunks and their asset srcs, search-index coverage,
-sitemap vs routes, redirects, `start_route`, variant index and symbolic
-latest/prerelease routing, shell accessibility), and static-site audit
-(required files, sitemap routes, search index, links/anchors, asset src
-resolution, a11y: doctype/lang/main/duplicate ids/image alt/button label/h1).
+duplicate routes, data chunks and their asset srcs, the `view_entries`
+index against routes/chunks, cross-document links and anchors in chunk
+content HTML, chunk image alt, search-index coverage, sitemap vs routes,
+redirects, `start_route`, variant index and symbolic latest/prerelease
+routing, JSON-LD/Open Graph metadata, shell accessibility), and static-site
+audit (required files, sitemap routes, search index, links/anchors across
+documents, asset src resolution, JSON-LD/Open Graph metadata including
+`og:image:alt`, a11y: doctype/lang/main/duplicate ids/image alt/button
+label/h1). JSON-LD is parsed and checked for `@context`/`@type` and WebPage/
+WebSite URL agreement (`mxg:site/missing-structured-data`,
+`mxg:site/invalid-structured-data`); Open Graph requires `og:type`,
+`og:title`, `og:url` and `og:image:alt` with `og:image`
+(`mxg:site/missing-open-graph`, `mxg:site/invalid-open-graph`); the SPA view
+index reports `mxg:site/missing-view-entries`,
+`mxg:site/unresolved-view-entry` and `mxg:site/duplicate-view-entry`.
 Builds write emission summaries to `build/collection/emissions/<output>.json`
 so parity can be re-run on existing outputs.
 
-**Node contract and families** (`node_contract.rb`, `node_family.rb`).
+**Verification wave (#63)** (`lib/next_graph/verification_wave.rb`,
+`script/verification_wave.rb`, `verification-wave.yml`). The 2026-12-30
+gate's deferred verification across the mxg stack: the wave is data — every
+repository with the `feat/mxg-stack` branch (the `MXG-STACK.md` table plus
+the `metanorma/mxg` runner), its PR, local worktree path candidates and the
+targeted spec globs. `VerificationWave::Runner` records each repository's
+branch, commit and bundle state (`bundle check`; `bundle install` only with
+`--install`), runs each targeted spec file in its own process with the
+rspec JSON formatter and aggregates the pass/fail counts into a `Report`
+(JSON + Markdown per repository, with the known post-migration flags named);
+nothing is fetched, checked out, committed or pushed. The script selects
+repositories with `--repo`, filters spec paths with `--only`, and exits
+non-zero when any repository fails.
+
+**Node contract and families** (`node_contract.rb`, `node_family.rb`)
 `NodeContract` gives every node a versioned shape: stable `address_for`
 (canonical → `anchor:` → `node:<kind>/<id>`), kind, schema CURIE, aliases,
 variants, title, content hash, attributes and typed relations
@@ -835,15 +1198,162 @@ unknown node families, empty selections, duplicate routes, invalid
 artifact kinds/profile references, and parameter constraint failures. A
 projection definition also declares a `fidelity` contract.
 
+**Variant axes as projection parameters (#22)**. A projection declares typed
+`parameters:` (string/integer/boolean/enum, default, `values`); the
+rendering configuration's `variants:` block (edition, locale, language,
+script, stage, amendment, direction) binds them through
+`Projection::Plan` — configuration variants first, then the configuration's
+parameter defaults, then the definition's own default — and the evaluator
+resolves the bindings against the collection graph as variant filters
+(`effective_variant_filter`); a query's own variant predicate takes
+precedence over a parameter binding. The S-4, PDFA and SMOL rendering
+configurations declare their variant axes this way (`s4-views.yaml`,
+`pdfa-views.yaml`, `smol-views.yaml`), so one edition query selects 4.9.0 and
+4.10.0 from the same graph by binding, one node identity is addressed in
+several locale variants, and script/direction are first-class axes alongside
+the amendment-state fold and locale-variant routing transforms below.
+
+**Amendment-state fold and Records of Updates (#39)**
+(`projection/amendment_fold.rb`, `projection/derived_views.rb`). Typed
+update/amendment records (`UpdateRecord` with sequence, effective date,
+`CircularLetterCitation`, `UpdateChange` insert/replace/remove units and
+`amends`), edition state nodes (`StateNode`, `AmendmentState`), change
+packages (`NodeDiff`/`ChangePackage`) and the `RecordsOfUpdates` artifact
+(`RouPage`, `RouPagination`). The `fold-amendment-state` derive transform
+reconstructs the edition state at amendment N from the base edition + update
+records, rewrites entries from the state, drops update-record entries and
+contributes the OutputModel-level `amendments` view (folded state, RoU,
+change package); `through`, `per_page`, `identity` and `route_prefix` are
+transform parameters. Fold, change package and RoU are pure operations
+(`AmendmentFold::Evaluate`, `ChangePackageDiff`, `RecordsOfUpdatesBuilder`,
+`Artifacts`) with identity-derived RoU pagination routes
+(`records-of-updates/<identity>.html` or
+`records-of-updates/<identity>/<page>.html`) and `mxg:amendment/*`
+diagnostics (invalid record/node, duplicate node/sequence, unknown
+amendment, target missing, conflict, invalid pagination, circular-letter
+missing). `DerivedViews.build` evaluates the views from corpus
+NodeContracts directly.
+
+**Locale variants, script/direction and variant routing (#40)**
+(`projection/locale_variants.rb`). One node identity addressed in several
+locales (`LocaleVariant`: shared identity, anchor, locale/language/script,
+direction `ltr|rtl|ttb|btt`, vertical layout, edition/prerelease, render
+profile) with `LocaleParityEvaluator` (identical anchors, required trilingual
+locales, anchor/duplicate diagnostics), `CapabilityChecker` over per-profile
+`RenderCapability` declarations (vertical layout, bidi, semantic punctuation,
+directions, scripts; emits `html_dir` / `writing_mode` render descriptors),
+and `VariantRouter` deriving per-variant paths, hreflang, alternates
+(including `x-default`) and symbolic `latest` / `latest-prerelease` selector
+routes from `RoutingPolicy` templates. The `locale-variant-routing` derive
+transform annotates entries with
+`variant_route`/`hreflang`/`alternates`/`html_dir`/`writing_mode` and
+contributes the OutputModel-level `locale_variants` view (parity,
+capabilities, routing). Diagnostics are typed `mxg:locale/*` (invalid
+variant/capability/policy, missing render profile, capability
+direction/bidi/vertical/punctuation/script, route collision, anchor
+mismatch/collision, duplicate variant, parity-missing-locale).
+
+**Interop projections** (`interop.rb`, `interop/*`). Declarative mappings from
+the projection OutputModel to external vocabularies — RDF/JSON-LD/Turtle/
+N-Triples over SKOS (`concepts → skos:Concept`), QUDT/OM (`units → qudt:Unit`
++ `om:Unit`, with unit factor/offset conversion), CITO/SPECIF
+(`requirements`), ODRL (`permissions`, IRI-valued properties), URN/DOI
+identifier minting and vocabulary federation hooks (`skos:exactMatch` to
+external identifiers). The mapping is data (lutaml-model declarations
+round-tripped through YAML/JSON: vocabularies, kind mappings, property
+mappings, address/alias translation, stem rules, units, locale tags,
+identifiers, federations); `Interop::Validator` and `Interop::Evaluator` are
+deterministic and report `mxg:interop/*` diagnostics (unknown
+kind/prefix/unit, invalid template/address/identifier, conflicting unit
+conversion, missing required property, unmapped locale). Locale/edition
+variants of one address merge on the shared subject IRI.
+`Interop.evaluate` / `Interop.map` map a `Projection::Result` or OutputModel;
+`Interop.emitter` / `Interop.emit_artifact` emit through the registered
+artifact kinds (`interop-jsonld`, `interop-turtle`, `interop-ntriples`,
+`InteropModel`), and the `interop-map` derive transform maps entries inside a
+projection definition. Reference fixtures live under
+`spec/next_graph/fixtures/interop/`.
+
+**Revision pinning (#43)** (`projection/revision_pin.rb`,
+`projection/revision_identity.rb`). A `RevisionPin` is the serializable
+(lutaml-model) address of a statement together with the edition/revision
+it was verified against (`address`, `edition`, `revision`, `as_of`,
+`date_type`, `amendment`, `relation`, `content_hash`). Typed identities
+name formula and vocabulary subjects: `FormulaPinIdentity` (formula
+address, source node, target symbol and domain vocabulary/version) built by
+`RevisionPin.for_formula` from a real `Formula::FormulaNode`;
+`VocabularyPinIdentity` (vocabulary, version, symbol, Glossarist concept,
+source) built by `RevisionPin.for_vocabulary` from a real `Formula::VocabularyTier`
+(and a `SymbolDeclaration`); the pin's content hash is the canonical digest of
+the formula / declaration (or tier). `RevixRevision` (dates, amendments,
+relation) maps to and from pins (`revix_revision`, `with_revix`,
+`from_revix`), and `PinnedReference` binds a pin to a node anchor (the pin's
+own address wins, else the anchor). `RevisionPinResolver` resolves node pins
+by address/id (edition + content hash) and formula/vocabulary pins by their
+typed identity against formulas, vocabularies or nodes carrying the payload,
+reporting `mxg:revision/pin-unresolved` (error), `pin-edition-mismatch`
+(error), `pin-identity-mismatch` (error) and `pin-stale` (warning).
+`Evaluator.new(..., pins:)` (pins as `RevisionPin`, `PinnedReference` or
+hash literals) validates pins (`mxg:projection/invalid-pin`), resolves them
+in the `pin` stage, attaches `revision_pin` derived data to matched entries,
+reports diagnostics and records the pin reports in the lineage `pins`.
+`ChangeStream#pin_report` reports typed pins through the shared resolver
+(current / stale / unresolved) alongside node pins, and `mxg resolve --pin`
+resolves a pin (including a typed formula/vocabulary pin) against a graph
+snapshot.
+
+**Adhoc LML node families** (`adhoc_lml.rb`, `adhoc_lml/*`). Users declare a
+new typed node family as content — a lutaml-model declaration (YAML/JSON) or
+an LML model source (`Declaration.from_lml`) — with a kind reference
+(`namespace:type@version`), governance (`authority`, `maintainer`, `license`,
+`source`) and typed fields. `Validator` enforces who mints kinds (reserved
+built-in namespaces, namespace bindings), field names/types, and version
+governance (version conflict, regression and breaking-change compatibility —
+breaking changes need a major version bump). `Compiler` builds a real
+`Lutaml::Model::Serializable` class with `key_value` + XML mappings, so the
+kind round-trips through JSON/YAML/XML/key_value; `adhoc-json`, `adhoc-yaml`
+and `adhoc-xml` artifact kinds (`AdhocLmlModel`) serialize documents through
+the existing serializer registry (`AdhocLml.register!`). `Registry#register`
+registers the declaration's `NodeFamily` through `NodeFamilies.register`, and
+`apply_to_catalogue` adds its `GraphKind` to a `GraphKinds` catalogue;
+`GraphValidator` accepts registered adhoc kinds for data sources, model
+targets and ports (or kinds injected via `kind_registry:`). `Registry#hydrate`
+validates instance data (required fields, types, collections, allowed values,
+unknown fields) and `#node` builds a `GraphModel` of the adhoc kind that the
+node contract and projection views select like any other kind.
+
 **Composed configuration and schemas** (`config/file.rb`,
 `graph_config_loader.rb`, `graph_schema_generator.rb`). One schema-versioned
 config model composes `input.yml`, `processes.yml`, `output.yml` (or one
 file) with `include:` and typed sections: sources, views, layouts, profiles,
 variants/parameters, transforms, projections, outputs, site block;
 `mxg validate`, `mxg plan --json`, `mxg build`, `mxg config show --resolved`
-run over it. The four JSON Schemas under `schemas/` are generated from one
-Ruby definition (`script/generate_schemas.rb`); CI runs
-`--check` for drift and validates the pilot configurations.
+run over it. The four legacy JSON Schemas under `schemas/` are generated
+from one Ruby definition (`script/generate_schemas.rb`).
+
+**LML SSOT schemas and version policy (#33)**
+(`lml_schema.rb`, `lml_schema_generator.rb`, `lml_schema_validator.rb`,
+`lml_schema_version_policy.rb`). The lutaml-model config/projection classes
+are the single source of truth: `LmlSchemaGenerator` exports one LML model
+definition per model (`generated/schema/lml/**/*.lml`), projects them to
+JSON Schema (`generated/schema/json/{data-source,processes,output,config}.schema.json`),
+generates Ruby bindings (`generated/bindings/ruby/next_graph_generated.rb`)
+and the version manifest (`generated/schema/manifest.json`), and
+`script/generate_lml_schema.rb --check` fails CI on drift;
+`script/generate_ts_bindings.rb --check` checks the TypeScript bindings
+derived from the same schemas. Every config file the loader reads — roots,
+`include:` targets and nested descriptors — is validated additively against
+the generated JSON Schema by `LmlSchemaValidator`: `mxg:schema/*`
+diagnostics (`missing-key`, `unknown-key`, `invalid-type`, `pattern`,
+`min-length`, `min-items`, `one-of`, `any-of`, `const`, `enum`) carry the
+YAML pointer and origin line and never duplicate a legacy `mxg:config/*`
+diagnostic at the same position. `LmlSchemaVersionPolicy` adds the
+compatibility contract per document (`exact` match on `supported_versions`,
+`compatibility: exact`, `migration: none`) and emits
+`mxg:schema/missing-version` / `mxg:schema/unsupported-version` with the
+offending `schema_version`, the supported versions, the compatibility and
+migration policy and the YAML line. CI runs both `--check` scripts and
+`mxg validate` over the pilot configurations.
 
 ## Open points
 

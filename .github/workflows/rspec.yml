@@ -24,6 +24,12 @@ jobs:
       - name: Check generated schemas
         run: bundle exec ruby script/generate_schemas.rb --check
 
+      - name: Check generated LML schemas and bindings
+        run: bundle exec ruby script/generate_lml_schema.rb --check
+
+      - name: Check generated TypeScript bindings
+        run: bundle exec ruby script/generate_ts_bindings.rb --check
+
       - uses: actions/checkout@v6
         with:
           repository: metanorma/mxg-pilot-data

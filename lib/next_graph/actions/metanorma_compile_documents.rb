@@ -96,6 +96,129 @@ module NextGraph
       end
     end
 
+    # The source a compile step reads for one document. A source whose
+    # include:: tree stays inside the compile's include jail (the document
+    # directory) compiles as the ORIGINAL source file — Asciidoctor resolves
+    # those includes itself, what the production
+    # Metanorma::Document::Collection::SourceCompiler does. Only an include
+    # that leaves the jail is resolved through the parsed document model and
+    # compiled from its AsciiDoc serialization written beside the outputs,
+    # and only after the serialization passes the fidelity gate. A source
+    # without include:: directives compiles as it is.
+    class SourceSelection
+      attr_reader :child, :relative, :base_dir, :step_dir
+
+      def initialize(child:, relative:, base_dir:, step_dir:)
+        @child = child
+        @relative = relative
+        @base_dir = base_dir
+        @step_dir = step_dir
+      end
+
+      # the file the compile reads: the original source, or the serialized
+      # copy under the step directory when the includes leave the jail
+      def prepare
+        return @prepared if defined?(@prepared)
+
+        @prepared = select_source
+      end
+
+      # true when the compile reads the serialized document model rather
+      # than the original source
+      def serialized?
+        prepare != original_source
+      end
+
+      # the original source file a parse copy was derived from (the
+      # commentless parse copy under the step directory was never a compile
+      # input)
+      def original_source(fallback = child.path)
+        source = child.source_path.to_s
+        !source.empty? && File.file?(source) ? source : fallback
+      end
+
+      # the include tree of the source resolved against the compile jail
+      def include_tree(original = original_source)
+        IncludeTree.new(original, base_dir)
+      end
+
+      # the parse -> serialize -> parse fidelity report of the document
+      # model against its AsciiDoc serialization
+      def fidelity_report
+        require "ceradoc"
+
+        text = Ceradoc.serialize(child.content, to: :asciidoc)
+        Ceradoc::Fidelity.report(child.content, from: :asciidoc,
+                                 to: :asciidoc, output: text)
+      end
+
+      private
+
+      def select_source
+        require "ceradoc"
+
+        path = child.path
+        content = child.content
+        return path unless path && File.file?(path) &&
+          content.is_a?(Ceradoc::CoreModel::DocumentElement)
+        return path unless File.read(path).match?(/^include::/)
+
+        original = original_source(path)
+        return original if include_tree(original).in_tree?
+
+        serialized_source(original)
+      end
+
+      # a document whose include tree leaves its document directory: compile
+      # from the parse step's resolved document model serialized beside the
+      # outputs. The serialized copy is not at the source's directory, so the
+      # header's file references (the imagesdir) are rebased onto it. The
+      # serialization must pass the fidelity gate first.
+      def serialized_source(original)
+        src = File.join(step_dir, relative)
+        FileUtils.mkdir_p(File.dirname(src))
+        text = Ceradoc.serialize(child.content, to: :asciidoc)
+        verify_fidelity!(text)
+        rebased = MetanormaDocumentPreprocessor.rebase_file_references(
+          text, File.dirname(original), File.dirname(src),
+        )
+        File.write(src, rebased)
+        src
+      end
+
+      # The fidelity gate: parse -> serialize -> parse must give the same
+      # Ceradoc document model before the serialization may be compiled
+      # (ceradoc#727: the AsciiDoc serializer loses tables and block titles,
+      # drops bibliography anchor punctuation, corrupts inline markup, and
+      # replaces Metanorma's section ids with slug anchors — none of which
+      # may reach compiled output). Every dropped or downgraded construct
+      # fails the gate; the error names the constructs that changed.
+      def verify_fidelity!(text)
+        report = Ceradoc::Fidelity.report(child.content, from: :asciidoc,
+                                          to: :asciidoc, output: text)
+        return if report.lossless?
+
+        raise GraphActionError, fidelity_error_message(report)
+      end
+
+      def fidelity_error_message(report)
+        if report.unknown?
+          "metanorma.compile-documents: cannot verify the serialized source " \
+            "of #{child.id} (its includes leave the document directory): " \
+            "#{report.note}"
+        else
+          losses = report.losses.reject(&:added?)
+          constructs = losses.group_by { |loss| [loss.treatment, loss.element_class] }
+                             .map { |(treatment, klass), items| "#{items.size} #{treatment} #{klass}" }
+                             .join(", ")
+          examples = losses.first(6).map(&:to_s).join("; ")
+          "metanorma.compile-documents: the serialized source of #{child.id} " \
+            "failed the fidelity gate (parse -> serialize -> parse: " \
+            "#{report.summary}: #{constructs}): #{examples}"
+        end
+      end
+    end
+
     private
 
     # compile the document where it lives (its include:: directives and
@@ -106,7 +229,10 @@ module NextGraph
       out_dir = File.join(step_dir, File.dirname(relative))
       FileUtils.mkdir_p(out_dir)
       base_dir = compile_base_dir(child)
-      src = compile_source(child, relative, base_dir)
+      src = SourceSelection.new(
+        child: child, relative: relative, base_dir: base_dir,
+        step_dir: step_dir,
+      ).prepare
       compiler = Metanorma::Compile.new
       begin
         compiler.compile(src,
@@ -175,86 +301,6 @@ module NextGraph
         File.expand_path(process.args["base_dir"], workspace.sample)
       else
         File.expand_path(File.dirname(child.source_path || child.path))
-      end
-    end
-
-    # the file compiled: a source whose include:: tree stays inside the
-    # compile's include jail (the document directory) compiles as the
-    # ORIGINAL source file — Asciidoctor resolves those includes itself,
-    # what the production Metanorma::Document::Collection::SourceCompiler
-    # does. Only an include that leaves the jail is resolved through the
-    # parsed document model and compiled from its AsciiDoc serialization,
-    # and only after the serialization passes the fidelity gate below. A
-    # source without include:: directives compiles as it is.
-    def compile_source(child, relative, base_dir)
-      path = child.path
-      content = child.content
-      return path unless path && File.file?(path) &&
-        content.is_a?(Ceradoc::CoreModel::DocumentElement)
-      return path unless File.read(path).match?(/^include::/)
-
-      original = original_source(child, path)
-      tree = IncludeTree.new(original, base_dir)
-      return original if tree.in_tree?
-
-      serialized_source(child, original, relative)
-    end
-
-    # the original source file a parse copy was derived from (the commentless
-    # parse copy under the step directory was never a compile input)
-    def original_source(child, fallback)
-      source = child.source_path.to_s
-      !source.empty? && File.file?(source) ? source : fallback
-    end
-
-    # a document whose include tree leaves its document directory: compile
-    # from the parse step's resolved document model serialized beside the
-    # outputs. The serialized copy is not at the source's directory, so the
-    # header's file references (the imagesdir) are rebased onto it. The
-    # serialization must pass the fidelity gate first.
-    def serialized_source(child, original, relative)
-      require "ceradoc"
-
-      src = File.join(step_dir, relative)
-      FileUtils.mkdir_p(File.dirname(src))
-      text = Ceradoc.serialize(child.content, to: :asciidoc)
-      verify_fidelity!(child, text)
-      rebased = MetanormaDocumentPreprocessor.rebase_file_references(
-        text, File.dirname(original), File.dirname(src),
-      )
-      File.write(src, rebased)
-      src
-    end
-
-    # The fidelity gate: parse -> serialize -> parse must give the same
-    # Ceradoc document model before the serialization may be compiled
-    # (ceradoc#727: the AsciiDoc serializer loses tables and block titles,
-    # drops bibliography anchor punctuation, corrupts inline markup, and
-    # replaces Metanorma's section ids with slug anchors — none of which
-    # may reach compiled output). Every dropped or downgraded construct
-    # fails the gate; the error names the constructs that changed.
-    def verify_fidelity!(child, text)
-      report = Ceradoc::Fidelity.report(child.content, from: :asciidoc,
-                                        to: :asciidoc, output: text)
-      return if report.lossless?
-
-      raise GraphActionError, fidelity_error_message(child, report)
-    end
-
-    def fidelity_error_message(child, report)
-      if report.unknown?
-        "metanorma.compile-documents: cannot verify the serialized source " \
-          "of #{child.id} (its includes leave the document directory): " \
-          "#{report.note}"
-      else
-        losses = report.losses.reject(&:added?)
-        constructs = losses.group_by { |loss| [loss.treatment, loss.element_class] }
-                           .map { |(treatment, klass), items| "#{items.size} #{treatment} #{klass}" }
-                           .join(", ")
-        examples = losses.first(6).map(&:to_s).join("; ")
-        "metanorma.compile-documents: the serialized source of #{child.id} " \
-          "failed the fidelity gate (parse -> serialize -> parse: " \
-          "#{report.summary}: #{constructs}): #{examples}"
       end
     end
 
