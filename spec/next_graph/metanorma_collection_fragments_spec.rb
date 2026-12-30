@@ -410,6 +410,11 @@ RSpec.describe "collection site fragment payload pages" do
 
   describe "pilot view configurations" do
     def view_query(path, view_name)
+      unless File.file?(path)
+        skip "pilot rendering configuration " \
+             "#{path.delete_prefix("#{NextGraph::ROOT}/")} is not available"
+      end
+
       loaded = Metanorma::Document::Collection::ConfigurationLoader.load_file(path)
       expect(loaded.valid?).to be(true)
       view = loaded.configuration.view(view_name)

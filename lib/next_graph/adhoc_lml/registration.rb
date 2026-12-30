@@ -14,16 +14,19 @@ module NextGraph
         "adhoc-json" => {
           serializer: JsonSerializer,
           serializer_name: "NextGraph::AdhocLml::JsonSerializer",
+          media_type: "application/json",
           description: "Adhoc LML node instances serialized to JSON",
         },
         "adhoc-yaml" => {
           serializer: YamlSerializer,
           serializer_name: "NextGraph::AdhocLml::YamlSerializer",
+          media_type: "application/yaml",
           description: "Adhoc LML node instances serialized to YAML",
         },
         "adhoc-xml" => {
           serializer: XmlSerializer,
           serializer_name: "NextGraph::AdhocLml::XmlSerializer",
+          media_type: "application/xml",
           description: "Adhoc LML node instances serialized to XML",
         },
       }.freeze
@@ -33,6 +36,7 @@ module NextGraph
       def register!
         register_output_model!
         register_artifact_kinds!
+        register_serializer_bindings!
         true
       end
 
@@ -65,6 +69,30 @@ module NextGraph
                 serializer_class.new(model, asset_files: asset_files)
               end,
             )
+          )
+        end
+      end
+
+      # the OutputModel → serializer registry bindings of the adhoc output
+      # model: every serializer the AdhocLmlModel definition names resolves
+      # through the registry
+      def register_serializer_bindings!
+        SERIALIZERS.each do |name, item|
+          next if OutputModels::SerializerRegistry.lookup(item[:serializer_name])
+
+          serializer_class = item[:serializer]
+          OutputModels::SerializerRegistry.register(
+            name: item[:serializer_name],
+            output_model: OUTPUT_MODEL,
+            format: name,
+            aliases: [name],
+            artifact_kinds: [name],
+            media_type: item[:media_type],
+            description: item[:description],
+            serializer: lambda do |model, **options|
+              serializer_class.new(model,
+                                   asset_files: options[:asset_files] || {})
+            end,
           )
         end
       end
