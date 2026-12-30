@@ -16,7 +16,7 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
     path
   end
 
-  def document_xml(title:, identifier:, body:, annex: false)
+  def document_xml(title:, identifier:, body:, annex: false, references: "")
     annex_xml = if annex
                   %(<annex id="_anx_a"><title>Annex A</title>\
 <fmt-title depth="1" id="_ft_anx">Annex A</fmt-title></annex>)
@@ -28,7 +28,7 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
       <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" version="3.6.17" schema-version="v2.3.0" flavor="standoc">
       <bibdata type="standard"><title language="en" type="main">#{title}</title><docidentifier type="test">#{identifier}</docidentifier></bibdata>
       <preface><clause type="toc" id="_toc_#{identifier}"><fmt-title depth="1">Contents</fmt-title></clause></preface>
-      <sections>#{body}</sections>
+      <sections>#{body}#{references}</sections>
       #{annex_xml}
       </metanorma>
     XML
@@ -133,5 +133,44 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
     ]
     root = parse_standoc(compose(entries))
     expect(root.sections.clause.map(&:id)).to eq(%w[doc-a-en doc-b-en])
+  end
+
+  it "qualifies the bibliography entry ids of every leaf" do
+    references = lambda do |suffix|
+      %(<references id="_refs_#{suffix}" normative="true" obligation="informative">\
+<bibitem id="ref10303-1" type="standard" anchor="ref10303-1" semx-id="_semx_#{suffix}">\
+<formattedref>Reference #{suffix}</formattedref></bibitem></references>)
+    end
+    write("refs_a.xml", document_xml(
+      title: "Document A", identifier: "DOC-A",
+      body: %(<clause id="_sec_ra" obligation="normative"><title>Refs A</title>\
+<fmt-title depth="1" id="_ft_ra">Refs A</fmt-title><p id="_p_ra">Body A</p></clause>),
+      references: references.call("a"),
+    ))
+    write("refs_b.xml", document_xml(
+      title: "Document B", identifier: "DOC-B",
+      body: %(<clause id="_sec_rb" obligation="normative"><title>Refs B</title>\
+<fmt-title depth="1" id="_ft_rb">Refs B</fmt-title><p id="_p_rb">Body B</p></clause>),
+      references: references.call("b"),
+    ))
+    entries = [
+      entry(id: "doc-a-en", title: "Doc A", ref: "refs_a"),
+      entry(id: "doc-b-en", title: "Doc B", ref: "refs_b"),
+    ]
+    xml = described_class.new(
+      entries: entries, xmls: { "refs_a" => File.join(dir, "refs_a.xml"),
+                                "refs_b" => File.join(dir, "refs_b.xml") },
+      bibdata: bibdata, stylesheet: "unused", work_dir: dir,
+    ).xml
+    expect(xml).to include('id="doc-a-en--ref10303-1"')
+    expect(xml).to include('id="doc-b-en--ref10303-1"')
+    expect(xml).to include('anchor="doc-a-en--ref10303-1"')
+    expect(xml).to include('anchor="doc-b-en--ref10303-1"')
+
+    root = parse_standoc(xml)
+    walker = Metanorma::Document::SiteModel::ModelWalker
+    item_ids = walker.each_reference_item(root).map(&:id)
+    expect(item_ids).to contain_exactly("doc-a-en--ref10303-1",
+                                        "doc-b-en--ref10303-1")
   end
 end

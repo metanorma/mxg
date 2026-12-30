@@ -398,14 +398,19 @@ module NextGraph
       # targets and semx-ids follow.
       def qualify_ids(roots, leaf)
         roots = Array(roots)
-        nodes = roots.flat_map do |root|
-          Metanorma::Document::SiteModel::ModelWalker.each_node(root).to_a
-        end
+        walker = Metanorma::Document::SiteModel::ModelWalker
+        nodes = roots.flat_map { |root| walker.each_node(root).to_a }
         nodes = nodes.uniq(&:object_id)
+        items = roots.flat_map { |root| walker.each_reference_item(root).to_a }
+        items = items.uniq(&:object_id)
         ids = {}
         nodes.each do |model|
           value = id_value(model)
           ids[value] = "#{leaf}--#{value}" unless value.nil? || value.empty?
+        end
+        items.each do |item|
+          value = reference_id(item)
+          ids[value] ||= "#{leaf}--#{value}" unless value.nil? || value.empty?
         end
         nodes.each do |model|
           value = id_value(model)
@@ -415,7 +420,30 @@ module NextGraph
             assign_scalar(model, name, replacement) if replacement
           end
         end
+        qualify_reference_items(items, ids)
         nodes
+      end
+
+      # Bibliography entries deserialize to Relaton item data rather than a
+      # document model node, so the walk above never reaches them: their id
+      # and citation anchor follow the same qualification as the references
+      # element that carries them.
+      def qualify_reference_items(items, ids)
+        items.each do |item|
+          value = reference_id(item)
+          next unless value && ids.key?(value)
+
+          qualified = ids[value]
+          item.id = qualified
+          next unless item.is_a?(Metanorma::Document::ReferenceItemData)
+
+          item.anchor = qualified unless item.anchor.to_s.empty?
+        end
+      end
+
+      def reference_id(item)
+        value = item.id
+        value.nil? || value.to_s.empty? ? nil : value.to_s
       end
 
       def id_value(model)
