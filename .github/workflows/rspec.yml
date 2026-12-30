@@ -16,6 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Some stack flavor gems are private metanorma repositories: the bundle
+      # clones them over HTTPS with the organisation CI token.
+      - name: Authorise private stack gems
+        env:
+          STACK_PAT: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
+        run: git config --global url."https://x-access-token:${STACK_PAT}@github.com/".insteadOf "https://github.com/"
+
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.4'
