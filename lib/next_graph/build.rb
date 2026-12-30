@@ -4,6 +4,9 @@
 # the config loader; otherwise Relaton's contributor model mapping is
 # incomplete during later rendering.
 require "relaton"
+# moxml's empty-`at` Ruby fallback (see the file) runs on every build
+# that parses through the metanorma stack.
+require_relative "moxml_leptris_at_xpath"
 require "json"
 require "psych"
 require "date"
