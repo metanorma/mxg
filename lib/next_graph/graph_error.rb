@@ -42,6 +42,11 @@ module NextGraph
     DEFAULT_CODE = "mxg:validation/error"
   end
 
+  # a flavor package manifest or package declaration is missing or invalid
+  class FlavorPackageError < GraphConfigError
+    DEFAULT_CODE = "mxg:flavor/error"
+  end
+
   # the target graph could not be resolved: unknown target or a cycle
   class GraphResolutionError < GraphError
     DEFAULT_CODE = "mxg:resolution/error"

@@ -9,15 +9,16 @@ module NextGraph
   # action classes.
   #
   # With a GraphCache it computes a content-addressed key per target
-  # (processor method + args + engine version + input keys, recursing to the
-  # source file hashes) and skips a target whose key and output files are
-  # already cached; changing one source invalidates only the targets that
-  # depend on it. Every step's timing, memory, cache status and key are
-  # recorded for the build report.
+  # (processor method + args + engine/catalogue version + input keys,
+  # recursing to the source file hashes, AsciiDoc include trees, config
+  # attributes/aliases and profile checksums); a target whose key and output
+  # files are already cached is skipped, so changing one source invalidates
+  # only the targets that depend on it. Every step's timing, memory, cache
+  # status and key are recorded for the build report.
   class GraphExecutor
     attr_reader :resolver, :workspace, :store, :artifacts, :steps,
                 :output_models, :cache, :cache_hits, :cache_misses,
-                :cache_uncacheable, :node_keys
+                :cache_built, :cache_uncacheable, :cache_invalid, :node_keys
 
     def initialize(resolver, workspace, cache: nil)
       @resolver = resolver
@@ -30,7 +31,9 @@ module NextGraph
       @node_keys = {}
       @cache_hits = 0
       @cache_misses = 0
+      @cache_built = 0
       @cache_uncacheable = 0
+      @cache_invalid = 0
     end
 
     def run(dag)
@@ -62,13 +65,16 @@ module NextGraph
       @artifacts
     end
 
-    # the cache statistics of this run
+    # the cache statistics of this run: built / cached / uncacheable counts
+    # plus the entries currently in the cache directory
     def cache_stats
       {
         "enabled" => @cache&.enabled? == true,
         "hits" => @cache_hits,
         "misses" => @cache_misses,
+        "built" => @cache_built,
         "uncacheable" => @cache_uncacheable,
+        "invalid" => @cache_invalid + (@cache&.invalid_reads || 0),
         "entries" => cache_entry_count,
       }
     end
@@ -93,23 +99,55 @@ module NextGraph
       node.source? ? source_key(node.target) : process_key(node)
     end
 
+    # the engine identity every process key carries: the runner version,
+    # the cache schema and the processor/model catalogues (so a catalogue
+    # edit invalidates every produced target)
+    def engine_key
+      @engine_key ||= GraphCanonical.digest(
+        "engine" => VERSION,
+        "catalogue" => GraphCanonical.path_sha256(@resolver.catalogue_path),
+        "kinds" => GraphCanonical.path_sha256(@resolver.kinds_path),
+      )
+    end
+
+    # a data source's key: its kind, declared location, config attributes,
+    # aliases and the content digest of the file/directory it points at
+    # (AsciiDoc sources include their local include tree; YAML rendering
+    # configurations include their resolved profile pins and stylesheet
+    # checksums)
     def source_key(target)
       input = target.input
       path = input ? source_path(input) : nil
-      content_hash = case
-                     when path && File.directory?(path)
-                       GraphCanonical.directory_sha256(path)
-                     when path && File.file?(path)
-                       GraphCanonical.file_sha256(path)
-                     else
-                       "missing"
-                     end
       GraphCanonical.digest(
         "cache" => GraphCache::SCHEMA_VERSION,
         "engine" => VERSION,
         "kind" => target.kind.to_s,
-        "source" => content_hash,
+        "file" => input&.file,
+        "root" => input&.root,
+        "attributes" => GraphCanonical.value(input&.attributes || {}),
+        "aliases" => Array(input&.aliases).map(&:to_s),
+        "attach_to" => input&.attach_to,
+        "content" => source_content_digest(path, target.kind),
+        "profiles" => source_profile_pins(input, path),
       )
+    end
+
+    def source_content_digest(path, kind)
+      GraphSourceDigest.digest(path, adoc: adoc_source?(kind, path))
+    end
+
+    def adoc_source?(kind, path)
+      kind.to_s.include?("metanorma+adoc") ||
+        GraphSourceDigest::ADOC_EXTENSIONS.include?(File.extname(path.to_s).downcase)
+    end
+
+    def source_profile_pins(input, path)
+      return [] unless input && path && File.file?(path)
+      return [] unless input.kind.to_s == "file:yaml"
+
+      GraphLock.profile_pins(path)
+    rescue StandardError
+      []
     end
 
     def source_path(input)
@@ -127,8 +165,9 @@ module NextGraph
       end
       GraphCanonical.digest(
         "cache" => GraphCache::SCHEMA_VERSION,
-        "engine" => VERSION,
+        "engine" => engine_key,
         "kind" => node.kind.to_s,
+        "step" => process.id.to_s,
         "processor" => process.processor.name.to_s,
         "method" => process.method.name.to_s,
         "args" => GraphCanonical.value(process.args),
@@ -163,42 +202,67 @@ module NextGraph
       process = node.process
       action_class = action_for(process)
       key = @node_keys[node.id]
-      cached = @cache&.read(key)
-      cached = nil if cached && node.kind && cached.kind.to_s != node.kind.to_s
+      cached = read_cached(node, key)
       if cached
         apply_target_aliases(cached, node.target)
         @cache_hits += 1
         @store << cached
-        record_step(node, started, status: "cached", cache_key: key)
+        record_step(node, started, status: "cached", cache_status: "hit",
+                                    cache_key: key)
         puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{cached.kind} [cached]"
         return
       end
 
       model = action_class.new(process, port_values(process), workspace).call
       apply_target_aliases(model, node.target)
-      if @cache&.enabled?
-        @cache_misses += 1
-        stored = @cache.write(key, model,
-                              allow_content_omission: action_class.cache_content_omission)
-        @cache_uncacheable += 1 unless stored
-      end
+      @cache_built += 1
+      cache_status = store_in_cache(node, action_class, key, model)
       @store << model
-      record_step(node, started, status: "built", cache_key: key)
+      record_step(node, started, status: "built", cache_status: cache_status,
+                                  cache_key: key)
       puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{model.kind}"
+    end
+
+    def read_cached(node, key)
+      return nil unless @cache&.enabled?
+
+      cached = @cache.read(key)
+      return nil if cached.nil?
+      return cached if node.kind.nil? || cached.kind.to_s == node.kind.to_s
+
+      @cache_invalid += 1
+      nil
+    end
+
+    def store_in_cache(node, action_class, key, model)
+      unless @cache&.enabled?
+        return "disabled"
+      end
+
+      @cache_misses += 1
+      stored = @cache.write(key, model,
+                            allow_content_omission: action_class.cache_content_omission)
+      unless stored
+        @cache_uncacheable += 1
+        return "uncacheable"
+      end
+      "miss"
     end
 
     def build_source_node(node, started)
       model = source_model(node.target)
       @store << model
-      record_step(node, started, status: "source", cache_key: @node_keys[node.id])
+      record_step(node, started, status: "source", cache_status: "source",
+                                  cache_key: @node_keys[node.id])
     end
 
-    def record_step(node, started, status:, cache_key:)
+    def record_step(node, started, status:, cache_key:, cache_status:)
       process = node.process
       @steps << GraphStep.new(
         target: node.id, kind: node.kind, source: process.nil?,
         processor: process&.processor&.name, method: process&.method&.name,
-        status: status, duration_ms: GraphMetrics.ms_since(started),
+        status: status, cache_status: cache_status,
+        duration_ms: GraphMetrics.ms_since(started),
         cache_key: cache_key, memory_kb: GraphMetrics.rss_kb,
       )
     end
@@ -208,7 +272,8 @@ module NextGraph
       @steps << GraphStep.new(
         target: node.id, kind: node.kind, source: process.nil?,
         processor: process&.processor&.name, method: process&.method&.name,
-        status: "failed", duration_ms: GraphMetrics.ms_since(started),
+        status: "failed", cache_status: "failed",
+        duration_ms: GraphMetrics.ms_since(started),
         cache_key: @node_keys[node.id], memory_kb: GraphMetrics.rss_kb,
         error: error.message,
       )

@@ -117,7 +117,7 @@ module NextGraph
 
       # a profile declaration from the rendering configuration with its
       # resolved file checksum (when the profile file is resolvable)
-      def profile_record(profile)
+      def profile_record(profile, base_dir: nil)
         return nil unless profile
 
         options = profile["options"] || {}
@@ -127,16 +127,16 @@ module NextGraph
           "version" => profile["version"],
           "source" => profile["source"],
           "options" => options,
-          "checksum" => profile_checksum(options),
+          "checksum" => profile_checksum(options, base_dir: base_dir),
         }.compact
       end
 
-      def profile_checksum(options)
-        path = profile_file(options)
+      def profile_checksum(options, base_dir: nil)
+        path = profile_file(options, base_dir: base_dir)
         path && File.file?(path) ? GraphCanonical.file_sha256(path) : nil
       end
 
-      def profile_file(options)
+      def profile_file(options, base_dir: nil)
         stylesheet = options["stylesheet"].to_s
         return resolve_gem_reference(stylesheet) unless stylesheet.empty?
 
@@ -144,10 +144,15 @@ module NextGraph
         return nil if file.empty?
 
         package = options["taste"] || options["flavor"]
-        return nil unless package
-
-        spec = gem_spec("metanorma-#{package}")
-        spec && File.join(spec.full_gem_path, file)
+        if package
+          spec = gem_spec("metanorma-#{package}")
+          return spec && File.join(spec.full_gem_path, file)
+        end
+        if base_dir
+          local = File.expand_path(file, base_dir)
+          return local if File.file?(local)
+        end
+        nil
       end
 
       def resolve_gem_reference(reference)
@@ -174,7 +179,10 @@ module NextGraph
                                permitted_classes: [Date, Time], aliases: false)
         return [] unless data.is_a?(Hash)
 
-        Array(data["profiles"]).map { |profile| profile_record(profile) }
+        base_dir = File.dirname(File.expand_path(config_path))
+        Array(data["profiles"]).map do |profile|
+          profile_record(profile, base_dir: base_dir)
+        end
       rescue Psych::Exception, SystemCallError
         []
       end

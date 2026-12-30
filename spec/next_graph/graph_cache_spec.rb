@@ -80,4 +80,129 @@ RSpec.describe NextGraph::GraphCache do
     expect(disabled.write("key-c", model)).to be(false)
     expect(disabled.read("key-c")).to be_nil
   end
+
+  it "round-trips a LUTAML model content through its own YAML mapping" do
+    pin = NextGraph::Projection::RevisionPin.new(
+      address: "urn:collection:demo:document:1", edition: "current",
+      content_hash: "abc123",
+    )
+    model = NextGraph::GraphModel.new(
+      id: "pin", kind: "metanorma:collection-graph@1", content: pin,
+    )
+    store = cache
+    expect(store.write("key-lutaml", model)).to be(true)
+    restored = store.read("key-lutaml")
+    expect(restored.content).to be_a(NextGraph::Projection::RevisionPin)
+    expect(restored.content.address).to eq("urn:collection:demo:document:1")
+    expect(restored.content.edition).to eq("current")
+    expect(restored.content.content_hash).to eq("abc123")
+  end
+
+  it "round-trips needs and provides with their reference classes" do
+    model = NextGraph::GraphModel.new(
+      id: "parsed", kind: "ceradoc:document@1",
+      needs: [
+        NextGraph::InformationNodeNeed.new(
+          reference: NextGraph::MetanormaProcessor::Anchor.new(id: "sec-1"),
+          clause: "scope",
+        ),
+        NextGraph::InformationNodeNeed.new(
+          reference: NextGraph::MetanormaProcessor::BibEntry.new(id: "ref-1"),
+        ),
+      ],
+      provides: [
+        NextGraph::InformationNodeProvide.new(
+          reference: NextGraph::MetanormaProcessor::Anchor.new(id: "sec-1"),
+          clause: "sec-1",
+        ),
+        NextGraph::InformationNodeProvide.new(
+          reference: NextGraph::MetanormaProcessor::BibEntry.new(id: "ref-1"),
+        ),
+      ],
+    )
+    store = cache
+    expect(store.write("key-roles", model)).to be(true)
+    restored = store.read("key-roles")
+    expect(restored.needs.map { |need| [need.reference.class, need.reference.id, need.clause] })
+      .to eq([
+               [NextGraph::MetanormaProcessor::Anchor, "sec-1", "scope"],
+               [NextGraph::MetanormaProcessor::BibEntry, "ref-1", nil],
+             ])
+    expect(restored.provides.map { |provide| [provide.reference.class, provide.reference.id, provide.clause] })
+      .to eq([
+               [NextGraph::MetanormaProcessor::Anchor, "sec-1", "sec-1"],
+               [NextGraph::MetanormaProcessor::BibEntry, "ref-1", nil],
+             ])
+  end
+
+  it "ignores corrupt, truncated and mismatched entries without deleting them" do
+    path = output_file("c.adoc")
+    model = NextGraph::GraphModel.new(id: "c", kind: "file:adoc", path: path)
+    store = cache
+    store.write("key-c", model)
+    entry = store.entry_path("key-c")
+
+    File.write(entry, "{not json")
+    expect(store.read("key-c")).to be_nil
+    expect(store.invalid_reads).to eq(1)
+    expect(File.exist?(entry)).to be(true)
+
+    # writing the same key again heals the entry atomically
+    expect(store.write("key-c", model)).to be(true)
+    expect(store.read("key-c").id).to eq("c")
+
+    data = JSON.parse(File.read(entry))
+    data["key"] = "another-key"
+    File.write(entry, JSON.pretty_generate(data))
+    expect(store.read("key-c")).to be_nil
+    expect(store.invalid_reads).to eq(2)
+    expect(File.exist?(entry)).to be(true)
+  end
+
+  it "ignores entries of another schema version and malformed child models" do
+    path = output_file("d.adoc")
+    model = NextGraph::GraphModel.new(id: "d", kind: "file:adoc", path: path)
+    store = cache
+    store.write("key-d", model)
+    entry = store.entry_path("key-d")
+
+    data = JSON.parse(File.read(entry))
+    data["schema_version"] = "0"
+    File.write(entry, JSON.pretty_generate(data))
+    expect(store.read("key-d")).to be_nil
+    expect(store.invalid_reads).to eq(1)
+
+    data = JSON.parse(File.read(entry))
+    data["schema_version"] = NextGraph::GraphCache::SCHEMA_VERSION
+    data["model"]["children"] = [{ "id" => 42 }]
+    File.write(entry, JSON.pretty_generate(data))
+    expect(store.read("key-d")).to be_nil
+    expect(store.invalid_reads).to eq(2)
+  end
+
+  it "writes atomically and leaves stale entries for other keys on disk" do
+    path = output_file("e.adoc")
+    model = NextGraph::GraphModel.new(id: "e", kind: "file:adoc", path: path)
+    store = cache
+    expect(store.write("key-old", model)).to be(true)
+    expect(store.write("key-new", model)).to be(true)
+    expect(Dir.children(store.dir).sort)
+      .to eq(["key-new.json", "key-old.json"])
+    expect(store.read("key-old").id).to eq("e")
+
+    # clear only deletes cache entries this cache wrote; foreign files stay
+    File.write(File.join(store.dir, "notes.txt"), "keep me\n")
+    store.clear
+    expect(Dir.children(store.dir)).to eq(["notes.txt"])
+  end
+
+  it "does not cache a model whose content cannot be represented" do
+    path = output_file("f.adoc")
+    model = NextGraph::GraphModel.new(
+      id: "f", kind: "file:adoc", path: path, content: Object.new,
+    )
+    store = cache
+    expect(store.write("key-f", model)).to be(false)
+    expect(store.read("key-f")).to be_nil
+  end
 end

@@ -54,6 +54,10 @@ module NextGraph
         @contract.attributes
       end
 
+      def content_hash
+        @contract.content_hash
+      end
+
       def metadata_value(key)
         name = key.to_s
         return @node.metadata_value(name) if collection_node?

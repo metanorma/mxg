@@ -14,14 +14,17 @@ module NextGraph
   # the declaration's GraphOrigin position); `validate!` raises
   # GraphValidationError on any error.
   class GraphValidator
-    def initialize(resolver)
+    def initialize(resolver, projection_plan: nil, kind_registry: nil)
       @resolver = resolver
+      @projection_plan = projection_plan
+      @kind_registry = kind_registry
       @diagnostics = nil
     end
 
     # the diagnostics of the graph (computed once): the config-schema
-    # diagnostics (unknown keys, missing keys, unsupported versions) and the
-    # graph type-checks, all as typed GraphDiagnostic instances
+    # diagnostics (unknown keys, missing keys, unsupported versions), the
+    # graph type-checks and the projection definition checks, all as typed
+    # GraphDiagnostic instances
     def diagnostics
       @diagnostics ||= begin
         @diagnostics = @resolver.config_diagnostics.dup
@@ -32,6 +35,7 @@ module NextGraph
         check_node_families
         check_outputs
         check_cycles
+        check_projections
         @diagnostics
       end
     end
@@ -55,6 +59,18 @@ module NextGraph
     end
 
     private
+
+    # the projection definitions declared by the composed config and the
+    # rendering configuration data sources: unknown fields/operators,
+    # transforms, artifact kinds, profiles, path templates, parameter
+    # bindings and fidelity contracts are typed diagnostics
+    def check_projections
+      @diagnostics.concat(projection_plan.validate_diagnostics)
+    end
+
+    def projection_plan
+      @projection_plan ||= Projection::Plan.new(resolver: @resolver)
+    end
 
     def add_error(message, origin = nil, code: "mxg:validation/general",
                   remediation: nil, params: nil)
@@ -156,7 +172,7 @@ module NextGraph
 
     # every kind the graph carries — data sources, model targets and the
     # processor method ports — must be an information unit defined in the
-    # kind registry (models.yml)
+    # kind registry (models.yml) or registered as an adhoc LML kind (#45)
     def check_kinds
       @resolver.inputs.each do |input|
         check_kind("input.yml: data source #{input.id}", input.kind, input.origin) if input.kind
@@ -179,9 +195,28 @@ module NextGraph
     end
 
     def check_kind(label, kind, origin)
-      return if @resolver.kinds.key?(kind)
+      return if kind_defined?(kind)
 
-      add_error("#{label}: kind #{kind.inspect} is not defined in models.yml", origin, code: "mxg:validation/unknown-kind", params: { "kind" => kind })
+      add_error("#{label}: kind #{kind.inspect} is not defined in models.yml or registered as an adhoc LML kind", origin, code: "mxg:validation/unknown-kind", params: { "kind" => kind })
+    end
+
+    # a kind is defined when the resolver's kind registry (models.yml)
+    # declares it, when an injected kind registry declares it, or when an
+    # adhoc LML declaration registered it (#45)
+    def kind_defined?(kind)
+      return true if @resolver.kinds.key?(kind)
+      return true if !@kind_registry.nil? && @kind_registry.key?(kind)
+      return false unless adhoc_registry_loaded?
+
+      NextGraph::AdhocLml.registered_kind?(kind)
+    end
+
+    # only consult the adhoc registry when the AdhocLml module was actually
+    # loaded (i.e. declarations may exist); avoid loading it — and its
+    # artifact-kind registration — on every validation pass
+    def adhoc_registry_loaded?
+      !defined?(NextGraph::AdhocLml).nil? &&
+        NextGraph.autoload?(:AdhocLml).nil?
     end
 
     # every kind in the model catalogue must resolve to a registered node

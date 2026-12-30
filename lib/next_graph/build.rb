@@ -28,7 +28,8 @@ module NextGraph
   class Build
     attr_reader :resolver, :workspace, :executor, :model_graph, :resolution,
                 :diagnostic_report, :build_report, :artifacts, :lineage_records,
-                :diagnostics, :strict, :config_paths
+                :diagnostics, :strict, :config_paths, :projection_plan,
+                :projection_results
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil)
@@ -41,6 +42,9 @@ module NextGraph
       @workspace = GraphWorkspace.new(sample: @sample, source_root: source_root,
                                       out_root: @out_root)
       @executor = GraphExecutor.new(@resolver, @workspace)
+      @projection_plan = Projection::Plan.new(resolver: @resolver,
+                                               workspace: @workspace)
+      @projection_results = []
       @cache_enabled = cache != false
       @strict = strict.nil? ? @resolver.strict? : strict == true
       @lock_option = lock
@@ -62,7 +66,8 @@ module NextGraph
 
     def run(check_only: false)
       started = GraphMetrics.now
-      validator = GraphValidator.new(@resolver)
+      validator = GraphValidator.new(@resolver,
+                                     projection_plan: @projection_plan)
       @diagnostics = validator.diagnostics.dup
       fail_before_run(validator, started) unless validation_passes?(validator)
 
@@ -75,10 +80,12 @@ module NextGraph
       @executor = GraphExecutor.new(@resolver, @workspace, cache: cache)
       run_resolved(dag)
       link_records(started)
+      evaluate_projections(started)
       write_artifacts(started)
       run_parity
       write_lineage
       write_emission_sidecars
+      write_projection_sidecars
       gc_stale_outputs
       @diagnostics.concat(handle_lock)
 
@@ -131,6 +138,58 @@ module NextGraph
       record_error_diagnostic(e)
       write_failed_report(started, e)
       raise
+    end
+
+    # evaluate the declared projection definitions against the collection
+    # graphs the DAG built: the OutputModels, emissions, fidelity contracts
+    # and diagnostics ride on the build; errors (and warnings under the
+    # strict policy) fail before the artifacts are written
+    def evaluate_projections(started)
+      @projection_results = @projection_plan.evaluate(store: @executor.store)
+      return if @projection_results.empty?
+
+      diagnostics = @projection_results.flat_map(&:diagnostics)
+      @diagnostics.concat(diagnostics)
+      entries = @projection_results.sum do |evaluation|
+        evaluation.output_model.entries.size
+      end
+      emissions = @projection_results.sum do |evaluation|
+        evaluation.output_model.emissions.size
+      end
+      puts "projection: #{@projection_results.size} evaluated " \
+           "(#{entries} entries, #{emissions} emissions)"
+      errors = diagnostics.count(&:error?)
+      warnings = diagnostics.count(&:warning?)
+      return if errors.zero? && (!@strict || warnings.zero?)
+
+      message = if errors.positive?
+                  "build failed: projection evaluation reported #{errors} error(s), " \
+                    "#{warnings} warning(s)"
+                else
+                  "build failed: projection evaluation reported #{warnings} warning(s) " \
+                    "under strict policy"
+                end
+      error = GraphValidationError.new(message)
+      error.diagnostics = @diagnostics
+      write_failed_report(started, error)
+      raise error
+    end
+
+    # build/collection/projections/<name>.json — the full evaluation
+    # record (definition, OutputModel, emissions, fidelity, diagnostics and
+    # lineage) for every evaluated projection definition
+    def write_projection_sidecars
+      return if @projection_results.empty?
+
+      dir = File.join(@workspace.work, "collection", "projections")
+      FileUtils.mkdir_p(dir)
+      @projection_results.each_with_index do |evaluation, index|
+        name = evaluation.name.empty? ? "projection-#{index + 1}" : evaluation.name
+        slug = name.gsub(/[^A-Za-z0-9._-]+/, "-")
+        slug = "#{slug}-#{index + 1}" if @projection_results.count { |item| item.name == evaluation.name } > 1
+        File.write(File.join(dir, "#{slug}.json"),
+                   JSON.pretty_generate(GraphCanonical.value(evaluation.report)))
+      end
     end
 
     def write_artifacts(started)
@@ -438,6 +497,7 @@ module NextGraph
         cache: @executor.cache_stats, diagnostic_report: report,
         duration_ms: GraphMetrics.ms_since(started),
         memory_kb: GraphMetrics.rss_kb, error: error,
+        projections: @projection_results,
       )
     end
 

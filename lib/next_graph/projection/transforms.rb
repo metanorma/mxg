@@ -14,6 +14,8 @@ module NextGraph
           @registry ||= {
             FoldAmendments::NAME => FoldAmendments,
             IndexByKind::NAME => IndexByKind,
+            AmendmentFold::Transform::NAME => AmendmentFold::Transform,
+            LocaleVariants::Transform::NAME => LocaleVariants::Transform,
           }
         end
 

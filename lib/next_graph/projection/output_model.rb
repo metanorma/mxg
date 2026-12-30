@@ -116,11 +116,13 @@ module NextGraph
       SCHEMA_VERSION = "1"
 
       attr_reader :name, :schema_version, :entries, :emissions, :label,
-                  :presentations, :parameters, :fidelity, :stages
+                  :presentations, :parameters, :fidelity, :stages,
+                  :amendments, :locale_variants
 
       def initialize(name:, entries: [], emissions: [], label: nil,
                      presentations: [], parameters: {}, fidelity: nil,
-                     stages: [], schema_version: SCHEMA_VERSION)
+                     stages: [], schema_version: SCHEMA_VERSION,
+                     amendments: nil, locale_variants: nil)
         @name = name.to_s
         @schema_version = schema_version.to_s
         @entries = Array(entries)
@@ -130,6 +132,8 @@ module NextGraph
         @parameters = parameters || {}
         @fidelity = fidelity
         @stages = Array(stages)
+        @amendments = amendments
+        @locale_variants = locale_variants
       end
 
       def entries_for(emission_kind)
@@ -157,6 +161,8 @@ module NextGraph
           "parameters" => @parameters,
           "fidelity" => @fidelity,
           "stages" => @stages,
+          "amendments" => @amendments,
+          "locale_variants" => @locale_variants,
         }.compact
       end
     end

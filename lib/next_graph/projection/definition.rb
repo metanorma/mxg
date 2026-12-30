@@ -108,6 +108,11 @@ module NextGraph
     # text and semantics it preserves, and what reshaping it allows — parity
     # is declared rather than assumed.
     class Fidelity < Lutaml::Model::Serializable
+      # the declared preservation dimensions and allowed reshapings
+      PRESERVES = %w[ids addresses anchors links titles variants semantics].freeze
+      ALLOWS = %w[route-splitting context-duplication subtree-collapse
+                  reordering field-projection].freeze
+
       attribute :preserves, :string, collection: true, default: -> { [] }
       attribute :allows, :string, collection: true, default: -> { [] }
       attribute :description, :string
@@ -116,6 +121,14 @@ module NextGraph
         map "preserves", to: :preserves
         map "allows", to: :allows
         map "description", to: :description
+      end
+
+      def preserves?(dimension)
+        Array(preserves).map(&:to_s).include?(dimension.to_s)
+      end
+
+      def allows?(reshape)
+        Array(allows).map(&:to_s).include?(reshape.to_s)
       end
 
       def report

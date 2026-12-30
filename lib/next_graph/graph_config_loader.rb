@@ -17,7 +17,7 @@ module NextGraph
   # deliverables.
   class GraphConfigLoader
     attr_reader :sample, :documents, :roots, :catalogue_path, :source_root_origin,
-                :schema_diagnostics, :kinds_path
+                :schema_diagnostics, :kinds_path, :nested_descriptor_paths
 
     def initialize(config_paths, catalogue_path: File.join(NextGraph::ROOT, "processors.yml"),
                    kinds_path: File.join(NextGraph::ROOT, "models.yml"))
@@ -31,6 +31,7 @@ module NextGraph
       @loaded_paths = []
       @visiting = []
       @schema_diagnostics = []
+      @nested_descriptor_paths = []
       roots.each { |root| load_root(root) }
       @processors_file = parse_processors(catalogue_path)
       validate_catalogue_version
@@ -344,6 +345,7 @@ module NextGraph
         raise GraphConfigError, "nested descriptor cycle at #{path}" if @nested_visiting.include?(path)
 
         @nested_visiting << path
+        @nested_descriptor_paths << path unless @nested_descriptor_paths.include?(path)
         nested_text = read_config(path)
         nested = parse_config(path, nested_text)
         @schema_diagnostics.concat(GraphConfigSchema.new(path, nested_text).diagnostics)

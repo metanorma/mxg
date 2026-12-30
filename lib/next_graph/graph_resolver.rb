@@ -52,6 +52,12 @@ module NextGraph
       @config.documents.map(&:path)
     end
 
+    # the nested metanorma:collection@1 descriptor files read while
+    # expanding the data sources (watch targets for preview/change detection)
+    def nested_descriptor_paths
+      @config.nested_descriptor_paths
+    end
+
     # the kind registry path (models.yml)
     def kinds_path
       @config.kinds_path
