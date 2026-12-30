@@ -26,11 +26,9 @@ module NextGraph
 
         FileUtils.mkdir_p(work_dir)
         pdf_path = File.join(work_dir, "document.pdf")
-        content = File.read(xml_path, encoding: "UTF-8")
         PdfRender.new(stylesheet: stylesheet, flavor: @flavor,
-                      asset_path: asset_path)
-          .convert(xml_path: xml_path, pdf_path: pdf_path,
-                   document_xml: content)
+                      asset_path: asset_path, fonts: presentation_fonts)
+          .convert(xml_path: xml_path, pdf_path: pdf_path)
         raise GraphActionError, "document PDF: PDF not produced at #{pdf_path}" unless File.exist?(pdf_path)
 
         File.binread(pdf_path)
@@ -40,6 +38,19 @@ module NextGraph
 
       def asset_path
         @asset_path.to_s.empty? ? File.dirname(File.expand_path(xml_path)) : @asset_path.to_s
+      end
+
+      def presentation_fonts
+        return [] if @flavor.empty?
+
+        require "metanorma/document"
+        require "metanorma/mirror/output/pipeline"
+        MetanormaFlavors.load_document_classes([@flavor])
+        parser = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
+        root = parser.flavor_class(@flavor).from_xml(
+          File.read(xml_path, encoding: "UTF-8"),
+        )
+        PdfRender.presentation_fonts(root)
       end
     end
   end

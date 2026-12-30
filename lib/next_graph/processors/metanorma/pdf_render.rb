@@ -17,42 +17,55 @@ module NextGraph
     #   PDFA stylesheet) fails in the XSL compiler without it;
     # - the asset base path anchors the relative assets of the XML.
     class PdfRender
+      # The document's own fonts from the parsed presentation metadata
+      # (`<metanorma-extension><presentation-metadata><fonts>`).
+      def self.presentation_fonts(root)
+        return [] unless root.class.attributes.key?(:metanorma_extension)
+
+        extension = root.metanorma_extension
+        metadata = extension&.presentation_metadata
+        Array(metadata&.fonts).map(&:to_s).reject(&:empty?).uniq
+      end
+
       # The [main, override] XSL stylesheets for a profile stylesheet under
       # a flavor.
       def self.stylesheets(stylesheet:, flavor: nil)
         new(stylesheet: stylesheet, flavor: flavor).stylesheets
       end
 
-      def initialize(stylesheet:, flavor: nil, asset_path: nil)
+      def initialize(stylesheet:, flavor: nil, asset_path: nil, fonts: nil)
         @stylesheet = stylesheet.to_s
         @flavor = flavor.to_s
         @asset_path = asset_path.to_s
+        @fonts = Array(fonts).map(&:to_s).reject(&:empty?).uniq
       end
 
       def stylesheets
         @stylesheets ||= resolve_stylesheets
       end
 
-      def convert(xml_path:, pdf_path:, document_xml:)
+      def convert(xml_path:, pdf_path:)
         require "metanorma"
 
         main, override = stylesheets
         Metanorma::Output::XslfoPdf.new.convert(
-          xml_path, pdf_path, main, mn2pdf_options(document_xml, override),
+          xml_path, pdf_path, main, mn2pdf_options(override),
         )
       end
 
       private
 
-      def mn2pdf_options(document_xml, override)
+      def mn2pdf_options(override)
         options = { "--param baseassetpath=" => @asset_path }
         options["--xsl-file-override"] = override if override
-        manifest = font_manifest(document_xml)
+        manifest = font_manifest
         options[:font_manifest] = manifest if manifest && !manifest.empty?
         options
       end
 
       def resolve_stylesheets
+        require "metanorma"
+
         config, directory = flavor_source
         override = override_path(config, directory)
         return [@stylesheet, nil] unless override &&
@@ -78,8 +91,10 @@ module NextGraph
           return [taste, directory.empty? ? nil : File.expand_path(directory)]
         end
         data = flavor_data(@flavor)
-        config = data&.config
-        directory = data&.directory.to_s
+        return [nil, nil] if data.nil?
+
+        config = data.config
+        directory = data.directory.to_s
         [config, directory.empty? ? nil : File.expand_path(directory)]
       end
 
@@ -93,7 +108,9 @@ module NextGraph
 
       def flavor_data(flavor)
         processor = processor_for(flavor)
-        processor&.respond_to?(:flavor_data) ? processor.flavor_data : nil
+        return nil unless processor.is_a?(::Metanorma::Processor)
+
+        processor.flavor_data
       end
 
       def override_path(config, directory)
@@ -107,22 +124,12 @@ module NextGraph
         return nil if base_flavor.empty?
 
         processor = processor_for(base_flavor)
-        return nil if processor.nil?
+        return nil unless processor.is_a?(::Metanorma::Generic::Processor)
 
-        mod = processor_module(processor)
-        config = mod&.respond_to?(:configuration) ? mod.configuration : nil
-        path = config&.respond_to?(:pdf_stylesheet) ? config.pdf_stylesheet.to_s : ""
+        config = processor.configuration
+        path = config.is_a?(::Metanorma::Generic::Configuration) ? config.pdf_stylesheet.to_s : ""
         path.empty? || !File.file?(path) ? nil : path
       rescue StandardError
-        nil
-      end
-
-      def processor_module(processor)
-        names = processor.class.name.to_s.split("::")
-        return nil if names.length < 2
-
-        names[0..-2].reduce(Object) { |mod, name| mod.const_get(name) }
-      rescue NameError
         nil
       end
 
@@ -133,13 +140,13 @@ module NextGraph
         registry.find_processor(canonical) || registry.find_processor(flavor.to_sym)
       end
 
-      def font_manifest(content)
+      def font_manifest
         return nil if @flavor.empty?
 
         processor = processor_for(@flavor)
         return nil if processor.nil?
 
-        source = declared_source_fonts(content)
+        source = source_fonts
         return nil unless Metanorma::Util::FontistHelper.has_custom_fonts?(
           processor, source, {}, taste: @flavor,
         )
@@ -149,9 +156,8 @@ module NextGraph
         )
       end
 
-      def declared_source_fonts(content)
-        fonts = content.to_s.scan(%r{<fonts>([^<]*)</fonts>}).flatten.uniq.join(";")
-        fonts.empty? ? {} : { fonts: fonts }
+      def source_fonts
+        @fonts.empty? ? {} : { fonts: @fonts.join(";") }
       end
 
       def same_file?(first, second)

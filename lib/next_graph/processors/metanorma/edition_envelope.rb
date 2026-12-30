@@ -41,6 +41,7 @@ module NextGraph
         @work_dir = work_dir.to_s
         @flavors = flavors || {}
         @asset_path = (asset_path || work_dir).to_s
+        @source_fonts = []
       end
 
       attr_reader :entries
@@ -54,9 +55,8 @@ module NextGraph
         content = xml
         File.write(xml_path, content)
         PdfRender.new(stylesheet: @stylesheet, flavor: edition_flavor,
-                      asset_path: @asset_path)
-          .convert(xml_path: xml_path, pdf_path: pdf_path,
-                   document_xml: content)
+                      asset_path: @asset_path, fonts: @source_fonts)
+          .convert(xml_path: xml_path, pdf_path: pdf_path)
         raise GraphActionError, "edition envelope: PDF not produced at #{pdf_path}" unless File.exist?(pdf_path)
 
         File.binread(pdf_path)
@@ -70,6 +70,9 @@ module NextGraph
         leaves = @entries.filter_map { |entry| leaf_for(entry) }
         raise GraphActionError, "edition envelope: no compiled leaf documents" if leaves.empty?
 
+        @source_fonts = leaves.flat_map do |leaf|
+          PdfRender.presentation_fonts(leaf.root)
+        end.uniq
         first = leaves.first
         root = first.root
         root.bibdata = collection_bibdata(root.bibdata)
