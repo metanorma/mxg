@@ -173,4 +173,23 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
     expect(item_ids).to contain_exactly("doc-a-en--ref10303-1",
                                         "doc-b-en--ref10303-1")
   end
+
+  it "normalises a leaf whose presentation XML carries repeated edition elements" do
+    path = write("dup_edition.xml", <<~XML)
+      <?xml version="1.0" encoding="UTF-8"?>
+      <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" version="3.6.17" schema-version="v2.3.0" flavor="standoc">
+      <bibdata type="standard"><title language="en" type="main">Dup Edition</title><docidentifier type="test">DOC-DUP</docidentifier><edition language="">1</edition><edition language="en">first edition</edition></bibdata>
+      <sections><clause id="_sec_dup" obligation="normative"><title>Section</title><fmt-title depth="1" id="_ft_dup">Section</fmt-title><p id="_p_dup">Body</p></clause></sections>
+      </metanorma>
+    XML
+    entries = [entry(id: "dup-en", title: "Dup", ref: "dup")]
+    xml = described_class.new(
+      entries: entries, xmls: { "dup" => path },
+      bibdata: bibdata, stylesheet: "unused", work_dir: dir,
+    ).xml
+    root = parse_standoc(xml)
+
+    expect(root.bibdata.edition.content).to eq("2.0")
+    expect(xml.scan("<edition").length).to eq(1)
+  end
 end

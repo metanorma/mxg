@@ -171,12 +171,13 @@ module NextGraph
       end
 
       def replace_edition(bibdata)
-        edition = @bibdata.edition
+        edition = Array(@bibdata.edition).first
         return if edition.nil?
 
-        existing = bibdata.edition
+        existing = Array(bibdata.edition).first
         if existing
           existing.content = edition.content.to_s
+          bibdata.edition = existing
           return
         end
 
