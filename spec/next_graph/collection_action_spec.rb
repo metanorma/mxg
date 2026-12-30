@@ -67,6 +67,15 @@ RSpec.describe NextGraph::CollectionAction do
     expect(roots["doc-a"]).to eq(dir)
   end
 
+  it "uses a carried model without re-reading a missing presentation XML" do
+    model = parsed_document
+    missing = File.join(dir, "missing.presentation.xml")
+    payloads, roots = action([leaf(source_id: "doc-a", xml: missing,
+                                   content: model)]).payloads
+    expect(payloads["doc-a"]).to be(model)
+    expect(roots["doc-a"]).to eq(dir)
+  end
+
   it "loads the presentation model from the XML in the recorded flavor" do
     payloads, roots = action([leaf(source_id: "doc-a", xml: xml_path)])
                      .payloads

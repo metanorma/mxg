@@ -6,6 +6,10 @@ module NextGraph
   # document-collection pipeline over the graph the collection-graph step
   # built, and the per-leaf payloads read off the compiled HTML sets.
   module CollectionAction
+    # a dangling cross-reference inside a source document: reported as a
+    # warning, never a failing error of a collection output
+    UNRESOLVED_LINK_CODE = "unresolved_internal_link"
+
     private
 
     def require_metanorma!
@@ -141,16 +145,60 @@ module NextGraph
     # (unresolved_internal_link), which is reported as a warning — the same
     # policy the needs × provides join applies to an unresolved need
     def failing_diagnostics(result)
-      result.diagnostics.select do |diagnostic|
-        diagnostic.error? && diagnostic.code.to_s != "unresolved_internal_link"
+      output_errors = Array(result.outputs).flat_map do |output|
+        Array(output.diagnostics).select(&:error?)
+      end
+      (result.diagnostics + output_errors).select do |diagnostic|
+        diagnostic.error? && diagnostic.code.to_s != UNRESOLVED_LINK_CODE
+      end
+    end
+
+    # The node kinds whose page is a fragment of its payload's model tree
+    # (PayloadCatalog fragment resolution) rather than the whole payload.
+    FRAGMENT_ENTRY_KINDS = %w[clause section annex subclause].freeze
+
+    # A clause/section/annex view entry carries no payload of its own: its
+    # page content is the fragment of its node inside the nearest payload
+    # ancestor's model tree. An entry of that kind with no content means the
+    # node was not located in any payload model tree — the page would be
+    # silently empty, so it is reported as a failing diagnostic subject.
+    # Entries that are ancestors of other entries (aggregate/hub pages) are
+    # excluded: they carry navigation, not a payload fragment.
+    def fragment_entries_without_content(model)
+      entries = Array(model&.view_entries)
+      aggregates = entries.each_with_object({}) do |entry, set|
+        Array(entry.ancestors).each { |id| set[id.to_s] = true }
+      end
+      entries.select do |entry|
+        FRAGMENT_ENTRY_KINDS.include?(entry.node_type.to_s) &&
+          entry.content.nil? &&
+          !aggregates[entry.id.to_s]
       end
     end
 
     def report_unresolved_links(result)
       result.diagnostics.each do |diagnostic|
-        next unless diagnostic.code.to_s == "unresolved_internal_link"
+        next unless diagnostic.code.to_s == UNRESOLVED_LINK_CODE
 
         puts "warning: #{diagnostic.message}"
+      end
+    end
+
+    # A dangling cross-reference inside a source document is reported as a
+    # warning, not a failing error: the pipeline's site model records it as
+    # an error and then refuses to emit the site at all. Apply the policy to
+    # the built model and the result's diagnostics (dedupe arrays share the
+    # diagnostic objects) before emission so the site is emitted and the
+    # warning still surfaces in the result diagnostics.
+    def warn_unresolved_links!(result, model)
+      diagnostics = Array(result&.diagnostics) +
+        Array(result&.outputs).flat_map { |output| Array(output.diagnostics) } +
+        Array(model&.diagnostics)
+      diagnostics.uniq(&:object_id).each do |diagnostic|
+        next unless diagnostic.code.to_s == UNRESOLVED_LINK_CODE
+        next unless diagnostic.error?
+
+        diagnostic.severity = "warning"
       end
     end
 
@@ -174,7 +222,12 @@ module NextGraph
     # (PayloadCatalog fragment resolution), never by slicing rendered
     # output. The explicit `payload: sections` arg keeps the legacy
     # sections-only slice of the S-4 loose-leaf booklets.
-    # Returns the payloads and their roots (the assets directories).
+    # Returns the payloads and their roots (the assets directories). A leaf
+    # whose compiled output carries the typed presentation model is
+    # payloaded from that model without re-reading the presentation XML; the
+    # XML is read only as a fallback (a cache-rehydrated child, or a leaf
+    # with no carried model), and the leaf's base directory is the asset root
+    # when the XML is absent.
     def leaf_payloads(payload: nil)
       grain = payload.to_s
       payloads = {}
@@ -182,12 +235,14 @@ module NextGraph
       leaf_children.each do |child|
         ref = child.attributes["source_id"].to_s
         xml = child.attributes["presentation_xml"].to_s
-        next if ref.empty? || xml.empty? || !File.file?(xml)
+        xml_path = !xml.empty? && File.file?(xml) ? xml : nil
+        model = compiled_model(child)
+        next if ref.empty? || (model.nil? && xml_path.nil?)
 
-        model = compiled_model(child) ||
-          document_model(xml, flavor: child.attributes["flavor"].to_s)
+        model ||= document_model(xml_path, flavor: child.attributes["flavor"].to_s)
         payloads[ref] = grain == "sections" ? sections_model(model) : model
-        roots[ref] = File.dirname(xml)
+        root = xml_path ? File.dirname(xml_path) : child.attributes["base_dir"].to_s
+        roots[ref] = root unless root.empty?
       end
       [payloads, roots]
     end

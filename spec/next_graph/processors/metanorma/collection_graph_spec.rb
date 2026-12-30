@@ -101,6 +101,8 @@ RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
     clauses = graph.nodes.select { |node| node.kind == "clause" }
     numbered = clauses.find { |node| node.title == "A-101 Purpose" }
     expect(numbered.metadata["model_id"]).to eq("A-101")
+    expect(numbered.metadata["anchor"]).to eq("A-101")
+    expect(numbered.aliases).to include("A-101")
     scope = clauses.find { |node| node.title == "Scope" }
     expect(scope.metadata["model_id"]).to be_nil
   end
@@ -187,6 +189,34 @@ RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
       clauses = spine.nodes.select { |node| node.kind == "clause" }
       expect(clauses.map(&:title)).to eq(%w[Scope Scope])
       expect(spine.relations.count { |rel| rel.role == "clause" }).to eq(2)
+    end
+
+    it "attaches a section leaf per document of a multi-document part" do
+      first = spine_document(source_id: "part-a/a-100",
+                             title: "S-4 Section 100")
+      second = spine_document(source_id: "part-a/a-200",
+                              title: "S-4 Section 200")
+      set = NextGraph::GraphModel.new(
+        id: "parsed-documents", kind: "metanorma:document-set@1",
+        content: [first, second], children: [first, second],
+      )
+      built = described_class.new(
+        bibdata: bibdata(title: "IHO S-4", identifier: "IHO S-4 (all parts)"),
+        parts: [part_a], documents: [set],
+        collection: "iho-s4", edition: "4.10.0",
+      ).build
+
+      sections = built.nodes.select { |node| node.kind == "section" }
+      expect(sections.map(&:id)).to eq(
+        %w[part-a-section-100-en part-a-section-200-en]
+      )
+      expect(sections.map { |node| node.payload&.ref }).to eq(
+        %w[part-a/a-100 part-a/a-200]
+      )
+      expect(sections.map { |node| node.metadata["number"] }).to eq(%w[100 200])
+      clauses = built.nodes.select { |node| node.kind == "clause" }
+      expect(clauses.map(&:title)).to eq(%w[Scope Scope])
+      expect(built.relations.count { |rel| rel.role == "section" }).to eq(2)
     end
   end
 end

@@ -27,6 +27,8 @@ module NextGraph
                        .build(output: name, destination_root: step_dir,
                               write: nav.nil?)
       report_unresolved_links(result)
+      model = result.model(name)
+      warn_unresolved_links!(result, model)
       failures = failing_diagnostics(result)
       unless failures.empty?
         raise GraphActionError, "metanorma.collection-site #{name.inspect} failed: " \
@@ -34,7 +36,13 @@ module NextGraph
       end
 
       root = File.expand_path(output_destination(configuration, name), step_dir)
-      model = result.model(name)
+      missing = fragment_entries_without_content(model)
+      unless missing.empty?
+        raise GraphActionError, "metanorma.collection-site #{name.inspect}: " \
+                                "#{missing.size} clause/section page(s) have no content " \
+                                "(node not located in a payload model tree): " \
+                                "#{missing.map(&:id).join(', ')}"
+      end
       emission = model ? emission_record(model, configuration, name) : nil
       if nav
         model or
@@ -42,6 +50,14 @@ module NextGraph
         model.navigation = MetanormaProcessor::SiteNavigation.new(
           model: model, graph: inputs.fetch("graph").content, nav: nav,
         ).build
+      end
+      # the pipeline emits and writes a valid model itself; a model whose
+      # only errors were downgraded unresolved-link warnings (or a model
+      # carrying the nav overlay) is emitted here through the output's
+      # artifact kind
+      if nav || result.emit_result(name).nil?
+        model or
+          raise GraphActionError, "metanorma.collection-site: no site model for #{name.inspect}"
         emitted = site_serializer_emit(model, configuration, name, roots)
         unless emitted.valid?
           raise GraphActionError, "metanorma.collection-site #{name.inspect} failed: " \
@@ -53,9 +69,13 @@ module NextGraph
 
       unless File.directory?(root)
         summary = result.output(name)
+        diagnostics = Array(summary&.diagnostics).map do |diagnostic|
+          "#{diagnostic.code}: #{diagnostic.message}"
+        end
+        detail = diagnostics.empty? ? "" : " (#{diagnostics.join('; ')})"
         raise GraphActionError, "metanorma.collection-site: nothing written under #{root} " \
                                 "(status #{summary&.status.inspect}, #{summary&.entry_count.inspect} entries, " \
-                                "#{summary&.route_count.inspect} routes, #{summary&.file_count.inspect} files)"
+                                "#{summary&.route_count.inspect} routes, #{summary&.file_count.inspect} files)#{detail}"
       end
 
       GraphModel.new(id: result_id, kind: result_kind,
