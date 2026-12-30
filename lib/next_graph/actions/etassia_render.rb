@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module NextGraph
-  # etassia.render — render a diagram source to SVG with etassia.
+  # etassia.render — render a diagram source to SVG through the etassia
+  # plugin family.
   class EtassiaRender < GraphProcessAction
     method_name "render"
 
@@ -11,7 +12,7 @@ module NextGraph
       diagram = inputs.fetch("diagram")
       source = source_text(diagram)
       source = expand_includes(diagram, source)
-      svg = render(source, diagram)
+      svg = render(source)
       out = File.join(step_dir, "#{stem(diagram)}.svg")
       File.write(out, svg)
       figure = figure_model(out, MIME_TYPES.fetch("svg"))
@@ -20,6 +21,10 @@ module NextGraph
     end
 
     private
+
+    def plugin
+      NextGraph::Plugins.plugin("etassia")
+    end
 
     def source_text(model)
       if model.path
@@ -47,27 +52,17 @@ module NextGraph
     def expand_includes(diagram, source)
       return source unless plantuml?(diagram, source)
 
-      begin
-        require "metanorma/plugin/etassia/plantuml_preprocessor"
-      rescue LoadError
-        return source
-      end
-      return source unless defined?(Metanorma::Plugin::Etassia::PlantumlPreprocessor)
-
       dirs = diagram.path ? [File.dirname(diagram.path)] : []
-      Metanorma::Plugin::Etassia::PlantumlPreprocessor.new(dirs).expand(source)
+      plugin.expand_includes(source, includedirs: dirs)
+    rescue NextGraph::Plugins::Etassia::RenderError => e
+      raise GraphActionError, "etassia.render: #{e.message}"
     rescue StandardError => e
       raise GraphActionError, "etassia.render: #{e.message}"
     end
 
-    def render(source, diagram)
-      require "etassia"
-      require "etassia/notation/plantuml" if plantuml?(diagram, source)
-      ::Etassia.render(source, format: "svg")
-    rescue LoadError => e
-      raise GraphActionError,
-            "etassia.render: etassia is not available (#{e.message})"
-    rescue StandardError => e
+    def render(source)
+      plugin.render(source, format: "svg")
+    rescue NextGraph::Plugins::Etassia::RenderError => e
       raise GraphActionError, "etassia.render: #{e.message}"
     end
 

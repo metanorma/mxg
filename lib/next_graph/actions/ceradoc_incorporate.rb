@@ -37,7 +37,7 @@ module NextGraph
       # step consumes (the model, not the on-disk source)
       adoc = File.join(step_dir, File.basename(document.source_path))
       File.write(adoc, Ceradoc.serialize(resolved, to: :asciidoc))
-      needs, provides = document_needs_provides(resolved, source_path: adoc)
+      needs, provides = document_needs_provides(resolved)
       provides = (provides + document_alias_provides(resolved, document.aliases))
         .uniq { |provide| [provide.reference.class, provide.reference.id] }
       model = GraphModel.new(id: result_id, kind: result_kind,

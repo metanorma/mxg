@@ -1,11 +1,8 @@
 # frozen_string_literal: true
 
 module NextGraph
-  # plantuml.diagram — render a PlantUML diagram source.
-  #
-  # The PlantUML wrapper renders through the bundled plantuml.jar when a
-  # Java runtime is available; without Java (and for SVG output) the pure
-  # Ruby Etassia renderer is the deterministic fallback.
+  # plantuml.diagram — render a PlantUML diagram source through the
+  # plantuml plugin family.
   class PlantumlDiagram < GraphProcessAction
     method_name "diagram"
 
@@ -22,13 +19,19 @@ module NextGraph
       source = source_text(diagram)
       format = (process.args["format"] || "svg").to_s
       out = File.join(step_dir, "#{stem(diagram)}.#{format}")
-      render_diagram(source, format, out)
+      plugin.diagram(source, format: format, output_file: out)
       figure = figure_model(out, MIME_TYPES.fetch(format, "application/octet-stream"))
       GraphModel.new(id: result_id, kind: result_kind, content: figure,
                      path: out, provenance: provenance)
+    rescue NextGraph::Plugins::Plantuml::RenderError => e
+      raise GraphActionError, "plantuml.diagram: #{e.message}"
     end
 
     private
+
+    def plugin
+      NextGraph::Plugins.plugin("plantuml")
+    end
 
     def source_text(model)
       if model.path
@@ -46,48 +49,6 @@ module NextGraph
       name = path ? File.basename(path, File.extname(path)) : "diagram"
       cleaned = name.gsub(/[^\w\-.]/, "_")
       cleaned.empty? ? "diagram" : cleaned
-    end
-
-    def render_diagram(source, format, out)
-      begin
-        require "metanorma-plugin-plantuml"
-      rescue LoadError
-        return render_etassia_fallback(source, format, out)
-      end
-
-      wrapper = Metanorma::Plugin::Plantuml::Wrapper
-      if wrapper.available?
-        result = wrapper.generate(source, format: format, output_file: out)
-        return if result[:success]
-
-        error = result[:error]
-        raise GraphActionError,
-              "plantuml.diagram: #{error&.message || 'rendering failed'}"
-      end
-
-      render_etassia_fallback(source, format, out)
-    end
-
-    def render_etassia_fallback(source, format, out)
-      unless format == "svg"
-        raise GraphActionError,
-              "plantuml.diagram: PlantUML (Java) is unavailable and " \
-              "etassia renders SVG only"
-      end
-
-      begin
-        require "etassia"
-        require "etassia/notation/plantuml"
-      rescue LoadError => e
-        raise GraphActionError,
-              "plantuml.diagram: no PlantUML renderer available (#{e.message})"
-      end
-      svg = ::Etassia.render(source, format: "svg")
-      File.write(out, svg)
-    rescue StandardError => e
-      raise if e.is_a?(GraphActionError)
-
-      raise GraphActionError, "plantuml.diagram: #{e.message}"
     end
 
     def figure_model(path, mime_type)

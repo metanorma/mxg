@@ -2,32 +2,25 @@
 
 module NextGraph
   # lutaml.ea-uml — Enterprise Architect UML model (XMI, QEA, LUR) → UML
-  # model.
+  # model through the lutaml plugin family.
   class LutamlEaUml < GraphProcessAction
     method_name "ea-uml"
 
     def call
-      require "lutaml/model"
-      require "lutaml/uml"
-      require "ea"
-
       source = inputs.fetch("source")
       path = source.path or
         raise GraphActionError, "lutaml.ea-uml: source model has no file"
-      document = parse_document(path)
+      document = plugin.load_model(:ea_uml, path: path)
       GraphModel.new(id: result_id, kind: result_kind, content: document,
                      path: path, provenance: provenance)
+    rescue LoadError => e
+      raise GraphActionError, "lutaml.ea-uml: #{e.message}"
     end
 
     private
 
-    def parse_document(path)
-      if File.extname(path).downcase == ".lur"
-        require "lutaml/uml_repository"
-        Lutaml::UmlRepository::Repository.from_file(path).document
-      else
-        Ea.to_uml(path)
-      end
+    def plugin
+      NextGraph::Plugins.plugin("lutaml")
     end
   end
 end

@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
 module NextGraph
-  # Shared preprocessor for Metanorma document actions: loads the real
-  # LutaML/EXPRESS preprocessors, binds the graph's Expressir collection,
-  # and runs Asciidoctor in an isolated extension registry.
+  # Shared preprocessor for Metanorma document actions: runs the mxg plugin
+  # pipeline (LutaML plus the structured-text families) over the document
+  # source with the graph's Expressir collection bound to the source
+  # context, resolves the document's includes and header file references,
+  # and writes the concrete AsciiDoc document. No Asciidoctor is loaded.
   class MetanormaDocumentPreprocessor
-    def self.load!
-      return if defined?(Metanorma::Plugin::Lutaml)
+    INCLUDE_DIRECTIVE = /\Ainclude::([^\[\s][^\[]*)\[(.*)\]\s*\z/
 
-      require "metanorma-plugin-lutaml"
-      require "asciidoctor"
+    def self.load!
+      require "next_graph/plugins"
+      NextGraph::Plugins.install!
     end
 
     def initialize(collection:)
@@ -21,24 +23,35 @@ module NextGraph
       self.class.load!
       raise GraphActionError, "metanorma.preprocess: document has no file" unless path
 
-      previous_collection = ExpressirDocumentPreprocessor.collection
-      ExpressirDocumentPreprocessor.collection = @collection
-      extensions = Asciidoctor::Extensions.create do
-        preprocessor ExpressirDocumentPreprocessor
-        preprocessor Metanorma::Plugin::Lutaml::Data2TextPreprocessor
+      origin_dir = File.dirname(File.expand_path(path))
+      base_dir ||= origin_dir
+
+      assigned = false
+      previous_collection = nil
+      if defined?(::NextGraph::ExpressirDocumentPreprocessor)
+        previous_collection = ExpressirDocumentPreprocessor.collection
+        ExpressirDocumentPreprocessor.collection = @collection
+        assigned = true
       end
-      base_dir ||= File.dirname(path)
-      parsed = with_isolated_extensions do
-        Asciidoctor.load_file(path, safe: :unsafe, parse: true,
-                              base_dir: base_dir,
-                              attributes: { "docfile" => path },
-                              extension_registry: extensions)
+
+      document_path = File.expand_path(path)
+      text = expand_includes(
+        File.read(document_path, encoding: "UTF-8"), document_path
+      )
+      attributes = { "docfile" => document_path }
+      processed = NextGraph::Plugins.with_context(
+        base_dir: base_dir, docfile: document_path,
+        attributes: attributes,
+      ) do |context|
+        context.attributes[
+          NextGraph::Plugins::Lutaml::EXPRESSIR_COLLECTION_ATTRIBUTE
+        ] = @collection
+        NextGraph::Plugins.preprocess_source(text, :asciidoc)
       end
-      text = parsed.source_lines.join("\n")
       text = self.class.rebase_file_references(
-        text, File.dirname(path),
+        processed, origin_dir,
         out_path && File.dirname(out_path),
-        attributes: parsed.attributes,
+        attributes: attributes,
       )
       if out_path
         require "fileutils"
@@ -47,16 +60,18 @@ module NextGraph
       end
       text
     ensure
-      ExpressirDocumentPreprocessor.collection = previous_collection
+      if assigned && defined?(::NextGraph::ExpressirDocumentPreprocessor)
+        ExpressirDocumentPreprocessor.collection = previous_collection
+      end
     end
 
     # Header file references (the imagesdir, the lutaml express index) name
     # paths relative to the document's own directory. The document written
     # under the step directory is not at that directory, so relative paths
     # are rebased to absolute paths against the origin directory. The header
-    # attribute values are read from the parsed Asciidoctor document's
-    # attributes (falling back to the header line when no document is
-    # supplied, e.g. a serialized document).
+    # attribute values are read from the scanned document attributes
+    # (falling back to the header line when no attribute map is supplied,
+    # e.g. a serialized document).
     def self.rebase_file_references(text, origin_dir, out_dir, attributes: nil)
       return text if out_dir.nil? ||
         File.expand_path(out_dir) == File.expand_path(origin_dir)
@@ -127,15 +142,69 @@ module NextGraph
 
     private
 
-    def with_isolated_extensions
-      groups = Asciidoctor::Extensions.groups.dup
-      Asciidoctor::Extensions.unregister_all
-      yield
-    ensure
-      Asciidoctor::Extensions.unregister_all
-      groups.each do |name, group|
-        Asciidoctor::Extensions.register(name, group)
+    # Asciidoctor's preprocessor reader expands include:: directives
+    # (relative to the including file) before the plugin preprocessors see
+    # the combined document; the model front end does the same here.
+    def expand_includes(text, document_path)
+      expand_text(
+        text, File.dirname(document_path),
+        [File.expand_path(document_path)],
+      )
+    end
+
+    def expand_text(text, current_dir, stack)
+      text.each_line.map do |line|
+        match = INCLUDE_DIRECTIVE.match(line.chomp)
+        next line unless match
+
+        target = match[1].strip
+        options = include_options(match[2])
+        resolved = File.expand_path(target, current_dir)
+        unless File.file?(resolved)
+          next optional_include?(options) ? "\n" : line
+        end
+
+        content = File.read(resolved, encoding: "UTF-8")
+        content = select_include_lines(content, options)
+        expanded = expand_text(content, File.dirname(resolved), stack + [resolved])
+        expanded
+      end.join
+    end
+
+    def include_options(text)
+      options = {}
+      NextGraph::Plugins::Lutaml::Directive.split_tokens(text)
+        .each do |token|
+        match = /\A([^=]+)=(.*)\z/.match(token)
+        options[match[1].strip] = NextGraph::Plugins::Lutaml::Directive
+          .unquote(match[2].strip) if match
       end
+      options
+    end
+
+    def optional_include?(options)
+      options["opts"].to_s.split(",").map(&:strip).include?("optional")
+    end
+
+    def select_include_lines(content, options)
+      lines = options["lines"]
+      return content if lines.nil? || lines.empty?
+
+      source = content.lines
+      ranges = lines.split(";").map(&:strip).reject(&:empty?)
+      selected = ranges.flat_map do |range|
+        if range.include?("..")
+          first, last = range.split("..", 2)
+          first = first.to_i
+          last = last.to_i
+          last = source.length if last.negative?
+          source[(first - 1)..(last - 1)] || []
+        else
+          index = range.to_i
+          source[index - 1] ? [source[index - 1]] : []
+        end
+      end
+      selected.join
     end
   end
 end

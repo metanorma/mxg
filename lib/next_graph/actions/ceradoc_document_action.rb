@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../ceradoc_anchor_ids"
 
 module NextGraph
   # The shared behaviour of the ceradoc document actions (parse,
@@ -18,18 +19,24 @@ module NextGraph
       require "ceradoc"
 
       path = source.path or raise GraphActionError, "ceradoc: source model has no file"
-      doc = parse_ceradoc_file(path)
-      resolved = if process.args.fetch("resolve_includes")
-                   Ceradoc.resolve_includes(doc,
-                                            base_dir: File.dirname(path),
-                                            source_path: path,
-                                            missing_include: process.args.fetch("missing_include").to_sym,
-                                            max_depth: process.args.fetch("max_depth"),
-                                            allow_unsafe: process.args.fetch("allow_unsafe"))
-                 else
-                   doc
-                 end
-      needs, provides = document_needs_provides(resolved, source_path: path)
+      resolved = NextGraph::Plugins.with_context(
+        base_dir: File.dirname(path), docfile: path,
+        defer_postprocess: true,
+      ) do
+        doc = parse_ceradoc_file(path)
+        resolved = if process.args.fetch("resolve_includes")
+                     Ceradoc.resolve_includes(doc,
+                                              base_dir: File.dirname(path),
+                                              source_path: path,
+                                              missing_include: process.args.fetch("missing_include").to_sym,
+                                              max_depth: process.args.fetch("max_depth"),
+                                              allow_unsafe: process.args.fetch("allow_unsafe"))
+                   else
+                     doc
+                   end
+        NextGraph::Plugins.postprocess_core(resolved, :asciidoc, final: true)
+      end
+      needs, provides = document_needs_provides(resolved)
       provides = (provides + document_alias_provides(resolved, source.aliases))
         .uniq { |provide| [provide.reference.class, provide.reference.id] }
       [resolved, needs, provides, path, source.source_path || path]
@@ -73,10 +80,11 @@ module NextGraph
     # ceradoc needs/provides view gives every node's anchor references
     # (MetanormaProcessor::Anchor, in the need role), bibliography
     # references (MetanormaProcessor::BibEntry, in the need role) and
-    # clause anchors (MetanormaProcessor::Anchor, in the provide role) —
-    # deduplicated typed instances over the same reference classes, never
-    # strings
-    def document_needs_provides(document, source_path: nil)
+    # clause anchors (MetanormaProcessor::Anchor, in the provide role);
+    # the CoreModel supplies the inline `[[anchor]]` elements and the
+    # authored node ids — deduplicated typed instances over the same
+    # reference classes, never strings
+    def document_needs_provides(document)
       require "ceradoc"
 
       anchors = []
@@ -103,7 +111,7 @@ module NextGraph
       anchor_provides = clauses.uniq.map do |id, clause|
         InformationNodeProvide.new(reference: MetanormaProcessor::Anchor.new(id: id), clause: clause)
       end
-      inline_provides = inline_anchor_ids(document, source_path: source_path).map do |id|
+      inline_provides = CeradocAnchorIds.from_document(document).map do |id|
         InformationNodeProvide.new(reference: MetanormaProcessor::Anchor.new(id: id))
       end
       bib_provides = bibliography_entries(document).uniq(&:anchor_name).flat_map do |entry|
@@ -119,20 +127,6 @@ module NextGraph
         [provide.reference.class, provide.reference.id]
       end
       [needs, provides]
-    end
-
-    def inline_anchor_ids(document, source_path: nil)
-      require "asciidoctor"
-
-      parsed = if source_path && File.file?(source_path)
-                 Asciidoctor.load_file(source_path, safe: :unsafe, parse: true,
-                                       extensions: [])
-               else
-                 adoc = Ceradoc.serialize(document, to: :asciidoc)
-                 Asciidoctor.load(adoc, safe: :unsafe, parse: true,
-                                  extensions: [])
-               end
-      parsed.catalog[:refs].keys
     end
 
     def parse_ceradoc_file(path)
