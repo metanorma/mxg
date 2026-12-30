@@ -13,6 +13,7 @@ module NextGraph
     autoload :CollectionGraph, "next_graph/processors/metanorma/collection_graph"
     autoload :DocumentPdf, "next_graph/processors/metanorma/document_pdf"
     autoload :EditionEnvelope, "next_graph/processors/metanorma/edition_envelope"
+    autoload :PdfRender, "next_graph/processors/metanorma/pdf_render"
     autoload :SiteNavigation, "next_graph/processors/metanorma/site_navigation"
     autoload :XrefTargets, "next_graph/processors/metanorma/xref_targets"
 

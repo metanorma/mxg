@@ -10,11 +10,13 @@ module NextGraph
     # A flat collection's per-entry PDF deliverable renders each document
     # this way, identical to the document's own PDF output.
     class DocumentPdf
-      def initialize(xml_path:, stylesheet:, work_dir:, asset_path: nil)
+      def initialize(xml_path:, stylesheet:, work_dir:, asset_path: nil,
+                     flavor: nil)
         @xml_path = xml_path.to_s
         @stylesheet = stylesheet.to_s
         @work_dir = work_dir.to_s
         @asset_path = asset_path
+        @flavor = flavor.to_s
       end
 
       attr_reader :xml_path, :stylesheet, :work_dir
@@ -24,10 +26,11 @@ module NextGraph
 
         FileUtils.mkdir_p(work_dir)
         pdf_path = File.join(work_dir, "document.pdf")
-        Metanorma::Output::XslfoPdf.new.convert(
-          xml_path, pdf_path, stylesheet,
-          { "--param baseassetpath=" => asset_path },
-        )
+        content = File.read(xml_path, encoding: "UTF-8")
+        PdfRender.new(stylesheet: stylesheet, flavor: @flavor,
+                      asset_path: asset_path)
+          .convert(xml_path: xml_path, pdf_path: pdf_path,
+                   document_xml: content)
         raise GraphActionError, "document PDF: PDF not produced at #{pdf_path}" unless File.exist?(pdf_path)
 
         File.binread(pdf_path)

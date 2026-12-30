@@ -51,11 +51,12 @@ module NextGraph
         FileUtils.mkdir_p(@work_dir)
         xml_path = File.join(@work_dir, "edition.presentation.xml")
         pdf_path = File.join(@work_dir, "edition.pdf")
-        File.write(xml_path, xml)
-        Metanorma::Output::XslfoPdf.new.convert(
-          xml_path, pdf_path, @stylesheet,
-          { "--param baseassetpath=" => @asset_path },
-        )
+        content = xml
+        File.write(xml_path, content)
+        PdfRender.new(stylesheet: @stylesheet, flavor: edition_flavor,
+                      asset_path: @asset_path)
+          .convert(xml_path: xml_path, pdf_path: pdf_path,
+                   document_xml: content)
         raise GraphActionError, "edition envelope: PDF not produced at #{pdf_path}" unless File.exist?(pdf_path)
 
         File.binread(pdf_path)
@@ -80,6 +81,14 @@ module NextGraph
       end
 
       private
+
+      def edition_flavor
+        @entries.each do |entry|
+          flavor = flavor_for(entry)
+          return flavor unless flavor.empty?
+        end
+        ""
+      end
 
       # --- leaves ----------------------------------------------------------
 

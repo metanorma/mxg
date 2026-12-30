@@ -112,6 +112,7 @@ module NextGraph
         MetanormaProcessor::DocumentPdf.new(
           xml_path: xml, stylesheet: stylesheet, work_dir: work_dir,
           asset_path: base_dir_for(entry, base_dirs),
+          flavor: flavor_for_entry(entry, flavors),
         ).pdf
       else
         MetanormaProcessor::EditionEnvelope.new(
@@ -132,6 +133,13 @@ module NextGraph
       path = ref.empty? ? nil : xmls[ref]
       path ||= xmls[entry.id.to_s]
       path && File.file?(path) ? path : nil
+    end
+
+    def flavor_for_entry(entry, flavors)
+      ref = entry.payload&.ref.to_s
+      flavor = ref.empty? ? "" : flavors[ref].to_s
+      flavor = flavors[entry.id.to_s].to_s if flavor.empty?
+      flavor
     end
 
     # one working directory per rendered route when the output emits several
