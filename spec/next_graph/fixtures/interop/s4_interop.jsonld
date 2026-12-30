@@ -1,0 +1,111 @@
+{
+  "@context": {
+    "cito": "http://purl.obolibrary.org/obo/CITO_",
+    "dcterms": "http://purl.org/dc/terms/",
+    "ex": "https://example.org/s4/vocab/",
+    "om": "http://www.ontology-of-units-of-measure.org/resource/om-2/",
+    "qudt": "http://qudt.org/schema/qudt/",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "skos": "http://www.w3.org/2004/02/skos/core#",
+    "specif": "https://specif.de/v1.2/",
+    "xsd": "http://www.w3.org/2001/XMLSchema#"
+  },
+  "@graph": [
+    {
+      "@id": "http://qudt.org/vocab/unit/M",
+      "@type": [
+        "qudt:Unit",
+        "om:Unit"
+      ],
+      "qudt:symbol": "m",
+      "rdfs:label": {
+        "@value": "metre",
+        "@language": "en"
+      }
+    },
+    {
+      "@id": "https://example.org/s4/vocab/concept/sounding",
+      "@type": [
+        "skos:Concept"
+      ],
+      "dcterms:identifier": {
+        "@value": "https://doi.org/10.1000/sounding",
+        "@type": "xsd:anyURI"
+      },
+      "skos:altLabel": [
+        {
+          "@value": "depth measurement",
+          "@language": "en"
+        },
+        {
+          "@value": "mesure de profondeur",
+          "@language": "fr"
+        }
+      ],
+      "skos:definition": [
+        {
+          "@value": "Distance verticale entre le niveau de reference et le fond.",
+          "@language": "fr"
+        },
+        {
+          "@value": "The vertical distance from chart datum to the seabed.",
+          "@language": "en"
+        }
+      ],
+      "skos:prefLabel": [
+        {
+          "@value": "Sondage",
+          "@language": "fr"
+        },
+        {
+          "@value": "Sounding",
+          "@language": "en"
+        }
+      ]
+    },
+    {
+      "@id": "https://example.org/s4/vocab/quantity/max-depth",
+      "@type": [
+        "qudt:Quantity",
+        "om:Measure"
+      ],
+      "om:hasUnit": {
+        "@id": "http://www.ontology-of-units-of-measure.org/resource/om-2/kilometre"
+      },
+      "qudt:unit": {
+        "@id": "http://qudt.org/vocab/unit/KiloM"
+      },
+      "qudt:value": {
+        "@value": "2000",
+        "@type": "xsd:decimal"
+      },
+      "rdfs:label": {
+        "@value": "Maximum depth",
+        "@language": "en"
+      }
+    },
+    {
+      "@id": "https://example.org/s4/vocab/requirement/chart-datum",
+      "@type": [
+        "cito:Requirement",
+        "specif:Requirement"
+      ],
+      "dcterms:description": {
+        "@value": "Depths are reduced to chart datum.",
+        "@language": "en"
+      },
+      "dcterms:identifier": {
+        "@value": "urn:metanorma:s4:requirement:chart-datum",
+        "@type": "xsd:anyURI"
+      },
+      "ex:priority": "must",
+      "rdfs:label": {
+        "@value": "Chart datum",
+        "@language": "en"
+      },
+      "skos:exactMatch": {
+        "@id": "https://glossarist.example/concept/c-123"
+      }
+    }
+  ]
+}

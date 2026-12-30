@@ -1,0 +1,17 @@
+schema_version: "1"
+kind: ocean:requirement@1
+title: Ocean requirement
+description: A user-defined requirement node family
+governance:
+  authority: ocean
+  maintainer: ocean-registry
+  license: CC-BY-4.0
+  source: spec/next_graph/fixtures/adhoc_lml/ocean_requirement.lml
+fields:
+  - {name: id, type: string, required: true}
+  - {name: title, type: string}
+  - {name: statement, type: string, required: true}
+  - {name: priority, type: string, values: [must, should, may]}
+  - {name: tags, type: string, collection: true}
+xml_namespace: "https://example.org/ns/ocean/requirement"
+xml_prefix: ocean

@@ -1,0 +1,30 @@
+@prefix cito: <http://purl.obolibrary.org/obo/CITO_> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix ex: <https://example.org/s4/vocab/> .
+@prefix om: <http://www.ontology-of-units-of-measure.org/resource/om-2/> .
+@prefix qudt: <http://qudt.org/schema/qudt/> .
+@prefix qudt-unit: <http://qudt.org/vocab/unit/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix specif: <https://specif.de/v1.2/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<http://qudt.org/vocab/unit/M> a qudt:Unit, om:Unit ;
+    qudt:symbol "m" ;
+    rdfs:label "metre"@en .
+<https://example.org/s4/vocab/concept/sounding> a skos:Concept ;
+    dcterms:identifier "https://doi.org/10.1000/sounding"^^xsd:anyURI ;
+    skos:altLabel "depth measurement"@en, "mesure de profondeur"@fr ;
+    skos:definition "Distance verticale entre le niveau de reference et le fond."@fr, "The vertical distance from chart datum to the seabed."@en ;
+    skos:prefLabel "Sondage"@fr, "Sounding"@en .
+<https://example.org/s4/vocab/quantity/max-depth> a qudt:Quantity, om:Measure ;
+    qudt:unit qudt-unit:KiloM ;
+    qudt:value "2000"^^xsd:decimal ;
+    om:hasUnit om:kilometre ;
+    rdfs:label "Maximum depth"@en .
+<https://example.org/s4/vocab/requirement/chart-datum> a cito:Requirement, specif:Requirement ;
+    dcterms:description "Depths are reduced to chart datum."@en ;
+    dcterms:identifier "urn:metanorma:s4:requirement:chart-datum"^^xsd:anyURI ;
+    rdfs:label "Chart datum"@en ;
+    skos:exactMatch <https://glossarist.example/concept/c-123> ;
+    ex:priority "must" .

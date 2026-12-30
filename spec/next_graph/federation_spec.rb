@@ -1,0 +1,404 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "json"
+
+RSpec.describe NextGraph::Federation do
+  def record(id:, source:, vocabulary:, kind: "unit", label:, notation: nil,
+             definition: nil, uri: nil, edition: "2.1", deprecated: nil)
+    described_class::Record.new(
+      id: id, source_id: source, vocabulary: vocabulary, kind: kind,
+      label: label, notation: notation, definition: definition, uri: uri,
+      edition: edition, deprecated: deprecated,
+    )
+  end
+
+  def source(id:, kind:, vocabulary:, prefix: nil, pattern: nil,
+             protocol: "stub", uri: nil, edition: nil)
+    described_class::LiveSource.new(
+      id: id, kind: kind, protocol: protocol, uri: uri,
+      media_type: "application/ld+json", vocabulary: vocabulary,
+      prefix: prefix, identifier_pattern: pattern, edition: edition,
+    )
+  end
+
+  def statement(id:, subject:, predicate:, object:, object_type: nil,
+                datatype: nil, language: nil)
+    described_class::InteropStatement.new(
+      id: id, subject: subject, predicate: predicate, object: object,
+      object_type: object_type, datatype: datatype, language: language,
+    )
+  end
+
+  describe "typed federation value objects" do
+    it "round-trips live sources, records, vocabularies and fetch results through lutaml-model" do
+      live_source = source(id: "qudt-repo", kind: "qudt", vocabulary: "qudt",
+                           prefix: "qudt:", uri: "https://qudt.org/vocab/unit/",
+                           edition: "2.1")
+      restored_source = described_class::LiveSource.from_hash(live_source.to_hash)
+      expect(restored_source).to eq(live_source)
+      expect(restored_source.matches?("qudt:unit:M")).to eq(true)
+      expect(restored_source.matches?("glossarist:concept:M")).to eq(false)
+      expect(restored_source.to_report["prefix"]).to eq("qudt:")
+
+      stub_record = record(id: "qudt:unit:M", source: "qudt-repo", vocabulary: "qudt",
+                           label: "metre", notation: "m", uri: "https://qudt.org/vocab/unit/M")
+      restored_record = described_class::Record.from_hash(stub_record.to_hash)
+      expect(restored_record).to eq(stub_record)
+      expect(restored_record.source_id).to eq("qudt-repo")
+      expect(restored_record.to_report["notation"]).to eq("m")
+
+      vocabulary = described_class::Vocabulary.new(
+        id: "qudt", name: "QUDT", kind: "qudt", uri: "http://qudt.org/",
+        identifier_prefix: "qudt:", source_ids: ["qudt-repo"],
+      )
+      restored_vocabulary = described_class::Vocabulary.from_hash(vocabulary.to_hash)
+      expect(restored_vocabulary).to eq(vocabulary)
+      expect(restored_vocabulary.matches?("qudt:unit:M")).to eq(true)
+      expect(restored_vocabulary.to_report["prefix"]).to eq("qudt:")
+
+      result = described_class::FetchResult.new(
+        source_id: "qudt-repo", identifier: "qudt:unit:M",
+        records: [stub_record], fetched_at: "2026-12-30T00:00:00Z",
+      )
+      restored_result = described_class::FetchResult.from_hash(result.to_hash)
+      expect(restored_result.records.map(&:id)).to eq(["qudt:unit:M"])
+      expect(restored_result.records.first.label).to eq("metre")
+    end
+  end
+
+  describe "vocabulary federation" do
+    let(:qudt_source) do
+      source(id: "qudt-repo", kind: "qudt", vocabulary: "qudt",
+             prefix: "qudt:", uri: "https://qudt.org/vocab/unit/", edition: "2.1")
+    end
+    let(:glossarist_source) do
+      source(id: "glossarist-local", kind: "skos", vocabulary: "glossarist",
+             prefix: "glossarist:", edition: "2026")
+    end
+    let(:external_source) do
+      source(id: "external-ids", kind: "json-ld", vocabulary: "external",
+             pattern: '\Ahttps://example\.org/id/[0-9]+\z')
+    end
+    let(:stub_records) do
+      [
+        record(id: "qudt:unit:M", source: "qudt-repo", vocabulary: "qudt",
+               label: "metre", notation: "m", definition: "SI base unit of length",
+               uri: "https://qudt.org/vocab/unit/M"),
+        record(id: "glossarist:concept:metre", source: "glossarist-local",
+               vocabulary: "glossarist", kind: "concept", label: "metre",
+               definition: "unit of length", edition: "2026"),
+        record(id: "https://example.org/id/42", source: "external-ids",
+               vocabulary: "external", kind: "identifier", label: "External 42",
+               uri: "https://example.org/id/42"),
+      ]
+    end
+    let(:federation) do
+      described_class::VocabularyFederation.new(
+        sources: [qudt_source, glossarist_source, external_source],
+        vocabularies: [
+          described_class::Vocabulary.new(
+            id: "qudt", name: "QUDT", kind: "qudt",
+            identifier_prefix: "qudt:", source_ids: ["qudt-repo"],
+          ),
+          described_class::Vocabulary.new(
+            id: "glossarist", name: "Glossarist", kind: "glossarist",
+            identifier_prefix: "glossarist:", source_ids: ["glossarist-local"],
+          ),
+        ],
+        adapters: {
+          "stub" => described_class::StubAdapter.new(
+            records: stub_records, fetched_at: "2026-12-30T00:00:00Z",
+          ),
+        },
+      )
+    end
+
+    it "resolves Glossarist, QUDT and external identifiers through the stub adapter" do
+      qudt = federation.resolve("qudt:unit:M")
+      expect(qudt).to be_resolved
+      expect(qudt.source.id).to eq("qudt-repo")
+      expect(qudt.vocabulary).to eq("qudt")
+      expect(qudt.record.label).to eq("metre")
+      expect(qudt.record.notation).to eq("m")
+      expect(qudt.diagnostics).to be_empty
+      expect(qudt.to_report["record"]["label"]).to eq("metre")
+
+      glossarist = federation.resolve("glossarist:concept:metre")
+      expect(glossarist).to be_resolved
+      expect(glossarist.source.id).to eq("glossarist-local")
+      expect(glossarist.record.label).to eq("metre")
+
+      external = federation.resolve("https://example.org/id/42")
+      expect(external).to be_resolved
+      expect(external.record.uri).to eq("https://example.org/id/42")
+
+      filtered = federation.resolve("qudt:unit:M", vocabulary: "qudt")
+      expect(filtered).to be_resolved
+      expect(federation.resolve("qudt:unit:M", vocabulary: "glossarist"))
+        .to be_unresolved
+    end
+
+    it "reports unresolved identifiers, missing adapters, fetch failures and ambiguity" do
+      missing_record = federation.resolve("qudt:unit:NOPE")
+      expect(missing_record).to be_unresolved
+      expect(missing_record.diagnostics.map(&:code))
+        .to include("mxg:federation/identifier-not-found")
+
+      unknown_source = federation.resolve("unknown:thing")
+      expect(unknown_source).to be_unresolved
+      expect(unknown_source.diagnostics.map(&:code))
+        .to include("mxg:federation/unresolved-identifier")
+
+      http_source = source(id: "qudt-http", kind: "qudt", vocabulary: "qudt",
+                           prefix: "qudt2:", protocol: "http")
+      no_adapter_federation = described_class::VocabularyFederation.new(
+        sources: [http_source],
+      )
+      no_adapter = no_adapter_federation.resolve("qudt2:unit:M")
+      expect(no_adapter).to be_error
+      expect(no_adapter.diagnostics.map(&:code)).to include("mxg:federation/no-adapter")
+      expect { no_adapter_federation.fetch(source: http_source, identifier: "qudt2:unit:M") }
+        .to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/no-adapter")
+        end
+
+      failing_adapter_class = Class.new(NextGraph::Federation::Adapter) do
+        def fetch(_source, _request)
+          raise "upstream is down"
+        end
+      end
+      failing_source = source(id: "failing", kind: "json-ld", vocabulary: "failing",
+                              prefix: "fail:", protocol: "failing")
+      failing_federation = described_class::VocabularyFederation.new(
+        sources: [failing_source],
+        adapters: { "failing" => failing_adapter_class.new },
+      )
+      failed = failing_federation.resolve("fail:thing")
+      expect(failed).to be_error
+      expect(failed.diagnostics.map(&:code)).to include("mxg:federation/fetch-failed")
+      expect(failed.diagnostics.first.message).to include("upstream is down")
+
+      duplicate_source = source(id: "qudt-mirror", kind: "qudt", vocabulary: "qudt",
+                                prefix: "qudt:", protocol: "stub")
+      ambiguous_federation = described_class::VocabularyFederation.new(
+        sources: [qudt_source, duplicate_source],
+        adapters: {
+          "stub" => described_class::StubAdapter.new(
+            records: [
+              record(id: "qudt:unit:M", source: "qudt-repo", vocabulary: "qudt", label: "metre"),
+              record(id: "qudt:unit:M", source: "qudt-mirror", vocabulary: "qudt", label: "meter"),
+            ],
+          ),
+        },
+      )
+      ambiguous = ambiguous_federation.resolve("qudt:unit:M")
+      expect(ambiguous).to be_ambiguous
+      expect(ambiguous.records.size).to eq(2)
+      expect(ambiguous.diagnostics.map(&:code)).to include("mxg:federation/ambiguous-identifier")
+    end
+
+    it "matches sources declared through a vocabulary registry and fetches directly" do
+      vocabulary = described_class::Vocabulary.new(
+        id: "glossarist", name: "Glossarist", kind: "glossarist",
+        identifier_prefix: "gl:", source_ids: ["gloss-source"],
+      )
+      gloss_source = source(id: "gloss-source", kind: "skos",
+                            vocabulary: "glossarist", prefix: "")
+      record_value = record(id: "gl:concept:1", source: "gloss-source",
+                            vocabulary: "glossarist", kind: "concept", label: "metre")
+      registry_federation = described_class::VocabularyFederation.new(
+        sources: [],
+        vocabularies: [],
+        adapters: {
+          "stub" => described_class::StubAdapter.new(
+            records: [record_value], fetched_at: "2026-12-30T00:00:00Z",
+          ),
+        },
+      )
+      registry_federation.add_source(gloss_source)
+      registry_federation.add_vocabulary(vocabulary)
+      expect(registry_federation.sources.size).to eq(1)
+      expect(registry_federation.vocabularies.size).to eq(1)
+
+      resolution = registry_federation.resolve("gl:concept:1")
+      expect(resolution).to be_resolved
+      expect(resolution.record.label).to eq("metre")
+
+      result = registry_federation.fetch(source: "gloss-source", identifier: "gl:concept:1")
+      expect(result.records.map(&:id)).to eq(["gl:concept:1"])
+      expect(result.fetched_at).to eq("2026-12-30T00:00:00Z")
+      expect(registry_federation.adapter_for(gloss_source))
+        .to be_a(NextGraph::Federation::StubAdapter)
+    end
+
+    it "validates sources, adapters and vocabularies" do
+      expect { federation.add_source("not a source") }
+        .to raise_error(ArgumentError, /LiveSource/)
+      expect { federation.add_vocabulary("not a vocabulary") }
+        .to raise_error(ArgumentError, /Vocabulary/)
+      expect { federation.register_adapter("stub", Object.new) }
+        .to raise_error(ArgumentError, /Adapter/)
+      expect { federation.fetch(source: "unknown-source", identifier: "x") }
+        .to raise_error(ArgumentError, /known source id/)
+      expect { federation.adapter_for(Object.new) }
+        .to raise_error(ArgumentError, /LiveSource/)
+    end
+  end
+
+  describe "live interop outputs" do
+    def skos_output
+      described_class::InteropOutput.new(
+        schema_version: "1",
+        id: "glossarist-2026",
+        format: "skos",
+        vocabulary: "glossarist",
+        version: "2026",
+        sources: ["glossarist-local"],
+        statements: [
+          statement(id: "s1", subject: "concept:metre", predicate: "skos:prefLabel",
+                    object: "metre", object_type: "literal", language: "en"),
+          statement(id: "s2", subject: "concept:metre", predicate: "skos:broader",
+                    object: "concept:length", object_type: "iri"),
+          statement(id: "s3", subject: "concept:metre", predicate: "skos:altLabel",
+                    object: "meter", object_type: "literal", language: "en"),
+          statement(id: "s4", subject: "concept:second", predicate: "skos:prefLabel",
+                    object: "second", object_type: "literal", language: "en"),
+        ],
+      )
+    end
+
+    it "renders a deterministic JSON-LD graph document" do
+      output = skos_output
+      document = described_class.interop_document(output)
+      expect(document["@context"]).to eq("https://www.w3.org/2004/02/skos/core#")
+      expect(document["@id"]).to eq("glossarist-2026")
+      expect(document["vocabulary"]).to eq("glossarist")
+      expect(document["sources"]).to eq(["glossarist-local"])
+      expect(document["@graph"].map { |node| node["@id"] })
+        .to eq(["concept:metre", "concept:second"])
+
+      metre = document["@graph"].first
+      expect(metre["skos:prefLabel"]).to eq(
+        { "@value" => "metre", "@language" => "en" },
+      )
+      expect(metre["skos:broader"]).to eq({ "@id" => "concept:length" })
+      expect(metre["skos:altLabel"]).to eq(
+        { "@value" => "meter", "@language" => "en" },
+      )
+
+      rendered = described_class.render_interop(output)
+      expect(rendered).to end_with("\n")
+      expect(JSON.parse(rendered)).to eq(document)
+      expect(described_class.render_interop(output)).to eq(rendered)
+      expect(described_class.interop_digest(output))
+        .to eq(NextGraph::GraphCanonical.digest(document))
+      expect(output.to_report["statements"].size).to eq(4)
+    end
+
+    it "merges repeated predicates, supports literal datatypes and per-format contexts" do
+      output = described_class::InteropOutput.new(
+        schema_version: "1", id: "qudt-2.1", format: "qudt",
+        vocabulary: "qudt", version: "2.1",
+        statements: [
+          statement(id: "s1", subject: "unit:M", predicate: "qudt:symbol",
+                    object: "m"),
+          statement(id: "s2", subject: "unit:M", predicate: "qudt:symbol",
+                    object: "metre", language: "en"),
+          statement(id: "s3", subject: "unit:M", predicate: "qudt:conversionMultiplier",
+                    object: "1.0", object_type: "literal", datatype: "xsd:decimal"),
+        ],
+      )
+      document = described_class.interop_document(output)
+      expect(document["@context"]).to eq("http://qudt.org/schema/qudt/")
+      node = document["@graph"].first
+      expect(node["qudt:symbol"]).to eq(
+        [
+          { "@value" => "m" },
+          { "@value" => "metre", "@language" => "en" },
+        ],
+      )
+      expect(node["qudt:conversionMultiplier"]).to eq(
+        { "@value" => "1.0", "@type" => "xsd:decimal" },
+      )
+
+      formats = described_class::InteropOutput::FORMATS
+      expect(formats).to include("json-ld", "rdf", "skos", "qudt", "odrl", "cito")
+      expect(described_class::InteropOutput.default_context("odrl"))
+        .to eq("http://www.w3.org/ns/odrl/2/")
+      expect(described_class::InteropOutput.default_context("cito"))
+        .to eq("http://purl.org/spar/cito/")
+      expect(described_class::InteropOutput.default_context("rdf"))
+        .to eq("http://www.w3.org/1999/02/22-rdf-syntax-ns#")
+      expect(described_class::InteropOutput.default_context("json-ld")).to be_nil
+      expect(described_class::InteropOutput.default_context("skos"))
+        .to eq("https://www.w3.org/2004/02/skos/core#")
+
+      jsonld = described_class::InteropOutput.new(
+        schema_version: "1", id: "plain", format: "json-ld",
+        vocabulary: "plain", version: "1",
+        statements: [statement(id: "s", subject: "a", predicate: "b", object: "c")],
+      )
+      expect(described_class.interop_document(jsonld)).not_to have_key("@context")
+
+      custom = described_class::InteropOutput.new(
+        schema_version: "1", id: "custom", format: "odrl",
+        vocabulary: "odrl", version: "1",
+        context: ["https://example.org/odrl-context.jsonld"],
+        statements: [statement(id: "s", subject: "a", predicate: "odrl:permission",
+                               object: "c", object_type: "id")],
+      )
+      custom_doc = described_class.interop_document(custom)
+      expect(custom_doc["@context"]).to eq("https://example.org/odrl-context.jsonld")
+      expect(custom_doc["@graph"].first["odrl:permission"]).to eq({ "@id" => "c" })
+
+      round_trip = described_class::InteropOutput.from_hash(output.to_hash)
+      expect(round_trip.statements.size).to eq(3)
+      expect(round_trip.format).to eq("qudt")
+    end
+
+    it "validates interop inputs and publishes release vocabulary artifacts" do
+      output = skos_output
+      invalid = described_class::InteropOutput.new(
+        id: "bad", format: "unknown-format", vocabulary: "x", version: "1",
+      )
+      expect { described_class.interop_document(invalid) }
+        .to raise_error(ArgumentError, /unknown interop format/)
+      expect { described_class.interop_document("not an output") }
+        .to raise_error(ArgumentError, /InteropOutput/)
+      expect { described_class.render_interop("x") }
+        .to raise_error(ArgumentError, /InteropOutput/)
+      expect { described_class.publish(output: "x") }
+        .to raise_error(ArgumentError, /InteropOutput/)
+
+      publication = described_class.publish(
+        output: output, published_at: Time.utc(2026, 12, 30, 12, 0, 0),
+      )
+      expect(publication.id).to eq("glossarist@2026")
+      expect(publication.format).to eq("skos")
+      expect(publication.version).to eq("2026")
+      expect(publication.source_ids).to eq(["glossarist-local"])
+      expect(publication.published_at).to eq("2026-12-30T12:00:00Z")
+      expect(publication.sha256)
+        .to eq(Digest::SHA256.hexdigest(described_class.render_interop(output)))
+
+      expect(described_class.verify_publication(publication: publication, output: output))
+        .to eq(true)
+      expect(described_class.verify_rendered(
+        publication: publication,
+        rendered: described_class.render_interop(output),
+      )).to eq(true)
+      expect(described_class.verify_rendered(publication: publication, rendered: "{}")).to eq(false)
+      expect(described_class.verify_publication(publication: publication, output: nil)).to eq(false)
+
+      changed = described_class::InteropOutput.from_hash(output.to_hash)
+      changed.statements.first.object = "metre-updated"
+      expect(described_class.verify_publication(publication: publication, output: changed))
+        .to eq(false)
+
+      publication_round_trip = described_class::Publication.from_hash(publication.to_hash)
+      expect(publication_round_trip.sha256).to eq(publication.sha256)
+      expect(publication.to_report["format"]).to eq("skos")
+    end
+  end
+end

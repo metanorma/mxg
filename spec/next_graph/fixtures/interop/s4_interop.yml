@@ -1,0 +1,87 @@
+schema_version: "1"
+name: s4-interop
+description: S-4 interop mapping — concepts to SKOS, units to QUDT/OM, requirements to CITO/SPECIF, quantities with unit conversion, identifiers to URN/DOI, Glossarist federation
+source_vocabulary: metanorma-s4
+target_vocabulary: skos
+
+vocabularies:
+  - prefix: ex
+    namespace: "https://example.org/s4/vocab/"
+    standard: example
+  - prefix: qudt-unit
+    namespace: "http://qudt.org/vocab/unit/"
+    standard: qudt
+
+kind_mappings:
+  - source: concept
+    target: skos:Concept
+    vocabulary: skos
+    label_predicate: skos:prefLabel
+    alias_predicate: skos:altLabel
+    properties:
+      - {source: definition, predicate: skos:definition, language_tagged: true}
+  - source: unit
+    targets: [qudt:Unit, om:Unit]
+    vocabulary: qudt
+    label_predicate: rdfs:label
+    address_template: "{unit}"
+    properties:
+      - {source: symbol, predicate: qudt:symbol}
+  - source: requirement
+    targets: [cito:Requirement, specif:Requirement]
+    label_predicate: rdfs:label
+    properties:
+      - {source: statement, predicate: dcterms:description, language_tagged: true}
+      - {source: priority, predicate: ex:priority}
+  - source: quantity
+    targets: [qudt:Quantity, om:Measure]
+    vocabulary: qudt
+    label_predicate: rdfs:label
+    properties:
+      - {source: value, predicate: qudt:value, unit: unit}
+
+address:
+  base: "https://example.org/s4/vocab"
+  template: "{base}/{kind}/{stem}"
+  scheme: iri
+  alias_predicate: skos:altLabel
+  alias_mode: literal
+  unit_attribute: symbol
+
+stems:
+  - {kind: concept, strip: "urn:collection:s4#concept:"}
+  - {kind: requirement, strip: "urn:collection:s4#requirement:"}
+  - {kind: quantity, strip: "urn:collection:s4#quantity:"}
+
+units:
+  - {source: m, target: qudt-unit:M, vocabulary: qudt, symbol: m, predicate: qudt:unit}
+  - {source: m, target: om:metre, vocabulary: om, symbol: m, predicate: om:hasUnit}
+  - {source: km, target: qudt-unit:KiloM, vocabulary: qudt, symbol: km, factor: 1000, predicate: qudt:unit}
+  - {source: km, target: om:kilometre, vocabulary: om, symbol: km, factor: 1000, predicate: om:hasUnit}
+
+locale:
+  default: en
+  tagged_literals: true
+  tags:
+    - {source: en, target: en}
+    - {source: fr, target: fr}
+    - {source: eng, target: en}
+
+identifiers:
+  - kind: requirement
+    scheme: urn
+    source: address
+    template: "urn:metanorma:s4:requirement:{stem}"
+    predicate: dcterms:identifier
+  - kind: concept
+    scheme: doi
+    source: address
+    template: "https://doi.org/10.1000/{stem}"
+    predicate: dcterms:identifier
+
+federations:
+  - kind: requirement
+    source: identifiers
+    vocabulary: glossarist
+    template: "https://glossarist.example/concept/{value}"
+    predicate: skos:exactMatch

@@ -1,0 +1,25 @@
+<http://qudt.org/vocab/unit/M> <http://qudt.org/schema/qudt/symbol> "m" .
+<http://qudt.org/vocab/unit/M> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://qudt.org/schema/qudt/Unit> .
+<http://qudt.org/vocab/unit/M> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.ontology-of-units-of-measure.org/resource/om-2/Unit> .
+<http://qudt.org/vocab/unit/M> <http://www.w3.org/2000/01/rdf-schema#label> "metre"@en .
+<https://example.org/s4/vocab/concept/sounding> <http://purl.org/dc/terms/identifier> "https://doi.org/10.1000/sounding"^^<http://www.w3.org/2001/XMLSchema#anyURI> .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.w3.org/2004/02/skos/core#Concept> .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/2004/02/skos/core#altLabel> "depth measurement"@en .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/2004/02/skos/core#altLabel> "mesure de profondeur"@fr .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/2004/02/skos/core#definition> "Distance verticale entre le niveau de reference et le fond."@fr .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/2004/02/skos/core#definition> "The vertical distance from chart datum to the seabed."@en .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/2004/02/skos/core#prefLabel> "Sondage"@fr .
+<https://example.org/s4/vocab/concept/sounding> <http://www.w3.org/2004/02/skos/core#prefLabel> "Sounding"@en .
+<https://example.org/s4/vocab/quantity/max-depth> <http://qudt.org/schema/qudt/unit> <http://qudt.org/vocab/unit/KiloM> .
+<https://example.org/s4/vocab/quantity/max-depth> <http://qudt.org/schema/qudt/value> "2000"^^<http://www.w3.org/2001/XMLSchema#decimal> .
+<https://example.org/s4/vocab/quantity/max-depth> <http://www.ontology-of-units-of-measure.org/resource/om-2/hasUnit> <http://www.ontology-of-units-of-measure.org/resource/om-2/kilometre> .
+<https://example.org/s4/vocab/quantity/max-depth> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://qudt.org/schema/qudt/Quantity> .
+<https://example.org/s4/vocab/quantity/max-depth> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://www.ontology-of-units-of-measure.org/resource/om-2/Measure> .
+<https://example.org/s4/vocab/quantity/max-depth> <http://www.w3.org/2000/01/rdf-schema#label> "Maximum depth"@en .
+<https://example.org/s4/vocab/requirement/chart-datum> <http://purl.org/dc/terms/description> "Depths are reduced to chart datum."@en .
+<https://example.org/s4/vocab/requirement/chart-datum> <http://purl.org/dc/terms/identifier> "urn:metanorma:s4:requirement:chart-datum"^^<http://www.w3.org/2001/XMLSchema#anyURI> .
+<https://example.org/s4/vocab/requirement/chart-datum> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://purl.obolibrary.org/obo/CITO_Requirement> .
+<https://example.org/s4/vocab/requirement/chart-datum> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://specif.de/v1.2/Requirement> .
+<https://example.org/s4/vocab/requirement/chart-datum> <http://www.w3.org/2000/01/rdf-schema#label> "Chart datum"@en .
+<https://example.org/s4/vocab/requirement/chart-datum> <http://www.w3.org/2004/02/skos/core#exactMatch> <https://glossarist.example/concept/c-123> .
+<https://example.org/s4/vocab/requirement/chart-datum> <https://example.org/s4/vocab/priority> "must" .
