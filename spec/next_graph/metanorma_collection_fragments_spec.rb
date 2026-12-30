@@ -548,6 +548,150 @@ RSpec.describe "collection site fragment payload pages" do
     end
   end
 
+  describe "bibliography anchors on fragment pages" do
+    # A bibliography entry deserializes to Relaton item data, not to a
+    # Lutaml node: the site model's content index must still route the
+    # citations a clause page makes to it.
+    def part_record(number)
+      Relaton::Bib::Bibdata.from_yaml(<<~YAML)
+        title:
+          - language: en
+            type: title-main
+            content: Part #{number}
+        type: standard
+        docidentifier:
+          - type: iso
+            primary: true
+            content: "10303-#{number}"
+        edition:
+          content: "1"
+        language:
+          - en
+      YAML
+    end
+
+    def part_xml(number:, cited:)
+      write("part-#{number}/presentation.xml", <<~XML)
+        <?xml version="1.0" encoding="UTF-8"?>
+        <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" version="3.6.17" schema-version="v2.3.0" flavor="standoc">
+        <bibdata type="standard">
+          <title language="en" type="title-intro">Automation systems and integration</title>
+          <title language="en" type="title-main">Product data representation and exchange</title>
+          <title language="en" type="title-part">Integrated generic resource: Part #{number}</title>
+          <docidentifier type="test">DEMO-#{number}</docidentifier>
+        </bibdata>
+        <sections>
+          <clause id="s1" obligation="normative">
+            <title>Schema #{number}</title>
+            <fmt-title depth="1" id="_ft_s1">Schema #{number}</fmt-title>
+            <p id="p1">See <xref target="ref_other">Part #{cited}</xref> and <xref target="ext_ref">an external reference</xref>.</p>
+          </clause>
+        </sections>
+        <bibliography><references id="_refs" normative="false" obligation="informative">
+          <title>Bibliography</title>
+          <bibitem id="ref_other" anchor="ref_other" type="standard">
+            <formattedref>Part #{cited}</formattedref>
+            <docidentifier type="test">DEMO-#{cited}</docidentifier>
+            <title language="en" type="title-intro">Automation systems and integration</title>
+            <title language="en" type="title-main">Product data representation and exchange</title>
+            <title language="en" type="title-part">Integrated generic resource: Part #{cited}</title>
+          </bibitem>
+          <bibitem id="ext_ref" anchor="ext_ref" type="standard">
+            <formattedref>External reference</formattedref>
+            <docidentifier type="test">EXT-1</docidentifier>
+            <title language="en" type="title-intro">Automation systems and integration</title>
+            <title language="en" type="title-main">Product data representation and exchange</title>
+            <title language="en" type="title-part">Integrated generic resource: Part 99</title>
+          </bibitem>
+        </references></bibliography>
+        </metanorma>
+      XML
+    end
+
+    let(:xml_41) { part_xml(number: "41", cited: "42") }
+    let(:xml_42) { part_xml(number: "42", cited: "41") }
+
+    let(:graph) do
+      documents = %w[41 42].map do |number|
+        document_model(
+          id: "parts/iso-10303-#{number}/part",
+          source_id: "part-#{number}/document",
+          relative_path: "part-#{number}.adoc",
+          document: document_element(
+            title: "Part #{number}", docnumber: "demo-#{number}",
+            sections: [section_element(id: "s1", title: "Schema #{number}",
+                                       level: 1)],
+          ),
+        )
+      end
+      build_graph(parts: [part_record("41"), part_record("42")],
+                  documents: documents)
+    end
+
+    let(:configuration) do
+      site_configuration(view_kinds: %w[publication part clause], depth: 3)
+    end
+
+    def run_parts(output)
+      leaves = [[41, xml_41], [42, xml_42]].map do |number, xml|
+        compiled_leaf(source_id: "part-#{number}/document", xml_path: xml,
+                      model: parsed_presentation(xml))
+      end
+      run_site(output: output, configuration: configuration, graph: graph,
+               children: leaves)
+    end
+
+    def route_for(bundle, kind, part)
+      bundle["routes"].find do |route|
+        route["kind"] == kind && route["entry_id"].include?("part-#{part}-en")
+      end
+    end
+
+    def spa_page(root, route)
+      spa_chunk(root, route)["entries"].first["content"]["html"]
+    end
+
+    it "routes a clause page's citations to the cited document and to the " \
+       "part page's bibliography without warnings" do
+      returned = nil
+      expect { returned = run_parts("site_spa") }
+        .not_to output(a_string_including("has no route")).to_stdout
+
+      bundle = spa_bundle(returned.path)
+      part_41 = route_for(bundle, "part", "41")
+      part_42 = route_for(bundle, "part", "42")
+      clause_41 = route_for(bundle, "clause", "41")
+      html = spa_page(returned.path, clause_41)
+      expect(html).to include(%(href="#{part_42['path']}"))
+      expect(html).to include(%(href="#{part_41['path']}#ext_ref"))
+      expect(html).not_to include('href="#ext_ref"')
+      part_html = spa_page(returned.path, part_41)
+      expect(part_html).to include('id="ext_ref"')
+      expect(part_html).to include('id="ref_other"')
+    end
+
+    it "resolves the other direction's citation and holds static parity" do
+      spa = run_parts("site_spa")
+      bundle = spa_bundle(spa.path)
+      part_41 = route_for(bundle, "part", "41")
+      part_42 = route_for(bundle, "part", "42")
+      clause_42 = route_for(bundle, "clause", "42")
+      expect(spa_page(spa.path, clause_42)).to include(%(href="#{part_41['path']}"))
+
+      static_root = run_parts("site_static").path
+      page = File.join(static_root, clause_42["path"].delete_prefix("/"))
+      html = File.read(page)
+      # Static pages link with the root-absolute route URLs that the rest
+      # of the static chrome (navigation, breadcrumbs, assets) also uses.
+      expect(html).to include(%(href="#{part_41['path']}"))
+      expect(html).to include(%(href="#{part_42['path']}#ext_ref"))
+      part_page = File.join(static_root, part_42["path"].delete_prefix("/"))
+      expect(File.read(part_page)).to include('id="ext_ref"')
+      expect(static_page_files(static_root))
+        .to eq(bundle["routes"].map { |route| route["path"].delete_prefix("/") }.sort)
+    end
+  end
+
   describe "fragment diagnostics" do
     let(:part) { bibdata_record(title: "Demo Part", identifier: "IHO S-4 Part A") }
 
