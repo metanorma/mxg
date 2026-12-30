@@ -1,0 +1,301 @@
+# Fleet flavor conversion roster — mxg #34/#51.
+#
+# Every flavor gem and taste data package in the Metanorma fleet, the
+# agreed conversion order (pilots first, then flavors with an existing
+# payload, then the remaining flavors, then the tastes after their base
+# flavor), and each target's current package status:
+#
+#   reference     the v1 reference package (manifest + package data read by
+#                 the Ruby shims)
+#   in_progress   a v1 manifest exists; package conversion is under way
+#   planned       no v1 package manifest yet (Ruby gem/taste shim only)
+#
+# `package` is the package directory inside the owning gem
+# (`metanorma-<flavor>/data/<id>`, `metanorma-taste/data/<taste>`);
+# `manifest` is the v1 `flavor.yaml` path when one exists. The roster is
+# data validated by NextGraph::FlavorRoster.
+schema_version: "1"
+updated: "2026-12-30"
+conversion_order:
+  - flavor:iho
+  - flavor:iso
+  - flavor:pdfa
+  - flavor:oiml
+  - flavor:iala
+  - flavor:gb
+  - flavor:jis
+  - flavor:bipm
+  - flavor:ietf
+  - flavor:iec
+  - flavor:itu
+  - flavor:ogc
+  - flavor:bsi
+  - flavor:cc
+  - flavor:cie
+  - flavor:evs
+  - flavor:ieee
+  - flavor:m3aawg
+  - flavor:nist
+  - flavor:plateau
+  - flavor:ribose
+  - flavor:bsh
+  - flavor:un
+  - flavor:en
+  - flavor:jcgm
+  - taste:iala
+  - taste:wmo
+  - taste:dsa
+  - taste:elf
+  - taste:enosema
+  - taste:icc
+  - taste:jcgm
+  - taste:oiml-cs
+  - taste:csa
+  - taste:mbxif
+  - taste:swf
+entries:
+  - ref: flavor:iho
+    id: iho
+    kind: flavor
+    gem: metanorma-iho
+    status: reference
+    package: data/iho
+    manifest: data/iho/flavor.yaml
+    capabilities: [site, theme, pdf, labels, i18n, boilerplate]
+    notes: >-
+      Reference v1 package; label-style selection, i18n, boilerplate,
+      theme and publisher marks read from data/iho with legacy fallback.
+  - ref: flavor:iso
+    id: iso
+    kind: flavor
+    gem: metanorma-iso
+    status: in_progress
+    package: data/iso
+    manifest: data/iso/flavor.yaml
+    capabilities: [theme, docx, pdf, labels, i18n, boilerplate]
+    notes: >-
+      Manifest with canonical outputs/pdf, outputs/theme, package i18n,
+      boilerplate and ladl copies; ISO DOCX data stays under data/iso-dis.
+  - ref: flavor:pdfa
+    id: pdfa
+    kind: flavor
+    gem: metanorma-pdfa
+    status: planned
+    package: data/pdfa
+    notes: Existing data/pdfa payload (site, theme, pdf, labels, i18n, config).
+  - ref: flavor:oiml
+    id: oiml
+    kind: flavor
+    gem: metanorma-oiml
+    status: in_progress
+    package: data/oiml
+    manifest: data/oiml/flavor.yaml
+    capabilities: [theme, labels, pdf, branding]
+    notes: Branding pilot (#58); OIML publisher logo from data/oiml/assets.
+  - ref: flavor:iala
+    id: iala
+    kind: flavor
+    gem: metanorma-iala
+    status: planned
+    package: data/iala
+    notes: Existing data/iala payload (label styles, theme, templates, i18n, config).
+  - ref: flavor:gb
+    id: gb
+    kind: flavor
+    gem: metanorma-gb
+    status: planned
+    package: data/gb
+    notes: Existing data/gb DOCX template/style payload.
+  - ref: flavor:jis
+    id: jis
+    kind: flavor
+    gem: metanorma-jis
+    status: planned
+    package: data/jis
+    notes: Existing data/jis DOCX template/style payload.
+  - ref: flavor:bipm
+    id: bipm
+    kind: flavor
+    gem: metanorma-bipm
+    status: planned
+    package: data/bipm
+  - ref: flavor:ietf
+    id: ietf
+    kind: flavor
+    gem: metanorma-ietf
+    status: planned
+    package: data/ietf
+  - ref: flavor:iec
+    id: iec
+    kind: flavor
+    gem: metanorma-iec
+    status: planned
+    package: data/iec
+  - ref: flavor:itu
+    id: itu
+    kind: flavor
+    gem: metanorma-itu
+    status: planned
+    package: data/itu
+  - ref: flavor:ogc
+    id: ogc
+    kind: flavor
+    gem: metanorma-ogc
+    status: planned
+    package: data/ogc
+  - ref: flavor:bsi
+    id: bsi
+    kind: flavor
+    gem: metanorma-bsi
+    status: planned
+    package: data/bsi
+  - ref: flavor:cc
+    id: cc
+    kind: flavor
+    gem: metanorma-cc
+    status: planned
+    package: data/cc
+  - ref: flavor:cie
+    id: cie
+    kind: flavor
+    gem: metanorma-cie
+    status: planned
+    package: data/cie
+  - ref: flavor:evs
+    id: evs
+    kind: flavor
+    gem: metanorma-evs
+    status: planned
+    package: data/evs
+  - ref: flavor:ieee
+    id: ieee
+    kind: flavor
+    gem: metanorma-ieee
+    status: planned
+    package: data/ieee
+  - ref: flavor:m3aawg
+    id: m3aawg
+    kind: flavor
+    gem: metanorma-m3aawg
+    status: planned
+    package: data/m3aawg
+  - ref: flavor:nist
+    id: nist
+    kind: flavor
+    gem: metanorma-nist
+    status: planned
+    package: data/nist
+  - ref: flavor:plateau
+    id: plateau
+    kind: flavor
+    gem: metanorma-plateau
+    status: planned
+    package: data/plateau
+  - ref: flavor:ribose
+    id: ribose
+    kind: flavor
+    gem: metanorma-ribose
+    status: planned
+    package: data/ribose
+  - ref: flavor:bsh
+    id: bsh
+    kind: flavor
+    gem: metanorma-bsh
+    status: planned
+    package: data/bsh
+  - ref: flavor:un
+    id: un
+    kind: flavor
+    gem: metanorma-un
+    status: planned
+    package: data/un
+  - ref: flavor:en
+    id: en
+    kind: flavor
+    gem: metanorma-en
+    status: planned
+    package: data/en
+  - ref: flavor:jcgm
+    id: jcgm
+    kind: flavor
+    gem: metanorma-jcgm
+    status: planned
+    package: data/jcgm
+  - ref: taste:iala
+    id: iala
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iho
+    status: planned
+    package: data/iala
+  - ref: taste:wmo
+    id: wmo
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iho
+    status: planned
+    package: data/wmo
+  - ref: taste:dsa
+    id: dsa
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iso
+    status: planned
+    package: data/dsa
+  - ref: taste:elf
+    id: elf
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iso
+    status: planned
+    package: data/elf
+  - ref: taste:enosema
+    id: enosema
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iso
+    status: planned
+    package: data/enosema
+  - ref: taste:icc
+    id: icc
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iso
+    status: planned
+    package: data/icc
+  - ref: taste:jcgm
+    id: jcgm
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iso
+    status: planned
+    package: data/jcgm
+  - ref: taste:oiml-cs
+    id: oiml-cs
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: iso
+    status: planned
+    package: data/oiml-cs
+  - ref: taste:csa
+    id: csa
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: generic
+    status: planned
+    package: data/csa
+    notes: Base flavor generic (engine core flavor, not a flavor gem target).
+  - ref: taste:mbxif
+    id: mbxif
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: ribose
+    status: planned
+    package: data/mbxif
+  - ref: taste:swf
+    id: swf
+    kind: taste
+    gem: metanorma-taste
+    base_flavor: ribose
+    status: planned
+    package: data/swf

@@ -5,16 +5,84 @@ module NextGraph
   # configuration's profiles or by a document's :mn-document-class:, so the
   # collection actions never hardcode a flavor gem. A taste (a data package
   # over a base flavor) also loads its declared base flavor gem.
+  #
+  # Flavor/taste v1 packages (flavor.yaml, mxg #32) are resolved through
+  # FlavorPackageLoader on the find/load paths: profiles and document
+  # classes resolve their package manifest by metadata when one exists, and
+  # the loaded packages are kept on this module for the engine. A flavor or
+  # taste whose gem still carries only the Ruby shim (no flavor.yaml) falls
+  # back to the gem require path unchanged.
   module MetanormaFlavors
     module_function
 
-    def load_profiles(configuration)
-      flavors_from_profiles(configuration).each { |name| require_flavor(name) }
+    def package_loader
+      @package_loader ||= FlavorPackageLoader.new
     end
 
-    def load_document_classes(classes)
+    # the v1 flavor/taste packages loaded so far (keyed by manifest id)
+    def packages
+      @packages ||= GraphCollection.new(key: :id)
+    end
+
+    def reset_packages
+      @packages = GraphCollection.new(key: :id)
+    end
+
+    def package(name)
+      packages[name.to_s.strip.delete_prefix("metanorma-")]
+    end
+
+    def register_package(package)
+      return nil if package.nil?
+
+      packages << package unless packages.key?(package.id)
+      package
+    end
+
+    # find a package manifest by metadata discovery; nil when the flavor
+    # only ships the Ruby gem shim (backwards-compatible fallback)
+    def find_package(name, source: nil, loader: package_loader)
+      normalized = name.to_s.strip.delete_prefix("metanorma-")
+      return nil if normalized.empty?
+
+      loader.discover(normalized, source: source)
+    rescue FlavorPackageError
+      nil
+    end
+
+    # the package named by one rendering-configuration profile, or nil
+    # when the profile does not name a v1 package
+    def package_for_profile(profile, loader: package_loader)
+      loader.load_profile(profile)
+    rescue FlavorPackageError
+      nil
+    end
+
+    # the v1 packages declared by a rendering configuration's profiles;
+    # profiles whose flavor/taste still has no manifest are skipped (the
+    # gem require path loads their Ruby shim)
+    def load_packages(configuration, loader: package_loader)
+      loaded = GraphCollection.new(key: :id)
+      Array(configuration&.profiles).each do |profile|
+        package = package_for_profile(profile, loader: loader)
+        next if package.nil? || loaded.key?(package.id)
+
+        loaded << package
+        register_package(package)
+      end
+      loaded
+    end
+
+    def load_profiles(configuration, loader: package_loader)
+      load_packages(configuration, loader: loader)
+      flavors_from_profiles(configuration).each do |name|
+        require_flavor(name, loader: loader)
+      end
+    end
+
+    def load_document_classes(classes, loader: package_loader)
       Array(classes).map { |name| name.to_s.strip }.reject(&:empty?).uniq
-                    .each { |name| require_flavor(name) }
+                    .each { |name| require_flavor(name, loader: loader) }
     end
 
     # the :mn-document-class: declared by a parsed ceradoc document model
@@ -79,16 +147,19 @@ module NextGraph
       flavors.reject(&:empty?).uniq
     end
 
-    def require_flavor(name)
+    def require_flavor(name, loader: package_loader)
       name = name.to_s.strip
       return if name.empty?
 
       normalized = name.delete_prefix("metanorma-")
       # standoc is the base model shipped by the metanorma gem itself
       return if normalized == "standoc"
+
+      package = register_package(find_package(normalized, loader: loader))
       return if @loaded && @loaded[normalized]
 
-      gem_name = "metanorma-#{normalized}"
+      gem_name = package&.provenance&.gem.to_s
+      gem_name = "metanorma-#{normalized}" if gem_name.empty?
       ensure_taste_loaded
       begin
         require gem_name
@@ -98,7 +169,7 @@ module NextGraph
       @loaded ||= {}
       @loaded[normalized] = true
       base = taste_base_flavor(normalized)
-      require_flavor(base) if base && base != normalized
+      require_flavor(base, loader: loader) if base && base != normalized
     end
 
     def ensure_taste_loaded
