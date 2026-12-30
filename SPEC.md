@@ -37,6 +37,39 @@ with `bundle exec mxg ../mxg-pilot-data/<sample>/input.yml`):
 
 ---
 
+## Terminology and the document-graph pipeline
+
+This repository is one layer of the Metanorma document-graph pipeline. The
+terms used in this specification are:
+
+- **Authoring syntax** — users author Metanorma document graphs in Selagraph,
+  AsciiDoc, Markdown, LaTeX, RST, and other syntaxes Ceradoc supports.
+- **Ceradoc** — the multi-syntax processor: it parses the chosen syntax into
+  the canonical document model, including the **Metanorma flavor document
+  profile** (the document scheme that determines what a Metanorma document
+  can and cannot contain). The document profile belongs to the
+  Selagraph/Ceradoc layer and is used within Metanorma; MXG does not parse
+  Selagraph `profile` blocks and never parses document-profile syntax itself.
+- **Metanorma / MXG** — Metanorma is the publishing document/model/graph
+  toolchain; MXG consumes the parsed model and document profile and projects
+  them into artifacts (sites, PDFs, bindings, interchange formats).
+- **LutaML** (`lutaml` / `lutaml-rs`) — the data-model library used to
+  declare and serialize the models. It does not own or parse Selagraph
+  document-profile syntax.
+
+Two MXG terms are deliberately distinct from the document profile:
+
+- **Config document kind** — the shape of an MXG configuration file:
+  `data-source` (`input.yml`), `processes` (`processes.yml`), `output`
+  (`output.yml`) or `config` (a composed configuration), chosen from the
+  file's declared sections (see Part 2.2).
+- **Build profile reference** — `NextGraph::Config::Profile`, a reference to
+  a profile in the composed build spec with kind `site`, `theme`, `pdf` or
+  `document` (a document-layout build profile). It is not the Metanorma
+  flavor document profile.
+
+---
+
 # Part 1 — Data source definition (`input.yml`)
 
 ## 1.1 Shape
@@ -345,8 +378,10 @@ Config validation runs two additive layers over every loaded file (roots,
   document, the supplied and supported versions, the compatibility and
   migration policy, the YAML line and the origin section/id.
 
-The document profile (`data-source`, `processes`, `output`, `config`) is
-chosen from the file's declared sections. Both `script/generate_lml_schema.rb
+The **config document kind** (`data-source`, `processes`, `output`,
+`config`) is chosen from the file's declared sections. (This names the shape
+of an MXG config file; it is not the Metanorma flavor document profile — see
+"Terminology and the document-graph pipeline" above.) Both `script/generate_lml_schema.rb
 --check` (LML, JSON Schema, Ruby bindings and manifest) and
 `script/generate_ts_bindings.rb --check` (the TypeScript bindings derived
 from the same JSON Schemas) are CI cleanliness gates.

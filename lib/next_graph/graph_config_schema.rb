@@ -89,13 +89,13 @@ module NextGraph
       loaded = load_document
       return unless loaded.is_a?(Hash)
 
-      document = LmlSchemaValidator.document_for(loaded)
+      config_kind = LmlSchemaValidator.config_kind_for(loaded)
       existing_positions = @diagnostics.map(&:position)
       LmlSchemaValidator.version_diagnostics(
-        loaded, path: @path, text: @text, document: document
+        loaded, path: @path, text: @text, config_kind: config_kind
       ).each { |diagnostic| @diagnostics << diagnostic }
       LmlSchemaValidator.structural_diagnostics(
-        loaded, path: @path, text: @text, document: document
+        loaded, path: @path, text: @text, config_kind: config_kind
       ).each do |diagnostic|
         next if existing_positions.include?(diagnostic.position)
 

@@ -33,17 +33,19 @@ module NextGraph
     }.freeze
 
     class << self
-      def schema_for(document)
+      def schema_for(kind)
         schemas = (@schemas ||= {})
-        schemas[document.to_s] ||= JSONSchemer.schema(
-          LmlSchemaGenerator.schemas.fetch(document.to_s)
+        schemas[kind.to_s] ||= JSONSchemer.schema(
+          LmlSchemaGenerator.schemas.fetch(kind.to_s)
         )
       end
 
-      # The document profile a parsed config most closely declares:
+      # The config document kind a parsed config most closely declares:
       # data-source (only data_sources), processes (workflow sections only),
-      # output (only outputs), config otherwise.
-      def document_for(data)
+      # output (only outputs), config otherwise. (This names the shape of an
+      # MXG config file; the Metanorma flavor document profile is a different
+      # concept, belonging to the Selagraph/Ceradoc layer.)
+      def config_kind_for(data)
         return "config" unless data.is_a?(Hash)
 
         keys = data.keys.map(&:to_s)
@@ -61,25 +63,26 @@ module NextGraph
         end
       end
 
-      # Version-policy diagnostics for a parsed config document.
-      def version_diagnostics(data, path:, text: nil, document: nil)
+      # Version-policy diagnostics for a parsed config file of the given
+      # config document kind.
+      def version_diagnostics(data, path:, text: nil, config_kind: nil)
         return [] unless data.is_a?(Hash)
 
         LmlSchemaVersionPolicy.diagnostics(
-          document || document_for(data), data, path: path, text: text,
+          config_kind || config_kind_for(data), data, path: path, text: text,
         )
       end
 
       # Structural diagnostics from the generated JSON Schema. schema_version
       # is left to the version policy and the legacy GraphConfigSchema check.
-      def structural_diagnostics(data, path:, text: nil, document: nil)
+      def structural_diagnostics(data, path:, text: nil, config_kind: nil)
         return [] unless data.is_a?(Hash)
 
-        doc = document || document_for(data)
+        kind = config_kind || config_kind_for(data)
         lines = yaml_pointer_lines(text)
         id = data["id"] || data[:id]
         seen = {}
-        schema_for(doc).validate(data).filter_map do |error|
+        schema_for(kind).validate(data).filter_map do |error|
           pointer = error["data_pointer"].to_s
           next if pointer == "/schema_version"
           next if version_required_error?(error)
@@ -90,14 +93,14 @@ module NextGraph
           next if seen[key]
 
           seen[key] = true
-          diagnostic(error, code: code, path: path, line: line, section: doc,
+          diagnostic(error, code: code, path: path, line: line, section: kind,
                               id: id, pointer: pointer)
         end
       end
 
-      def diagnostics(data, path:, text: nil, document: nil)
-        version_diagnostics(data, path: path, text: text, document: document) +
-          structural_diagnostics(data, path: path, text: text, document: document)
+      def diagnostics(data, path:, text: nil, config_kind: nil)
+        version_diagnostics(data, path: path, text: text, config_kind: config_kind) +
+          structural_diagnostics(data, path: path, text: text, config_kind: config_kind)
       end
 
       private

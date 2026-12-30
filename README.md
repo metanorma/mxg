@@ -23,6 +23,19 @@ The normative spec is `SPEC.md`; machine-readable schemas are in
 Metanorma document-collection model (`Metanorma::Document::Collection`) the
 runner drives.
 
+Terminology boundary: users author Metanorma document graphs in Selagraph,
+AsciiDoc, Markdown, LaTeX, RST and other syntaxes; Ceradoc parses the chosen
+syntax into the canonical document model, including the Metanorma flavor
+**document profile** (the document scheme that determines what a Metanorma
+document can and cannot contain); Metanorma/MXG consumes that parsed model
+and profile and projects it into artifacts. The document profile belongs to
+the Selagraph/Ceradoc layer, not to MXG: the shape of an MXG configuration
+file is a **config document kind** (`data-source`, `processes`, `output`,
+`config`), and `Config::Profile` (`site`/`theme`/`pdf`/`document`) is a
+build profile reference. LutaML (`lutaml`/`lutaml-rs`) is the data-model
+library and does not parse Selagraph document-profile syntax. See SPEC.md,
+"Terminology and the document-graph pipeline".
+
 The pilot corpora (in metanorma/mxg-pilot-data) are:
 
 | directory | what it demonstrates |
