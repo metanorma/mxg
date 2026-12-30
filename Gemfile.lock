@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/metanorma/metanorma-bipm.git
-  revision: 97e922125256cec7610da0c0acf4a24afbdeb3e2
+  revision: 846e0a878f752fe61cacf09c2bf3469358deaf46
   branch: feat/mxg-stack
   specs:
     metanorma-bipm (2.9.20)
@@ -226,7 +226,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iso.git
-  revision: ef7de9e36b8f6f85f274ae057cf7cbe434c79dde
+  revision: cb0e12d674f38130bb5e2791af87d09d27029f95
   branch: feat/mxg-stack
   specs:
     metanorma-iso (3.5.76)
@@ -424,7 +424,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: 5e3aa38e65a47f0843fa077166c29babc8900e92
+  revision: 88c23814c093fa8b8685910e3656d768930d0e85
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
@@ -829,9 +829,9 @@ GEM
       lutaml (~> 0.12.53)
       parsanol (~> 1.7)
     lens_core (0.1.2)
-    leptris (1.10.19.0)
+    leptris (1.10.27.0)
       ffi (~> 1.15)
-    leptris (1.10.19.0-arm64-darwin)
+    leptris (1.10.27.0-arm64-darwin)
       ffi (~> 1.15)
     libpng (1.6.58.8)
       ffi (~> 1.0)
@@ -945,7 +945,8 @@ GEM
       moxml (~> 0.6.1)
     mn2pdf (2.84)
     mnconvert (1.89.0)
-    moxml (0.6.85)
+    moxml (0.6.89)
+      precono (~> 0.1)
       rexml
       yeptris
     multi_json (1.21.2)
@@ -1045,6 +1046,7 @@ GEM
       parslet
       postscript (~> 0.2)
       thor
+    precono (0.1.4)
     prism (2.3.0)
     prism (2.3.0-arm64-darwin)
     process_executer (4.1.5)
@@ -1325,9 +1327,9 @@ GEM
     xmi (0.7.20)
       lutaml (~> 0.12.48)
       moxml (~> 0.6.55)
-    yeptris (0.6.120.0)
+    yeptris (0.6.121.0)
       ffi (~> 1.15)
-    yeptris (0.6.120.0-arm64-darwin)
+    yeptris (0.6.121.0-arm64-darwin)
       ffi (~> 1.15)
 
 PLATFORMS
@@ -1456,8 +1458,8 @@ CHECKSUMS
   latexmath (1.0.16) sha256=bf7b0406a3e657006c5dd36fe47158c634eb86f1572ca43b0067ea754b0c9781
   latexmath (1.0.16-arm64-darwin) sha256=cf09e343b4cdecc30fc64f32949a3370c1041c1c015bd76beeac01b0285e2893
   lens_core (0.1.2) sha256=e78921f2e8916241911b94ceffe229353a3b5c68554f44b3e7c6635cda17cf17
-  leptris (1.10.19.0) sha256=f3af35ae15b26a339f129da7353822ca40382236ebf9ae927b9f32f897f2b5e3
-  leptris (1.10.19.0-arm64-darwin) sha256=169a5dfa5e787c4ff3f15baf9e1e2695031b67ca348c13bc60e5b96bc68c37b0
+  leptris (1.10.27.0) sha256=aaae1c06939d040a9ce47cad0731506309b0e8df9278dd0105aecd126a0d4eb9
+  leptris (1.10.27.0-arm64-darwin) sha256=469b2c115fb34275427c4c5b25fc34a0a2a9c6a9dfc39a5b7cbbf68e5faa49bb
   libpng (1.6.58.8) sha256=6f6ff0bbe9c70b8f33e2650b9521d5543700220eb90d5d0061748981aaa457c3
   libpng (1.6.58.8-arm64-darwin) sha256=d069741ad978e33e448a43b32e9a6a36532c04a27d289ca4c0e4c9b124116257
   link_header (0.0.8) sha256=15c65ce43b29f739b30d05e5f25c22c23797e89cf6f905dbb595fb4c70cb55f9
@@ -1516,7 +1518,7 @@ CHECKSUMS
   mml (2.4.24) sha256=7cbb25ce0ef540590ba324243adadf5ba86f13550c729288056417a9e68e0d51
   mn2pdf (2.84) sha256=948baca19b8aff8846afb5d5d9824dc94b329b9c196e0f7bbc427958061b51c3
   mnconvert (1.89.0) sha256=02edfbf41118a8ff767f7c04f44db0c1faaed84e326f417fb24c4ed4e25f4b53
-  moxml (0.6.85) sha256=90e42a6da80ffacb4d2839dd2dfd528d30e224bddab67df155318814b8589922
+  moxml (0.6.89) sha256=3c2ec89098389f9587d6b4b2e9842762a4cd8afcaa93dce0d29c3827899d60e5
   multi_json (1.21.2) sha256=245531eaf54bdba57aba515ff08b4503505c5e09911daa89c5a561e2f85bea8e
   net-http (0.11.1) sha256=2d9b4c8547220c22943efa35447b324a8f84151a98a15159ff62f608981aac48
   net-http-persistent (4.0.8) sha256=ef3de8319d691537b329053fae3a33195f8b070bbbfae8bf1a58c796081960e6
@@ -1544,6 +1546,7 @@ CHECKSUMS
   png_conform (0.1.9) sha256=92880323203759c0cd15b43b2e6f7e2a2f19a1c99e5c1d73ecbbdfffde193c85
   postscript (0.2.2) sha256=a22fc49f727f501c0a799e5d098c036daeaf0447ccaa2cd67be0c7d037c81aca
   postsvg (0.3.1) sha256=303550c9e8d0cff1c522c22d09fc534158f5247e946c70b1ddcf2ea0e6a95446
+  precono (0.1.4) sha256=d6d42cf144ca6397c76026435d4366501ac6968e8290405504e46e59a7006afd
   prism (2.3.0) sha256=1a12f07cfc8627ae13036759d3b02347752badaadd596a2e98b88d12f38d3ad3
   prism (2.3.0-arm64-darwin) sha256=eb3e9d3553ab777df9551da6f98490b5235f3823ad42dc8704a58c007bd32c04
   process_executer (4.1.5) sha256=e338925b5e82735e17a20c94a625a6d51412b893893a7507816649c2fc47bba9
@@ -1628,8 +1631,8 @@ CHECKSUMS
   websocket-driver (0.9.2) sha256=e209b7fc987347ece48aec8ef724f6281ae8d3c540bf018f2cfb84923339f576
   websocket-extensions (0.3.0) sha256=1492aabd79218294b564e67e9ee6a90abdac1a2981d35a49848bbc39754f0752
   xmi (0.7.20) sha256=3b4dcd38f5a953b5bd4698818e661d1512d3f47a98c72b91f9cca01e0762b849
-  yeptris (0.6.120.0) sha256=cdff61af07505d4dd6a9d4e3f0daa6f452073f549cec85e3abb7467365d76e5a
-  yeptris (0.6.120.0-arm64-darwin) sha256=277fc26558eb9fb29eee0076cdbf594ad352989b86b408f6833f28df0b63a038
+  yeptris (0.6.121.0) sha256=ac76e1c16abca65c1c255e9fe09f1c2a0c6ec5fe06331506f19e2b485fe37d6f
+  yeptris (0.6.121.0-arm64-darwin) sha256=cce1bf9f4e539857b0703cf05280b820a01f6d56fa8b4aaedaccfba547ae3c1f
 
 BUNDLED WITH
   4.1.1
