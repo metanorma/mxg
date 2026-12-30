@@ -1,0 +1,171 @@
+{
+  "schema_version": "1",
+  "nodes": [
+    {
+      "id": "s4-en-4.10.0",
+      "kind": "publication",
+      "title": "IHO S-4",
+      "identity": {
+        "canonical": "urn:collection:s4",
+        "aliases": ["s4"],
+        "content_hash": "hash-s4-en-4.10.0"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": { "anchor": "s4-en" }
+    },
+    {
+      "id": "edition-4.9.0-en",
+      "kind": "edition",
+      "title": "Edition 4.9.0",
+      "identity": {
+        "canonical": "urn:collection:s4#edition:4.9.0",
+        "content_hash": "hash-edition-4.9.0-en"
+      },
+      "variant": {
+        "edition": "4.9.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": {}
+    },
+    {
+      "id": "edition-4.10.0-en",
+      "kind": "edition",
+      "title": "Edition 4.10.0",
+      "identity": {
+        "canonical": "urn:collection:s4#edition:4.10.0",
+        "content_hash": "hash-edition-4.10.0-en"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": {}
+    },
+    {
+      "id": "part-a-en",
+      "kind": "part",
+      "title": "Part A",
+      "identity": {
+        "canonical": "urn:collection:s4#part:a",
+        "content_hash": "hash-part-a-en"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": { "anchor": "part-a-en" }
+    },
+    {
+      "id": "section-100-en",
+      "kind": "section",
+      "title": "Section 100 - General",
+      "identity": {
+        "canonical": "urn:collection:s4#section:100",
+        "content_hash": "hash-section-100-en"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": { "anchor": "section-100-en", "number": "100" }
+    },
+    {
+      "id": "section-100-fr",
+      "kind": "section",
+      "title": "Section 100 - Général",
+      "identity": {
+        "canonical": "urn:collection:s4#section:100",
+        "content_hash": "hash-section-100-fr"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "fr",
+        "language": "fr",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": { "anchor": "section-100-fr", "number": "100" }
+    },
+    {
+      "id": "section-100-4.9.0-en",
+      "kind": "section",
+      "title": "Section 100 - General",
+      "identity": {
+        "canonical": "urn:collection:s4#section:100",
+        "content_hash": "hash-section-100-4.9.0-en"
+      },
+      "variant": {
+        "edition": "4.9.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": { "anchor": "section-100-4.9.0-en", "number": "100" }
+    },
+    {
+      "id": "clause-a-101-en",
+      "kind": "clause",
+      "title": "A-101 Purpose",
+      "identity": {
+        "canonical": "urn:collection:s4#clause:A-101",
+        "content_hash": "hash-clause-a-101-en"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force"
+      },
+      "metadata": { "anchor": "a-101", "number": "A-101" }
+    },
+    {
+      "id": "amendment-2027-en",
+      "kind": "update-record",
+      "title": "Amendment 2027",
+      "identity": {
+        "canonical": "urn:collection:s4#amendment:2027",
+        "content_hash": "hash-amendment-2027-en"
+      },
+      "variant": {
+        "edition": "4.10.0",
+        "locale": "en",
+        "language": "en",
+        "script": "Latn",
+        "stage": "in-force",
+        "amendment": "2027"
+      },
+      "metadata": { "anchor": "amendment-2027-en" }
+    }
+  ],
+  "relations": [
+    { "type": "contains", "from": "s4-en-4.10.0", "to": "edition-4.9.0-en", "order": 1, "role": "edition" },
+    { "type": "contains", "from": "s4-en-4.10.0", "to": "edition-4.10.0-en", "order": 2, "role": "edition" },
+    { "type": "contains", "from": "edition-4.9.0-en", "to": "section-100-4.9.0-en", "order": 1, "role": "section" },
+    { "type": "contains", "from": "edition-4.10.0-en", "to": "part-a-en", "order": 1, "role": "part" },
+    { "type": "contains", "from": "part-a-en", "to": "section-100-en", "order": 1, "role": "section" },
+    { "type": "contains", "from": "part-a-en", "to": "section-100-fr", "order": 2, "role": "section" },
+    { "type": "contains", "from": "section-100-en", "to": "clause-a-101-en", "order": 1, "role": "clause" },
+    { "type": "amends", "from": "amendment-2027-en", "to": "clause-a-101-en", "order": 1 }
+  ],
+  "metadata": { "collection": "s4" }
+}

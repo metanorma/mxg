@@ -1,0 +1,34 @@
+schema_version: "1"
+name: s4-pages
+description: S-4 section pages
+parameters:
+  - {name: edition, type: string, default: "4.10.0"}
+  - {name: locale, type: string, default: "en"}
+select:
+  kind: section
+  ancestor_kinds: [part]
+compose:
+  order: spine
+label:
+  profile: web
+present:
+  - {kind: site-spa, profile: web}
+  - {kind: site-static, profile: web}
+emit:
+  - kind: site-spa
+    destination: _site
+    path_template: "{ancestor_path}/{slug}.html"
+    profile: web
+  - kind: site-static
+    destination: _site-static
+    path_template: "{ancestor_path}/{slug}.html"
+    profile: web
+  - kind: pdf
+    destination: editions
+    layout: grouped
+    path_template: "{slug}.pdf"
+    profile: pdf-profile
+fidelity:
+  preserves: [ids, anchors, links, titles, semantics]
+  allows: [route-splitting, context-duplication]
+  description: section pages preserve node identities and anchors

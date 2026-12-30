@@ -13,6 +13,11 @@ module NextGraph
   #   bundle exec mxg plan CONFIG... [--json] [--target NAME...]
   #   bundle exec mxg build CONFIG... [--target NAME...] [--out-root DIR] [--parity]
   #   bundle exec mxg parity CONFIG... [--json] [--report FILE]
+  #   bundle exec mxg resolve GRAPH TARGET [--pin FILE]
+  #   bundle exec mxg query GRAPH QUERY
+  #   bundle exec mxg diff BEFORE AFTER
+  #   bundle exec mxg evaluate GRAPH DEFINITION [--param NAME=VALUE]... [--profile NAME]... [--profiles FILE]
+  #   bundle exec mxg agent REQUEST
   #   bundle exec mxg config show --resolved CONFIG... [--json]
   #   bundle exec mxg init [DIR] [--id ID] [--force]
   #
@@ -22,7 +27,8 @@ module NextGraph
   # file (e.g. output1.yml) or an input.yml; its `include:` list composes
   # other config files relative to it.
   class CLI < Thor
-    COMMANDS = %w[validate plan build parity config init help execute].freeze
+    COMMANDS = %w[validate plan build parity config registry init help execute
+                  resolve query diff evaluate agent].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -230,6 +236,82 @@ module NextGraph
       scaffold.write(force: options[:force]).each { |path| puts "create #{path}" }
     end
 
+    desc "resolve GRAPH TARGET",
+         "Resolve a node by address, id or alias (or a revision pin) in a graph snapshot"
+    option :pin, type: :string,
+                 desc: "revision pin file (YAML/JSON) to resolve and check for drift"
+    def resolve(graph, target)
+      run_agent("resolve") do
+        snapshot = Agent::Loader.load_graph(File.expand_path(graph))
+        pin = options[:pin] ? Agent::Loader.load_pin(File.expand_path(options[:pin])) : nil
+        Agent.execute(Agent::Request.new(
+          schema_version: Agent::Request::SCHEMA_VERSION,
+          operation: "resolve", target: target, graph: snapshot, pin: pin,
+        ))
+      end
+    end
+
+    desc "query GRAPH QUERY",
+         "Select nodes from a graph snapshot with a typed projection query (file or inline YAML/JSON)"
+    def query(graph, query)
+      run_agent("query") do
+        snapshot = Agent::Loader.load_graph(File.expand_path(graph))
+        Agent.execute(Agent::Request.new(
+          schema_version: Agent::Request::SCHEMA_VERSION,
+          operation: "query",
+          query: Agent::Loader.load_query(query),
+          graph: snapshot,
+        ))
+      end
+    end
+
+    desc "diff BEFORE AFTER",
+         "Diff two graph snapshots by stable node address and variant"
+    def diff(before_graph, after_graph)
+      run_agent("diff") do
+        Agent.execute(Agent::Request.new(
+          schema_version: Agent::Request::SCHEMA_VERSION,
+          operation: "diff",
+          before_graph: Agent::Loader.load_graph(File.expand_path(before_graph)),
+          after_graph: Agent::Loader.load_graph(File.expand_path(after_graph)),
+        ))
+      end
+    end
+
+    desc "evaluate GRAPH DEFINITION",
+         "Evaluate a projection definition over a graph snapshot and return the OutputModel summary"
+    option :param, type: :array,
+                   desc: "projection parameter binding NAME=VALUE (repeatable)"
+    option :profile, type: :array,
+                     desc: "profile name available to label/present bindings (repeatable)"
+    option :profiles, type: :string,
+                      desc: "profiles mapping file (YAML/JSON)"
+    def evaluate(graph, definition)
+      run_agent("evaluate") do
+        snapshot = Agent::Loader.load_graph(File.expand_path(graph))
+        profiles = Agent::Loader.load_profiles(
+          names: options[:profile],
+          path: options[:profiles] ? File.expand_path(options[:profiles]) : nil,
+        )
+        Agent.execute(Agent::Request.new(
+          schema_version: Agent::Request::SCHEMA_VERSION,
+          operation: "evaluate",
+          graph: snapshot,
+          definition: Agent::Loader.load_definition(File.expand_path(definition)),
+          parameters: parse_agent_params(options[:param]),
+          profiles: profiles,
+        ))
+      end
+    end
+
+    desc "agent REQUEST",
+         "Run a structured JSON request (file, or - for stdin) and print the JSON response"
+    def agent(request)
+      run_agent(nil) do
+        Agent.execute(Agent::Loader.load_request(request))
+      end
+    end
+
     # `mxg config show --resolved CONFIG...`
     class ConfigCommand < Thor
       namespace "config"
@@ -272,9 +354,46 @@ module NextGraph
     desc "config SUBCOMMAND", "Show configuration details (config show CONFIG...)"
     subcommand "config", ConfigCommand
 
+    desc "registry SUBCOMMAND",
+         "Manage local packages (registry publish/resolve/verify/lock/audit)"
+    subcommand "registry", RegistryCommand
+
     no_commands do
       def expand_paths(configs)
         Array(configs).map { |path| File.expand_path(path) }
+      end
+
+      # Run one agent operation: print the JSON response on stdout and fail
+      # with a deterministic error (exit code 1 through the mxg executable)
+      # when the response carries error diagnostics.
+      def run_agent(fallback_operation)
+        response = begin
+          yield
+        rescue AgentError => e
+          Agent.error_response(fallback_operation, e.message, e.code)
+        end
+        puts JSON.pretty_generate(response.to_hash)
+        return if response.valid?
+
+        errors = response.diagnostics.select(&:error?)
+        operation = response.operation || fallback_operation || "agent"
+        raise AgentError.new(
+          "#{operation} failed: #{errors.map(&:message).join('; ')}",
+          code: errors.first&.code || "mxg:agent/error",
+        )
+      end
+
+      def parse_agent_params(values)
+        Array(values).each_with_object({}) do |pair, params|
+          name, value = pair.to_s.split("=", 2)
+          if name.to_s.empty? || value.nil?
+            raise AgentError.new(
+              "projection parameter must be NAME=VALUE, got #{pair.inspect}",
+              code: "mxg:agent/invalid-request",
+            )
+          end
+          params[name] = value
+        end
       end
 
       def resolve_config(config_paths, json: false)

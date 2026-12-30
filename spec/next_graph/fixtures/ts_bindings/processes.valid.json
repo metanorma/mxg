@@ -1,0 +1,16 @@
+{
+  "schema_version": "1",
+  "id": "iho-s4-processes",
+  "models": [
+    { "id": "document-parsed", "kind": "ceradoc:document@1" }
+  ],
+  "processes": [
+    {
+      "id": "parse-document",
+      "processor": "ceradoc",
+      "method": "parse",
+      "input": { "source": "document" },
+      "output": "document-parsed"
+    }
+  ]
+}

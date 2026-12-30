@@ -1,0 +1,31 @@
+schema_version: "1"
+id: iso
+version: "1.0.0"
+name: ISO
+authors:
+  - International Organization for Standardization
+license: BSD-2-Clause
+lifecycle: active
+capabilities:
+  - theme
+  - docx
+  - pdf
+  - labels
+  - i18n
+  - boilerplate
+declarations:
+  theme: ../../lib/metanorma/iso/themes/iso/theme.yaml
+  assets: ../../lib/metanorma/iso/themes/iso/assets
+  docx: ../../data/iso-dis
+  pdf: outputs/pdf/pdf.xsl
+  labels:
+    - name: iso
+      path: ../../lib/metanorma/iso/label_style.lml
+  i18n: i18n.yaml
+  boilerplate: boilerplate
+provenance:
+  source: metanorma-iso
+  gem: metanorma-iso
+  version: "3.5.76"
+  repository: https://github.com/metanorma/metanorma-iso
+  path: data/iso
