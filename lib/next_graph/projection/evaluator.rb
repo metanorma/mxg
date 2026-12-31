@@ -13,7 +13,8 @@ module NextGraph
     class Evaluator
       VARIANT_FIELDS = VariantAxes::FIELDS
       PLACEHOLDERS = (
-        %w[slug id kind ancestor_path group group_slug index] +
+        %w[slug title_slug id kind root root_id ancestor_path group
+           group_slug index] +
         VariantAxes::FIELDS + VariantAxes::ALIASES.keys
       ).uniq.freeze
 
@@ -759,14 +760,22 @@ module NextGraph
         routes.group_by(&:path).select { |_, list| list.size > 1 }
       end
 
+      # Path tokens follow the metanorma OutputLayout semantics: `slug` is
+      # the node id's slug, `title_slug` the title's slug, `ancestor_path`
+      # the ancestor ids joined, and `root`/`root_id` the root ancestor's id
+      # (the entry's own id for a root entry).
       def render_path(template, entry, group: nil, index: nil)
+        ancestor_ids = entry.ancestors.map { |ancestor| ancestor["id"].to_s }
+                               .reject(&:empty?)
+        root = ancestor_ids.first || entry.id
         values = {
-          "slug" => slug(entry.title.empty? ? entry.id : entry.title),
+          "slug" => slug(entry.id),
+          "title_slug" => slug(entry.title),
           "id" => entry.id,
           "kind" => entry.kind,
-          "ancestor_path" => entry.ancestors.map do |ancestor|
-            slug(ancestor["title"].to_s.empty? ? ancestor["id"].to_s : ancestor["title"].to_s)
-          end.join("/"),
+          "root" => root,
+          "root_id" => root,
+          "ancestor_path" => ancestor_ids.join("/"),
           "group" => group.to_s,
           "group_slug" => group.nil? ? "" : slug(group.to_s),
         }
@@ -783,9 +792,10 @@ module NextGraph
         path.gsub(%r{\A/+}, "")
       end
 
+      # the collection Graph.slug semantics (metanorma OutputLayout)
       def slug(text)
-        value = text.to_s.downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-+|-+\z/, "")
-        value.empty? ? "entry" : value
+        text.to_s.downcase.gsub(/[^a-z0-9]+/, "-")
+            .gsub(/\A-+/, "").gsub(/-+\z/, "")
       end
 
       # --- output ----------------------------------------------------------

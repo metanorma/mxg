@@ -311,7 +311,8 @@ RSpec.describe "projection evaluation in the build pipeline" do
         expect(evaluation.output_model.emissions.map(&:kind)).to eq(["site-spa"])
         routes = evaluation.output_model.emissions.first.routes
         expect(routes.map(&:path))
-          .to eq(["demo-document.html", "demo-document/first-section.html"])
+          .to eq(["document-doc-en.html",
+                  "document-doc-en/document-doc-en-clause-dd828cddb0d0.html"])
         expect(evaluation.output_model.fidelity["preserves"])
           .to include("ids", "titles")
         expect(evaluation.output_model.stages)

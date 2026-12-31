@@ -164,7 +164,7 @@ RSpec.describe "OutputModel → serializer registry (#28)" do
     )
     expect(payload).to be_a(NextGraph::OutputModels::EmitResult)
     expect(payload.paths).to include("output-model.json", "routes.jsonl")
-    expect(payload.paths).to include("site-pages/section-100.html")
+    expect(payload.paths).to include("site-pages/section-100-en.html")
     expect(payload.paths).to include("site-pages/section-100-fr.html")
     routes = payload.file("routes.jsonl").content.lines.map { |line| JSON.parse(line) }
     expect(routes.map { |route| route["emission"] })

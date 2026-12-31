@@ -323,7 +323,8 @@ const SIMPLE_PREDICATE_FIELDS = [
 const PREDICATE_OPERATORS = ["eq", "ne", "in", "exists", "prefix", "contains"];
 
 const PATH_PLACEHOLDERS = [
-  "slug", "id", "kind", "ancestor_path", "group", "group_slug", "index",
+  "slug", "title_slug", "id", "kind", "root", "root_id",
+  "ancestor_path", "group", "group_slug", "index",
   "edition", "locale", "script", "language", "stage", "amendment",
   "amendment_state", "direction",
 ];
@@ -1091,11 +1092,11 @@ function queryMatches(
 }
 
 function slug(text: string): string {
-  const value = text
+  return text
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return value === "" ? "entry" : value;
+    .replace(/^-+/, "")
+    .replace(/-+$/, "");
 }
 
 function renderPath(
@@ -1104,18 +1105,18 @@ function renderPath(
   group: string | null = null,
   index: number | null = null,
 ): string {
-  const ancestorPath = entry.ancestors
-    .map((ancestor) => {
-      const ancestorTitle = rubyString(ancestor["title"]);
-      const ancestorId = rubyString(ancestor["id"]);
-      return slug(ancestorTitle === "" ? ancestorId : ancestorTitle);
-    })
-    .join("/");
+  const ancestorIds = entry.ancestors
+    .map((ancestor) => rubyString(ancestor["id"]))
+    .filter((ancestorId) => ancestorId !== "");
+  const root = ancestorIds.length > 0 ? ancestorIds[0] : entry.id;
   const values: Record<string, string> = {
-    slug: slug(entry.title === "" ? entry.id : entry.title),
+    slug: slug(entry.id),
+    title_slug: slug(entry.title),
     id: entry.id,
     kind: entry.kind,
-    ancestor_path: ancestorPath,
+    root,
+    root_id: root,
+    ancestor_path: ancestorIds.join("/"),
     group: group ?? "",
     group_slug: group === null ? "" : slug(group),
     index: index === null ? "" : String(index),

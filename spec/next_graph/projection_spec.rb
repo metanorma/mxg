@@ -325,6 +325,40 @@ RSpec.describe NextGraph::Projection::Evaluator do
     end
   end
 
+  describe "path tokens" do
+    it "renders slug, title_slug, root and root_id with OutputLayout semantics" do
+      yaml = <<~YAML
+        schema_version: "1"
+        name: root-tokens
+        select:
+          kind: section
+          edition: "4.10.0"
+          locale: en
+        compose:
+          order: spine
+          context: true
+        emit:
+          - kind: site-spa
+            destination: _site
+            path_template: "{root}/{root_id}/{title_slug}/{slug}.html"
+      YAML
+      route = evaluate(yaml).output_model.emissions.first.routes.first
+      expect(route.path).to eq(
+        "s4-en-4.10.0/s4-en-4.10.0/section-100-general/part-a-section-100-en.html"
+      )
+
+      root_entry = <<~YAML
+        schema_version: "1"
+        name: root-entry-tokens
+        select: {kind: publication}
+        emit:
+          - {kind: site-spa, destination: _site, path_template: "{root}/{root_id}/{slug}.html"}
+      YAML
+      expect(evaluate(root_entry).output_model.emissions.first.routes.first.path)
+        .to eq("s4-en-4.10.0/s4-en-4.10.0/s4-en-4-10-0.html")
+    end
+  end
+
   describe "label, present, emit, fidelity and lineage" do
     let(:yaml) do
       <<~YAML
@@ -379,9 +413,11 @@ RSpec.describe NextGraph::Projection::Evaluator do
       entry_ids = model.entries.map(&:id)
       model.emissions.each { |emission| expect(emission.entry_ids).to eq(entry_ids) }
       site_routes = model.emissions.first.routes.map(&:path)
-      expect(site_routes).to include("iho-s-4/edition-4-10-0/part-a/section-100-general.html")
+      expect(site_routes).to include(
+        "s4-en-4.10.0/edition-4.10.0-en/part-a-en/part-a-section-100-en.html"
+      )
       pdf_routes = model.emissions.last.routes.map(&:path)
-      expect(pdf_routes).to include("section-100-general.pdf")
+      expect(pdf_routes).to include("part-a-section-100-en.pdf")
       expect(model.stages).to eq(%w[select compose label present emit])
     end
 
@@ -460,12 +496,12 @@ RSpec.describe NextGraph::Projection::Evaluator do
         emit:
           - kind: site-spa
             destination: _site
-            path_template: "{slug}.html"
+            path_template: "{kind}.html"
       YAML
       result = evaluate(duplicate)
       expect(codes(result)).to include("mxg:projection/duplicate-route")
       diagnostic = result.diagnostics.find { |item| item.code == "mxg:projection/duplicate-route" }
-      expect(diagnostic.params["path"]).to eq("section-100-general.html")
+      expect(diagnostic.params["path"]).to eq("section.html")
     end
 
     it "groups routes for a grouped emit layout with group_by" do
@@ -488,7 +524,7 @@ RSpec.describe NextGraph::Projection::Evaluator do
       expect(codes(result)).not_to include("mxg:projection/duplicate-route")
       emission = result.output_model.emissions.first
       expect(emission.routes.map(&:path).uniq)
-        .to eq(["editions/section/section-100-general.pdf"])
+        .to eq(["editions/section/part-a-section-100-4-9-0-en.pdf"])
       expect(emission.routes.map(&:entry_id).size)
         .to eq(result.output_model.entries.size)
     end

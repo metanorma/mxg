@@ -469,7 +469,7 @@ RSpec.describe "agent graph operations (#46)" do
       expect(summary.emissions.map(&:kind)).to eq(["site-static"])
       emission = summary.emissions.first
       expect(emission.routes.map(&:path)).to include(
-        "iho-s-4/edition-4-10-0/part-a/section-100-general.html"
+        "s4-en-4.10.0/edition-4.10.0-en/part-a-en/part-a-section-100-en.html"
       )
       expect(emission.entry_ids).to contain_exactly(
         "part-a-section-100-en", "part-a-section-100-fr"
@@ -516,7 +516,7 @@ RSpec.describe "agent graph operations (#46)" do
         select:
           kind: section
         emit:
-          - {kind: site-static, destination: _site, path_template: "{slug}.html"}
+          - {kind: site-static, destination: _site, path_template: "{kind}.html"}
       YAML
       duplicate_response = evaluate(duplicate)
       expect(duplicate_response.status).to eq("error")

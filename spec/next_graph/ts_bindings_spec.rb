@@ -261,7 +261,7 @@ RSpec.describe "TypeScript bindings and the portable projection contract (#48)" 
         expect(model["stages"]).to eq(%w[select compose label present emit])
         site_routes = model["emissions"].first["routes"]
         expect(site_routes.first["path"])
-          .to eq("iho-s-4/edition-4-10-0/part-a/section-100-general.html")
+          .to eq("s4-en-4.10.0/edition-4.10.0-en/part-a-en/section-100-en.html")
         expect(model["emissions"].map { |emission| emission["kind"] })
           .to eq(%w[site-spa site-static pdf])
         expect(result.report).to include("match" => true)
@@ -418,7 +418,7 @@ RSpec.describe "TypeScript bindings and the portable projection contract (#48)" 
           emit:
             - kind: site-spa
               destination: _site
-              path_template: "{slug}.html"
+              path_template: "{kind}.html"
         YAML
         duplicate_path = write_bundle(
           File.join(dir, "duplicate"), definition: duplicate,
@@ -485,7 +485,7 @@ RSpec.describe "TypeScript bindings and the portable projection contract (#48)" 
         expect(written).to include(
           "output-model.json",
           "routes.jsonl",
-          "site-pages/iho-s-4/edition-4-10-0/part-a/section-100-general.html",
+          "site-pages/s4-en-4.10.0/edition-4.10.0-en/part-a-en/section-100-en.html",
         )
 
         stdout, stderr, status = Open3.capture3(
@@ -519,14 +519,14 @@ RSpec.describe "TypeScript bindings and the portable projection contract (#48)" 
           .to eq(%w[site-spa site-static pdf])
         expect(route_lines.first).to include(
           "entry_id" => "section-100-en",
-          "path" => "iho-s-4/edition-4-10-0/part-a/section-100-general.html",
+          "path" => "s4-en-4.10.0/edition-4.10.0-en/part-a-en/section-100-en.html",
           "title" => "Section 100 - General",
           "address" => "urn:collection:s4#section:100",
         )
 
         page = File.read(File.join(
           ruby_dir,
-          "site-pages/iho-s-4/edition-4-10-0/part-a/section-100-general.html"
+          "site-pages/s4-en-4.10.0/edition-4.10.0-en/part-a-en/section-100-en.html"
         ))
         expect(page).to include(
           "<!DOCTYPE html>",

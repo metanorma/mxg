@@ -53,9 +53,10 @@ RSpec.describe "projection pilot acceptance (#13/#15)" do
       entry_ids = entries.map(&:id)
       emissions.each { |emission| expect(emission.entry_ids).to eq(entry_ids) }
       expect(emissions.first.routes.map(&:path))
-        .to eq(["iho-s-4-demo.html", "iho-s-4-demo/section-100.html"])
+        .to eq(["document-demo-doc-en.html",
+                "document-demo-doc-en/document-demo-doc-en-clause-0d629ef8cd84.html"])
       expect(emissions.last.routes.map(&:path))
-        .to eq(["editions/document-demo-doc-en/iho-s-4-demo.pdf"] * 2)
+        .to eq(["editions/document-demo-doc-en/document-demo-doc-en.pdf"] * 2)
 
       report = JSON.parse(File.read(File.join(dir, "build", "report.json")))
       summary = report["projections"].first
@@ -97,11 +98,12 @@ RSpec.describe "projection pilot acceptance (#13/#15)" do
       end
       expect(File.file?(File.join(out, "output-model.json"))).to be(true)
       expect(File.file?(File.join(out, "routes.jsonl"))).to be(true)
-      expect(File.file?(File.join(out, "site-pages", "iho-s-4-demo.html")))
+      expect(File.file?(File.join(out, "site-pages", "document-demo-doc-en.html")))
         .to be(true)
-      expect(File.file?(File.join(out, "site-pages", "iho-s-4-demo",
-                                  "section-100.html"))).to be(true)
-      expect(File.read(File.join(out, "site-pages", "iho-s-4-demo.html")))
+      expect(File.file?(File.join(out, "site-pages", "document-demo-doc-en",
+                                  "document-demo-doc-en-clause-0d629ef8cd84.html")))
+        .to be(true)
+      expect(File.read(File.join(out, "site-pages", "document-demo-doc-en.html")))
         .to include("IHO S-4 Demo")
 
       routes = File.readlines(File.join(out, "routes.jsonl"))
@@ -113,7 +115,7 @@ RSpec.describe "projection pilot acceptance (#13/#15)" do
         route["emission"] == "pdf" && route["title"] == "Section 100"
       end).to include(
         "destination" => "editions",
-        "path" => "editions/document-demo-doc-en/iho-s-4-demo.pdf",
+        "path" => "editions/document-demo-doc-en/document-demo-doc-en.pdf",
       )
     end
   end

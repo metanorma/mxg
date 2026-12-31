@@ -89,7 +89,7 @@ RSpec.describe "projection result cache (#17)" do
       expect(warm_evaluation.output_model.emissions.map(&:kind))
         .to eq(%w[site-spa site-static pdf])
       expect(warm_evaluation.output_model.emissions.last.routes.map(&:path))
-        .to eq(["editions/document-demo-doc-en/iho-s-4-demo.pdf"] * 2)
+        .to eq(["editions/document-demo-doc-en/document-demo-doc-en.pdf"] * 2)
       expect(warm_evaluation.output_model.stages)
         .to eq(%w[select compose present emit])
       expect(projection_summaries(dir)).to eq(first_summaries)
@@ -118,7 +118,8 @@ RSpec.describe "projection result cache (#17)" do
         "enabled" => true, "hits" => 0, "misses" => 1, "invalid" => 0,
       )
       expect(changed_evaluation.output_model.emissions[1].routes.map(&:path))
-        .to eq(["static/iho-s-4-demo.html", "static/section-100.html"])
+        .to eq(["static/document-demo-doc-en.html",
+                "static/document-demo-doc-en-clause-0d629ef8cd84.html"])
       expect(sidecar(dir)).not_to eq(stale_sidecar)
       expect(cache_files(dir).size).to eq(2)
 
