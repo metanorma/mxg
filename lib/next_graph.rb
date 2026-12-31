@@ -174,6 +174,7 @@ module NextGraph
   autoload :GraphLinker,         "next_graph/graph_linker"
   autoload :GraphModel,          "next_graph/graph_model"
   autoload :GraphModelGraph,     "next_graph/graph_model_graph"
+  autoload :GraphModelHistory,   "next_graph/graph_model_history"
   autoload :InformationNodeNeed,   "next_graph/information_node_need"
   autoload :GraphObject,         "next_graph/graph_object"
   autoload :GraphOutput,         "next_graph/graph_output"

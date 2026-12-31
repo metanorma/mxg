@@ -18,16 +18,17 @@ module NextGraph
                         direction].freeze
 
     attr_reader :resolver, :workspace, :store, :artifacts, :diagnostics,
-                :strict
+                :strict, :history
 
     def initialize(resolver:, workspace:, store:, artifacts:,
-                   diagnostics: [], strict: false)
+                   diagnostics: [], strict: false, history: nil)
       @resolver = resolver
       @workspace = workspace
       @store = store
       @artifacts = Array(artifacts)
       @diagnostics = Array(diagnostics)
       @strict = strict == true
+      @history = history
     end
 
     # write one record per artifact under dir; returns the records keyed by
@@ -83,13 +84,22 @@ module NextGraph
     def inputs_record(artifact)
       artifact.output.required_targets.filter_map do |ref|
         model = @store[ref]
-        next unless model
+        if model
+          {
+            "target" => ref.to_s,
+            "kind" => model.kind.to_s,
+            "sha256" => GraphCanonical.model_sha256(model),
+          }
+        else
+          record = history_record(ref)
+          next unless record && record.sha256
 
-        {
-          "target" => ref.to_s,
-          "kind" => model.kind.to_s,
-          "sha256" => GraphCanonical.model_sha256(model),
-        }
+          {
+            "target" => ref.to_s,
+            "kind" => record.kind,
+            "sha256" => record.sha256,
+          }
+        end
       end
     end
 
@@ -147,9 +157,11 @@ module NextGraph
         refs = value.is_a?(Array) ? value : [value]
         refs.compact.each do |ref|
           model = @store[ref.to_s]
-          next unless model && model.path && File.file?(model.path)
+          path = model&.path
+          path = history_record(ref)&.path if path.nil?
+          next unless path && File.file?(path)
 
-          return model.path
+          return path
         end
       end
       nil
@@ -158,16 +170,21 @@ module NextGraph
     # the output emission that produced the artifact: the emission of the
     # built upstream model (s4-site, …), when the output writes it
     def upstream_emission(artifact)
-      upstream_models(artifact).filter_map(&:emission).first
+      upstream_refs(artifact).each do |ref|
+        model = @store[ref]
+        emission = model ? model.emission : history_record(ref)&.emission
+        return emission if emission
+      end
+      nil
     end
 
-    # every model upstream of the artifact in the resolved target graph
+    # every target upstream of the artifact in the resolved target graph
     # (the output's target and each process input port's targets,
     # transitively), in breadth-first order
-    def upstream_models(artifact)
-      @upstream_models ||= {}
-      @upstream_models[artifact.id] ||= begin
-        models = []
+    def upstream_refs(artifact)
+      @upstream_refs ||= {}
+      @upstream_refs[artifact.id] ||= begin
+        refs = []
         seen = {}
         queue = artifact.output.required_targets.map(&:to_s)
         until queue.empty?
@@ -175,14 +192,25 @@ module NextGraph
           next if seen[ref]
 
           seen[ref] = true
-          model = @store[ref]
-          models << model if model
+          refs << ref
           target = @resolver.target(ref)
           producer = target&.producer
           queue.concat(producer.required_targets.map(&:to_s)) if producer
         end
-        models
+        refs
       end
+    end
+
+    # every model upstream of the artifact, when still in the store
+    def upstream_models(artifact)
+      @upstream_models ||= {}
+      @upstream_models[artifact.id] ||= upstream_refs(artifact).filter_map do |ref|
+        @store[ref]
+      end
+    end
+
+    def history_record(ref)
+      @history&.record(ref)
     end
 
     def upstream_processes(artifact)
@@ -249,9 +277,11 @@ module NextGraph
       nodes = []
       artifact.output.required_targets.each do |ref|
         model = @store[ref]
-        next unless model
-
-        collect_tree_nodes(model, nodes)
+        if model
+          collect_tree_nodes(model, nodes)
+        else
+          nodes.concat(Array(history_record(ref)&.tree_nodes))
+        end
       end
       nodes.uniq { |node| [node["id"], node["kind"]] }
     end

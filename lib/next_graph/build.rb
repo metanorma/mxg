@@ -32,22 +32,29 @@ module NextGraph
     attr_reader :resolver, :workspace, :executor, :model_graph, :resolution,
                 :diagnostic_report, :build_report, :artifacts, :lineage_records,
                 :diagnostics, :strict, :config_paths, :projection_plan,
-                :projection_results, :projection_cache
+                :projection_results, :projection_cache, :retain, :history
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil,
-                   staged: nil)
+                   staged: nil, retain: :live)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @staged = staged
       @staged_steps = []
       @sample = File.dirname(@config_paths.first)
       @out_root = out_root ? File.expand_path(out_root) : @sample
       @targets = targets
+      policy = (retain || :live).to_sym
+      unless %i[all live].include?(policy)
+        raise ArgumentError,
+              "unknown retain policy #{retain.inspect} (expected :all or :live)"
+      end
+      @retain = policy
+      @history = nil
       @resolver = GraphResolver.new(@config_paths)
       source_root = File.expand_path(@resolver.source_root || @sample, @sample)
       @workspace = GraphWorkspace.new(sample: @sample, source_root: source_root,
                                       out_root: @out_root)
-      @executor = GraphExecutor.new(@resolver, @workspace)
+      @executor = GraphExecutor.new(@resolver, @workspace, retain: @retain)
       @projection_plan = Projection::Plan.new(resolver: @resolver,
                                                workspace: @workspace)
       @projection_results = []
@@ -88,7 +95,7 @@ module NextGraph
       return if check_only
 
       cache = GraphCache.new(@workspace.cache_dir, enabled: @cache_enabled)
-      @executor = GraphExecutor.new(@resolver, @workspace, cache: cache)
+      @executor = executor_for(cache)
       if @staged
         stage_collection(dag)
         # a shard/isolate leg stages its slice and skips reinflation; the
@@ -102,10 +109,10 @@ module NextGraph
       run_resolved(dag)
       link_records(started)
       evaluate_projections(started)
+      write_emission_sidecars
       write_artifacts(started)
       run_parity
       write_lineage
-      write_emission_sidecars
       write_projection_sidecars
       gc_stale_outputs
       @diagnostics.concat(handle_lock)
@@ -114,6 +121,43 @@ module NextGraph
     end
 
     private
+
+    # the executor for this run: retain: :live keeps only the models still
+    # needed (leaf/requested targets, output-referenced targets until
+    # write_artifacts, and the retained collection graphs projections and
+    # lineage read after the run); a per-model history and the link-phase
+    # structural snapshots let the post-run readers see evicted models
+    def executor_for(cache)
+      return GraphExecutor.new(@resolver, @workspace, cache: cache,
+                               retain: @retain) unless @retain == :live
+
+      @history = GraphModelHistory.new
+      @link_nodes = []
+      @lineage_input_targets = @resolver.outputs.flat_map(&:required_targets)
+                                         .map(&:to_s).uniq.each_with_object({}) do |id, map|
+        map[id] = true
+      end
+      GraphExecutor.new(
+        @resolver, @workspace, cache: cache, retain: :live,
+        retain_targets: retained_targets,
+        on_build: lambda { |model| capture_model(model) },
+      )
+    end
+
+    def capture_model(model)
+      id = model.id.to_s
+      direct = @lineage_input_targets[id] == true
+      @history.capture(model, sha256: direct, tree: direct)
+      @link_nodes << GraphModelGraph::Snapshot.from_model(model)
+    end
+
+    # targets post-run readers need after last-consumer eviction: the
+    # collection graphs (projection evaluation, collection-node lineage)
+    def retained_targets
+      @resolver.targets.select do |target|
+        target.kind.to_s == "metanorma:collection-graph@1"
+      end.map { |target| target.id.to_s }
+    end
 
     def validation_passes?(validator)
       return false unless validator.valid?
@@ -183,7 +227,8 @@ module NextGraph
     end
 
     def link_records(started)
-      @model_graph = GraphModelGraph.new(@executor.store)
+      models = @retain == :live ? @link_nodes : @executor.store
+      @model_graph = GraphModelGraph.new(models)
       @resolution = GraphLinker.new(@model_graph).resolve
       puts "link: #{@resolution.resolved.size} resolved, #{@resolution.unresolved.size} unresolved needs"
       @diagnostics.concat(@resolution.diagnostics)
@@ -285,7 +330,8 @@ module NextGraph
     def write_lineage
       lineage = GraphLineage.new(
         resolver: @resolver, workspace: @workspace, store: @executor.store,
-        artifacts: @artifacts, diagnostics: @diagnostics, strict: @strict
+        artifacts: @artifacts, diagnostics: @diagnostics, strict: @strict,
+        history: @history,
       )
       @lineage_records = lineage.write_all(@workspace.lineage_dir)
     end

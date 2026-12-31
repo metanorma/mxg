@@ -19,13 +19,18 @@ module NextGraph
     attr_reader :resolver, :workspace, :store, :artifacts, :steps,
                 :output_models, :cache, :cache_hits, :cache_misses,
                 :cache_built, :cache_uncacheable, :cache_invalid, :node_keys,
-                :retain, :remaining_consumers
+                :retain, :remaining_consumers, :retain_targets
 
     # retain: :all keeps every produced model in the store until the
     # executor is discarded; retain: :live evicts a model as soon as its
     # last consumer (a DAG node input or an artifact output input) has
-    # consumed it (last-consumer eviction, Phase 1 of the memory design)
-    def initialize(resolver, workspace, cache: nil, retain: :all)
+    # consumed it (last-consumer eviction, Phase 1 of the memory design).
+    # retain_targets: target names that are never evicted (models post-run
+    # readers still need, e.g. collection graphs for projections/lineage).
+    # on_build: optional callback invoked with each produced model (built or
+    # cached) before any later eviction can discard it.
+    def initialize(resolver, workspace, cache: nil, retain: :all,
+                   retain_targets: [], on_build: nil)
       policy = (retain || :all).to_sym
       unless %i[all live].include?(policy)
         raise ArgumentError,
@@ -36,6 +41,10 @@ module NextGraph
       @workspace = workspace
       @cache = cache
       @retain = policy
+      @retain_targets = Array(retain_targets).map(&:to_s).each_with_object({}) do |id, map|
+        map[id] = true
+      end
+      @on_build = on_build
       @store = GraphStore.new
       @steps = []
       @artifacts = []
@@ -265,11 +274,19 @@ module NextGraph
         remaining -= 1
         if remaining <= 0
           @remaining_consumers.delete(name)
-          @store.delete(name)
+          @store.delete(name) unless retain_target?(name)
         else
           @remaining_consumers[name] = remaining
         end
       end
+    end
+
+    def retain_target?(name)
+      @retain_targets[name.to_s] == true
+    end
+
+    def model_built(model)
+      @on_build&.call(model)
     end
 
     def build_process_node(node, started)
@@ -281,6 +298,7 @@ module NextGraph
         apply_target_aliases(cached, node.target)
         @cache_hits += 1
         @store << cached
+        model_built(cached)
         record_step(node, started, status: "cached", cache_status: "hit",
                                     cache_key: key)
         puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{cached.kind} [cached]"
@@ -292,6 +310,7 @@ module NextGraph
       @cache_built += 1
       cache_status = store_in_cache(node, action_class, key, model)
       @store << model
+      model_built(model)
       record_step(node, started, status: "built", cache_status: cache_status,
                                   cache_key: key)
       puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{model.kind}"
@@ -326,6 +345,7 @@ module NextGraph
     def build_source_node(node, started)
       model = source_model(node.target)
       @store << model
+      model_built(model)
       record_step(node, started, status: "source", cache_status: "source",
                                   cache_key: @node_keys[node.id])
     end

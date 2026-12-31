@@ -341,7 +341,7 @@ RSpec.describe "NextGraph incremental build cache" do
         "hits" => 0, "misses" => 2, "built" => 2, "uncacheable" => 0
       )
 
-      warm = build(input, targets: ["graph"])
+      warm = build(input, targets: ["graph"], retain: :all)
       warm_report = report(dir)
       expect(warm_report["cache"]).to include(
         "hits" => 2, "misses" => 0, "built" => 0, "uncacheable" => 0
