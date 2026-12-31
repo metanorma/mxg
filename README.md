@@ -1001,6 +1001,18 @@ bundle exec mxg registry audit --root REGISTRY [--trust-policy FILE] [--json]
 prints the typed report. `verify` and `audit` exit non-zero with a typed
 diagnostic when verification fails.
 
+**Registry-backed conformance evidence (#54).**
+`ConformanceRunner::RegistryEvidenceSource`
+(`lib/next_graph/conformance_runner.rb`) implements the conformance service's
+`EvidenceSource` over the release pipeline: it resolves a published package
+(id plus optional version/constraint, prerelease/deprecated flags), verifies
+the stored payload checksum (and signature with a `TrustPolicy`) and emits
+one `Evidence` per kit test carrying the observed checksum, pass/fail status
+and artifact path, so a scheduled `Service#tick` run reports per-requirement
+status for that release. Resolution failures yield no evidence (tests report
+`missing`) and are recorded in `diagnostics`
+(`mxg:registry/not-found`, `mxg:registry/no-matching-version`).
+
 ## Fleet conversion (#51)
 
 `NextGraph::FleetConversion` (`lib/next_graph/fleet_conversion.rb`)
@@ -1341,6 +1353,19 @@ artifact kinds (`interop-jsonld`, `interop-turtle`, `interop-ntriples`,
 `InteropModel`), and the `interop-map` derive transform maps entries inside a
 projection definition. Reference fixtures live under
 `spec/next_graph/fixtures/interop/`.
+
+**Federated source file adapter (#56).** `Federation::FileAdapter`
+(`federation.rb`) is a live-source adapter for protocol `file`: the
+`LiveSource` URI is a local JSON file (or `file://` URI) holding either a
+JSON array of `Federation::Record` objects or `{"records": [...]}`. Records
+without a source/vocabulary inherit the source id/vocabulary; matching
+follows `StubAdapter` (identifier when given, edition when the record
+declares one). Missing URIs/files and malformed documents raise typed
+`Federation::Error`s (`mxg:federation/missing-uri`, `source-unreadable`,
+`malformed-source`), which `VocabularyFederation#resolve` reports as
+`mxg:federation/fetch-failed` diagnostics; the adapter can be registered
+alongside other protocol adapters to resolve identifiers across federated
+sources.
 
 **Revision pinning (#43)** (`projection/revision_pin.rb`,
 `projection/revision_identity.rb`). A `RevisionPin` is the serializable

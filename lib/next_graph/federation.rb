@@ -234,6 +234,83 @@ module NextGraph
       end
     end
 
+    # A file-backed adapter for live sources published as a local JSON
+    # document (protocol "file"). The source URI is a filesystem path or a
+    # `file://` URI; the document is either a JSON array of
+    # Federation::Record objects or `{"records": [...]}`. Records without a
+    # source or vocabulary inherit the source's id and vocabulary, and
+    # matching follows StubAdapter (identifier when given, edition when the
+    # record declares one).
+    class FileAdapter < Adapter
+      attr_reader :fetched_at
+
+      def initialize(fetched_at: nil)
+        @fetched_at = fetched_at
+      end
+
+      def fetch(source, request)
+        records = load_records(source)
+        selected = records.select do |record|
+          record.source_id.to_s == source.id.to_s &&
+            (request.identifier.to_s.empty? ||
+              record.id.to_s == request.identifier.to_s) &&
+            (request.edition.to_s.empty? ||
+              record.edition.to_s.empty? ||
+              record.edition.to_s == request.edition.to_s)
+        end
+        FetchResult.new(
+          source_id: source.id,
+          identifier: request.identifier,
+          records: selected,
+          fetched_at: @fetched_at || Time.now.utc.iso8601,
+        )
+      end
+
+      private
+
+      def load_records(source)
+        uri = source.uri.to_s.strip
+        if uri.empty?
+          raise Error.new("source #{source.id.inspect} has no file uri",
+                          code: "mxg:federation/missing-uri")
+        end
+
+        path = uri.sub(%r{\Afile://}, "")
+        unless File.file?(path)
+          raise Error.new("source file #{path} does not exist",
+                          code: "mxg:federation/source-unreadable")
+        end
+
+        entries = parse_entries(File.read(path), path)
+        entries.map do |entry|
+          record = Record.from_hash(entry)
+          record.source_id = source.id if record.source_id.to_s.empty?
+          record.vocabulary = source.vocabulary if record.vocabulary.to_s.empty?
+          record
+        end
+      end
+
+      def parse_entries(content, path)
+        parsed = JSON.parse(content)
+        entries = parsed.is_a?(Hash) ? parsed["records"] : parsed
+        unless entries.is_a?(Array)
+          raise Error.new(
+            "source file #{path} must be a JSON array of records or " \
+            "{\"records\": [...]}",
+            code: "mxg:federation/malformed-source",
+          )
+        end
+
+        entries
+      rescue JSON::ParserError => e
+        raise Error.new("source file #{path} is malformed: #{e.message}",
+                        code: "mxg:federation/malformed-source")
+      end
+    rescue Lutaml::Model::Error => e
+      raise Error.new("source file #{path} is malformed: #{e.message}",
+                      code: "mxg:federation/malformed-source")
+    end
+
     # The result of resolving a federated identifier: resolved (one
     # record), unresolved, ambiguous (several records) or error (fetch or
     # adapter failure), with the source and typed diagnostics.

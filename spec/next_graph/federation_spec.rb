@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "json"
+require "tmpdir"
 
 RSpec.describe NextGraph::Federation do
   def record(id:, source:, vocabulary:, kind: "unit", label:, notation: nil,
@@ -399,6 +400,115 @@ RSpec.describe NextGraph::Federation do
       publication_round_trip = described_class::Publication.from_hash(publication.to_hash)
       expect(publication_round_trip.sha256).to eq(publication.sha256)
       expect(publication.to_report["format"]).to eq("skos")
+    end
+  end
+
+  describe "file-backed live source adapter" do
+    it "fetches records from a local JSON file and resolves across federated sources" do
+      Dir.mktmpdir("mxg-federation") do |dir|
+        path = File.join(dir, "qudt-units.json")
+        File.write(path, JSON.pretty_generate([
+          { "id" => "qudt:unit:M", "kind" => "unit", "label" => "metre",
+            "notation" => "m", "uri" => "https://qudt.org/vocab/unit/M",
+            "edition" => "2.1" },
+          { "id" => "qudt:unit:KG", "kind" => "unit", "label" => "kilogram",
+            "notation" => "kg", "edition" => "2.1" },
+        ]))
+        file_source = source(id: "qudt-file", kind: "qudt", vocabulary: "qudt",
+                             prefix: "qudt:", protocol: "file",
+                             uri: "file://#{path}", edition: "2.1")
+        stub_source = source(id: "gloss-local", kind: "skos",
+                             vocabulary: "glossarist", prefix: "glossarist:")
+        federation = described_class::VocabularyFederation.new(
+          sources: [file_source, stub_source],
+          vocabularies: [
+            described_class::Vocabulary.new(
+              id: "qudt", name: "QUDT", kind: "qudt",
+              identifier_prefix: "qudt:", source_ids: ["qudt-file"],
+            ),
+          ],
+          adapters: {
+            "file" => described_class::FileAdapter.new(
+              fetched_at: "2026-12-30T00:00:00Z",
+            ),
+            "stub" => described_class::StubAdapter.new(
+              records: [record(id: "glossarist:concept:metre", source: "gloss-local",
+                               vocabulary: "glossarist", kind: "concept", label: "metre")],
+            ),
+          },
+        )
+
+        resolution = federation.resolve("qudt:unit:M")
+        expect(resolution).to be_resolved
+        expect(resolution.source.id).to eq("qudt-file")
+        expect(resolution.vocabulary).to eq("qudt")
+        expect(resolution.record.source_id).to eq("qudt-file")
+        expect(resolution.record.vocabulary).to eq("qudt")
+        expect(resolution.record.label).to eq("metre")
+        expect(resolution.record.notation).to eq("m")
+
+        result = federation.fetch(source: "qudt-file", identifier: "qudt:unit:KG")
+        expect(result.fetched_at).to eq("2026-12-30T00:00:00Z")
+        expect(result.records.map(&:label)).to eq(["kilogram"])
+
+        edition_mismatch = federation.fetch(
+          source: "qudt-file", identifier: "qudt:unit:M", edition: "3.0",
+        )
+        expect(edition_mismatch.records).to be_empty
+
+        gloss = federation.resolve("glossarist:concept:metre")
+        expect(gloss).to be_resolved
+        expect(gloss.source.id).to eq("gloss-local")
+      end
+    end
+
+    it "supports a records wrapper document and reports malformed or missing sources" do
+      Dir.mktmpdir("mxg-federation") do |dir|
+        wrapped = File.join(dir, "external.json")
+        File.write(wrapped, JSON.generate("records" => [
+          { "id" => "https://example.org/id/42", "kind" => "identifier",
+            "label" => "External 42", "uri" => "https://example.org/id/42" },
+        ]))
+        external = source(id: "external-file", kind: "json-ld", vocabulary: "external",
+                          pattern: '\Ahttps://example\.org/id/[0-9]+\z',
+                          protocol: "file", uri: wrapped)
+        federation = described_class::VocabularyFederation.new(
+          sources: [external],
+          adapters: { "file" => described_class::FileAdapter.new },
+        )
+        resolved = federation.resolve("https://example.org/id/42")
+        expect(resolved).to be_resolved
+        expect(resolved.record.vocabulary).to eq("external")
+
+        missing = source(id: "missing-file", kind: "json-ld", vocabulary: "external",
+                         prefix: "missing:", protocol: "file",
+                         uri: File.join(dir, "missing.json"))
+        malformed_path = File.join(dir, "malformed.json")
+        File.write(malformed_path, "{not json")
+        malformed = source(id: "malformed-file", kind: "json-ld", vocabulary: "external",
+                           prefix: "bad:", protocol: "file", uri: malformed_path)
+        broken = described_class::VocabularyFederation.new(
+          sources: [missing, malformed],
+          adapters: { "file" => described_class::FileAdapter.new },
+        )
+        missing_resolution = broken.resolve("missing:thing")
+        expect(missing_resolution).to be_error
+        expect(missing_resolution.diagnostics.map(&:code)).to include("mxg:federation/fetch-failed")
+        expect(missing_resolution.diagnostics.first.message).to include("does not exist")
+
+        malformed_resolution = broken.resolve("bad:thing")
+        expect(malformed_resolution).to be_error
+        expect(malformed_resolution.diagnostics.first.message).to include("malformed")
+
+        expect do
+          described_class::FileAdapter.new.fetch(
+            described_class::LiveSource.new(id: "no-uri", protocol: "file"),
+            described_class::FetchRequest.new(source_id: "no-uri", identifier: "x"),
+          )
+        end.to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/missing-uri")
+        end
+      end
     end
   end
 end

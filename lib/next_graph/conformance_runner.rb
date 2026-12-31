@@ -732,6 +732,67 @@ module NextGraph
       end
     end
 
+    # An evidence source over the package registry release pipeline (#54):
+    # resolves a published package (id and optional version/constraint) from
+    # the local registry, verifies its stored payload (and signature when a
+    # trust policy is supplied) and emits one Evidence per kit test with the
+    # observed checksum and pass/fail status. A resolution failure yields no
+    # evidence (the tests report no evidence) and is recorded in
+    # `diagnostics`.
+    class RegistryEvidenceSource < EvidenceSource
+      attr_reader :registry, :id, :version, :include_prerelease,
+                  :allow_deprecated, :trust_policy, :produced_at, :diagnostics
+
+      def initialize(registry:, id:, version: nil, include_prerelease: false,
+                     allow_deprecated: false, trust_policy: nil,
+                     produced_at: nil)
+        @registry = registry
+        @id = id.to_s
+        @version = version
+        @include_prerelease = include_prerelease == true
+        @allow_deprecated = allow_deprecated == true
+        @trust_policy = trust_policy
+        @produced_at = produced_at
+        @diagnostics = []
+      end
+
+      def evidence_for(kit: nil)
+        return [] if kit.nil?
+
+        release = resolve_release
+        return [] if release.nil?
+
+        verification = registry.verify_release(
+          release, trust_policy: trust_policy
+        )
+        status = verification.valid? ? "pass" : "fail"
+        Array(kit.tests).map do |test|
+          Evidence.new(
+            id: "registry-#{release.id}@#{release.version}-#{test.id}",
+            test_id: test.id,
+            requirement_id: test.requirement_id,
+            status: status,
+            artifact_path: release.path,
+            artifact_sha256: verification.actual_checksum,
+            produced_at: produced_at || Time.now.utc.iso8601,
+            produced_by: "package-registry",
+          )
+        end
+      end
+
+      private
+
+      def resolve_release
+        registry.resolve_release(
+          id, version: version, include_prerelease: include_prerelease,
+          allow_deprecated: allow_deprecated,
+        )
+      rescue PackageRegistry::Error => e
+        @diagnostics << e
+        nil
+      end
+    end
+
     # The standing conformance service: holds kits, schedules and an
     # evidence source, runs every schedule that is due on `tick(now)` and
     # records the per-schedule `RunState`.
