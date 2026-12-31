@@ -148,6 +148,23 @@ module NextGraph
       end
     end
 
+    # A conformance evidence file: a list of Evidence records as YAML or
+    # JSON (`schema_version` + `evidence`), loaded by the conformance CLI
+    # wrapper into a StaticEvidenceSource.
+    class EvidenceFile < Lutaml::Model::Serializable
+      attribute :schema_version, :string
+      attribute :evidence, Evidence, collection: true
+
+      key_value do
+        map "schema_version", to: :schema_version
+        map "evidence", to: :evidence
+      end
+
+      def self.load_file(path)
+        from_yaml(File.read(path))
+      end
+    end
+
     # A runnable conformance test kit: its modalities, requirements and
     # tests, loaded from YAML (or constructed directly).
     class Kit < Lutaml::Model::Serializable
@@ -352,6 +369,23 @@ module NextGraph
             raise ArgumentError, "invalid schedule time #{value.inspect}"
           end
         end
+      end
+    end
+
+    # A conformance schedule file: a list of Schedule records as YAML or
+    # JSON (`schema_version` + `schedules`), loaded by the conformance CLI
+    # wrapper.
+    class ScheduleFile < Lutaml::Model::Serializable
+      attribute :schema_version, :string
+      attribute :schedules, Schedule, collection: true
+
+      key_value do
+        map "schema_version", to: :schema_version
+        map "schedules", to: :schedules
+      end
+
+      def self.load_file(path)
+        from_yaml(File.read(path))
       end
     end
 
@@ -706,6 +740,37 @@ module NextGraph
       end
     end
 
+    # The persisted state of the standing conformance service: the per
+    # schedule RunState records written by the CLI wrapper (`mxg conformance`)
+    # between ticks so a restarted daemon or a later `run` honours the
+    # schedules' last_run_at.
+    class ServiceState < Lutaml::Model::Serializable
+      SCHEMA_VERSION = "1"
+
+      attribute :schema_version, :string, default: SCHEMA_VERSION
+      attribute :states, RunState, collection: true
+
+      key_value do
+        map "schema_version", to: :schema_version
+        map "states", to: :states
+      end
+
+      def self.load_file(path)
+        from_yaml(File.read(path))
+      end
+
+      def state_for(schedule_id)
+        states.find { |state| state.schedule_id.to_s == schedule_id.to_s }
+      end
+
+      def to_report
+        {
+          "schema_version" => schema_version,
+          "states" => states.map { |state| GraphCanonical.value(state.to_hash) },
+        }
+      end
+    end
+
     # The evidence source interface of the conformance service.
     class EvidenceSource
       def evidence_for(kit: nil)
@@ -800,13 +865,13 @@ module NextGraph
       attr_reader :kits, :schedules, :states, :evidence_source, :nodes
 
       def initialize(kits: [], schedules: [], evidence_source: nil,
-                     nodes: [], diagnostics: [])
+                     nodes: [], diagnostics: [], states: [])
         @kits = Array(kits)
         @schedules = Array(schedules)
         @evidence_source = evidence_source || StaticEvidenceSource.new
         @nodes = Array(nodes)
         @diagnostics = Array(diagnostics)
-        @states = []
+        @states = Array(states).dup
       end
 
       def state_for(schedule_id)

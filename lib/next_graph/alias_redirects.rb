@@ -13,6 +13,7 @@ module NextGraph
   # the SPA bundle redirect map and the route alias lists all carry them.
   class AliasRedirects
     REDIRECT_STATUS = 301
+    REDIRECT_REASON = "alias"
 
     attr_reader :graph, :configuration
 
@@ -75,7 +76,8 @@ module NextGraph
 
           claimed[from] = canonical
           result << redirect_class.new(
-            from: from, to: canonical, status: REDIRECT_STATUS
+            from: from, to: canonical, status: REDIRECT_STATUS,
+            reason: REDIRECT_REASON
           )
         end
       end

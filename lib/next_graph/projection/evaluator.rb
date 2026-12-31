@@ -55,6 +55,7 @@ module NextGraph
         query = @definition.select
         selected = query ? select_nodes(query, nodes, diagnostics) : []
         composed = compose_nodes(selected)
+        cache_node_set = node_set_for(composed)
         entries = composed.map { |node| entry_for(node, nodes) }
         entries = apply_derives(entries, nodes, diagnostics)
         pin_reports = resolve_pins(entries, nodes, diagnostics)
@@ -76,8 +77,24 @@ module NextGraph
         )
         Result.new(
           output_model: output_model, diagnostics: diagnostics,
-          parameters: @bindings, lineage: lineage_for(output_model, pin_reports)
+          parameters: @bindings,
+          lineage: lineage_for(output_model, pin_reports, cache_node_set)
         )
+      end
+
+      # The cache key the evaluation will carry (#17), computed from the
+      # definition, bindings, profiles and the selected/composed node set
+      # without running the derive/label/present/emit stages. It is
+      # identical to the lineage cache_key of `evaluate`, so a projection
+      # result cache can answer a hit before evaluating.
+      def selection_cache_key
+        diagnostics = validate
+        nodes = load_nodes(diagnostics)
+        query = @definition.select
+        selected = query ? select_nodes(query, nodes, diagnostics) : []
+        composed = compose_nodes(selected)
+        cache_key_for(projection_lineage_report, profile_lineage_report,
+                      node_set_for(composed))
       end
 
       private
@@ -711,16 +728,9 @@ module NextGraph
         stages
       end
 
-      def lineage_for(output_model, pin_reports = [])
-        profile_lineage = {}
-        @profiles.each do |name, value|
-          profile_lineage[name.to_s] = GraphCanonical.value(value)
-        end
-        projection_lineage = {
-          "name" => @definition.name.to_s,
-          "schema_version" => @definition.schema_version.to_s,
-          "sha256" => GraphCanonical.digest(@definition.report),
-        }
+      def lineage_for(output_model, pin_reports = [], cache_node_set = nil)
+        profile_lineage = profile_lineage_report
+        projection_lineage = projection_lineage_report
         node_set = output_model.entries.map do |entry|
           {
             "id" => entry.id, "kind" => entry.kind,
@@ -730,7 +740,8 @@ module NextGraph
         end
         lineage = {
           "schema_version" => "1",
-          "cache_key" => cache_key_for(projection_lineage, profile_lineage, node_set),
+          "cache_key" => cache_key_for(projection_lineage, profile_lineage,
+                                       cache_node_set || node_set),
           "projection" => projection_lineage,
           "parameters" => @bindings,
           "profiles" => profile_lineage,
@@ -744,6 +755,30 @@ module NextGraph
         }
         lineage["pins"] = pin_reports unless pin_reports.empty?
         lineage
+      end
+
+      def profile_lineage_report
+        @profiles.each_with_object({}) do |(name, value), map|
+          map[name.to_s] = GraphCanonical.value(value)
+        end
+      end
+
+      def projection_lineage_report
+        {
+          "name" => @definition.name.to_s,
+          "schema_version" => @definition.schema_version.to_s,
+          "sha256" => GraphCanonical.digest(@definition.report),
+        }
+      end
+
+      def node_set_for(nodes)
+        nodes.map do |node|
+          {
+            "id" => node.id, "kind" => node.kind,
+            "address" => node.address, "variant" => node.variants,
+            "content_hash" => node.contract.content_hash,
+          }
+        end
       end
 
       # The projection cache key (#17): schema/engine/contract versions, the

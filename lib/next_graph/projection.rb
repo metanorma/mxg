@@ -30,6 +30,7 @@ module NextGraph
     autoload :Transforms,          "next_graph/projection/transforms"
     autoload :Declaration,         "next_graph/projection/declaration"
     autoload :Evaluation,          "next_graph/projection/evaluation"
+    autoload :ResultCache,         "next_graph/projection/result_cache"
     autoload :Plan,                "next_graph/projection/plan"
     autoload :RevisionPin,         "next_graph/projection/revision_pin"
     autoload :RevisionPinResolver, "next_graph/projection/revision_pin"

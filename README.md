@@ -1013,6 +1013,18 @@ status for that release. Resolution failures yield no evidence (tests report
 `missing`) and are recorded in `diagnostics`
 (`mxg:registry/not-found`, `mxg:registry/no-matching-version`).
 
+The conformance service CLI wrapper (`mxg conformance`, `lib/next_graph/cli/conformance_command.rb`;
+`spec/next_graph/conformance_cli_spec.rb`) runs the service from YAML inputs:
+`mxg conformance tick --kit KIT.yml --schedule SCHEDULES.yml [--evidence EVIDENCE.yml | --registry-root DIR --package ID [--version V] [--include-prerelease] [--allow-deprecated] [--trust-policy FILE]] [--state STATE] [--now TIME] [--schedule-id ID]... [--force] [--json]`
+ticks due schedules once, prints per-requirement status and exits non-zero
+on any nonconformant/incomplete run; `mxg conformance daemon` repeats the
+tick loop (`--poll-seconds`, `--max-ticks`, `--fail-on-nonconformant`);
+`mxg conformance status --state STATE [--json]` reports the persisted
+per-schedule `RunState`s. Kits (`Kit.load_file`), schedule files
+(`ScheduleFile`), evidence files (`EvidenceFile`) and service state
+(`ServiceState`) are lutaml-model declarations, and the persisted
+`last_run_at` keeps schedule cadence across process restarts.
+
 ## Fleet conversion (#51)
 
 `NextGraph::FleetConversion` (`lib/next_graph/fleet_conversion.rb`)
@@ -1226,7 +1238,14 @@ nodes derive nothing. The collection-site action merges the derived
 redirects into the configuration's site block before the site pipeline
 builds the SiteModel, so the SPA bundle redirect map and the route alias
 lists carry them (the pilot fixture's `[[first-section]]` anchor yields
-`/document-4-en/first-section.html` → the canonical clause route).
+`/document-4-en/first-section.html` → the canonical clause route). The
+configured `Collection::Redirect` model carries a `reason` (`alias` for
+derived redirects, `configured` by default for configured ones), which the
+SiteModel builder passes to the `SiteBundle::Redirect`; the static
+serializer emits a meta-refresh HTML redirect stub at each redirect source's
+static file path (base path stripped, `index.html` for directory routes,
+route page collisions and unsafe paths skipped) so the `site-static` output
+carries the same redirects as the SPA bundle.
 
 **Verification wave (#63)** (`lib/next_graph/verification_wave.rb`,
 `script/verification_wave.rb`, `verification-wave.yml`). The 2026-12-30
@@ -1277,6 +1296,21 @@ route path template). `Evaluator#evaluate` is pure —
 unknown node families, empty selections, duplicate routes, invalid
 artifact kinds/profile references, and parameter constraint failures. A
 projection definition also declares a `fidelity` contract.
+
+**Projection result cache (#17)** (`projection/result_cache.rb`). Each
+build evaluates the declared projections through a content-addressed result
+cache under `build/cache/projections/<cache_key>.json`: `Evaluator` exposes
+`selection_cache_key` (definition hash, bindings, profiles and the selected
+composed node content hashes — identical to the evaluation lineage
+`cache_key`), so `Projection::Plan` checks the cache before evaluating. A
+clean evaluation (no diagnostics) is stored as its canonical report; on a
+later build with an unchanged key the OutputModel, diagnostics and lineage
+are hydrated from the report without re-running the derive/present/emit
+stages. Evaluations that report diagnostics are never cached and are
+re-evaluated every build; corrupt or mismatched entries are ignored, counted
+in `invalid_reads` and rewritten. `build/report.json` records
+`cache.projections` (`enabled`, `hits`, `misses`, `invalid`); `build --no-cache`
+(or `cache: false`) reads and writes no projection cache entries.
 
 **Variant axes as projection parameters (#22)**. A projection declares typed
 `parameters:` (string/integer/boolean/enum, default, `values`); the

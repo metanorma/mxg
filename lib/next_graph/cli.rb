@@ -21,6 +21,7 @@ module NextGraph
   #   bundle exec mxg evaluate GRAPH DEFINITION [--param NAME=VALUE]... [--profile NAME]... [--profiles FILE]
   #   bundle exec mxg agent REQUEST
   #   bundle exec mxg config show --resolved CONFIG... [--json]
+  #   bundle exec mxg conformance tick|daemon|status --kit KIT.yml --schedule SCHEDULES.yml
   #   bundle exec mxg init [DIR] [--id ID] [--force]
   #
   # The default invocation (a config path is the first argument) is routed to
@@ -30,7 +31,7 @@ module NextGraph
   # other config files relative to it.
   class CLI < Thor
     COMMANDS = %w[validate plan build preview parity config registry delivery
-                  init help execute resolve query diff evaluate agent].freeze
+                  conformance init help execute resolve query diff evaluate agent].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -404,6 +405,10 @@ module NextGraph
     desc "delivery SUBCOMMAND",
          "Verify delivery sites (delivery verify / delivery verify-published)"
     subcommand "delivery", DeliveryCommand
+
+    desc "conformance SUBCOMMAND",
+         "Run the standing conformance service (conformance run/daemon/status)"
+    subcommand "conformance", ConformanceCommand
 
     no_commands do
       def expand_paths(configs)

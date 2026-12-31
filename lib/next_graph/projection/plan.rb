@@ -45,15 +45,18 @@ module NextGraph
       end
 
       # evaluate every declaration against the collection graphs in the
-      # built target store (or an explicit list of graph models)
-      def evaluate(store: nil, graphs: nil)
+      # built target store (or an explicit list of graph models); when a
+      # result cache is given (#17), a clean cached evaluation whose
+      # cache_key is unchanged is hydrated instead of re-evaluated
+      def evaluate(store: nil, graphs: nil, cache: nil)
         graph_models = graphs || collection_graph_models(store)
         return [] if graph_models.empty?
 
         declarations.each_with_object([]) do |declaration, evaluations|
           next unless validate_declaration(declaration).none?(&:error?)
 
-          evaluations.concat(evaluate_declaration(declaration, graph_models))
+          evaluations.concat(evaluate_declaration(declaration, graph_models,
+                                                  cache))
         end
       end
 
@@ -177,16 +180,27 @@ module NextGraph
           content.is_a?(Metanorma::Document::Collection::Graph)
       end
 
-      def evaluate_declaration(declaration, graph_models)
+      def evaluate_declaration(declaration, graph_models, cache = nil)
         evaluations = graph_models.map do |model|
-          result = Evaluator.new(
+          evaluator = Evaluator.new(
             definition: declaration.definition,
             graph: model.content,
             parameters: declaration.bindings,
             profiles: declaration.profiles,
-          ).evaluate
-          Evaluation.new(declaration: declaration, graph_id: model.id,
-                         result: result)
+          )
+          key = cache ? evaluator.selection_cache_key : nil
+          cached = cache ? cache.read(key, declaration: declaration,
+                                          graph_id: model.id) : nil
+          next cached if cached
+
+          result = evaluator.evaluate
+          evaluation = Evaluation.new(declaration: declaration, graph_id: model.id,
+                                      result: result)
+          if cache && evaluation.diagnostics.empty? &&
+             evaluation.cache_key.to_s == key.to_s
+            cache.write(key, evaluation)
+          end
+          evaluation
         end
         return evaluations if evaluations.size == 1
 

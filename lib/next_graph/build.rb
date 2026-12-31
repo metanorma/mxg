@@ -32,7 +32,7 @@ module NextGraph
     attr_reader :resolver, :workspace, :executor, :model_graph, :resolution,
                 :diagnostic_report, :build_report, :artifacts, :lineage_records,
                 :diagnostics, :strict, :config_paths, :projection_plan,
-                :projection_results
+                :projection_results, :projection_cache
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil)
@@ -49,6 +49,10 @@ module NextGraph
                                                workspace: @workspace)
       @projection_results = []
       @cache_enabled = cache != false
+      @projection_cache = Projection::ResultCache.new(
+        File.join(@workspace.cache_dir, "projections"),
+        enabled: @cache_enabled,
+      )
       @strict = strict.nil? ? @resolver.strict? : strict == true
       @lock_option = lock
       @lockfile = lockfile
@@ -149,7 +153,9 @@ module NextGraph
     # and diagnostics ride on the build; errors (and warnings under the
     # strict policy) fail before the artifacts are written
     def evaluate_projections(started)
-      @projection_results = @projection_plan.evaluate(store: @executor.store)
+      @projection_results = @projection_plan.evaluate(
+        store: @executor.store, cache: @projection_cache
+      )
       return if @projection_results.empty?
 
       diagnostics = @projection_results.flat_map(&:diagnostics)
@@ -502,7 +508,9 @@ module NextGraph
         config_paths: @config_paths, strict: @strict,
         status: status || (report.passed? ? "ok" : "failed"),
         steps: @executor.steps, artifacts: @artifacts,
-        cache: @executor.cache_stats, diagnostic_report: report,
+        cache: @executor.cache_stats.merge(
+          "projections" => @projection_cache.stats,
+        ), diagnostic_report: report,
         duration_ms: GraphMetrics.ms_since(started),
         memory_kb: GraphMetrics.sample_rss!, error: error,
         projections: @projection_results,
