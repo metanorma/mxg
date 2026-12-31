@@ -18,7 +18,13 @@ index_pages: 43
 schema_attachments_min: 100
 schema_docs_min: 100
 missing_express_max: 0
-broken_links_max: 5391
+# 2026-11-28 (run 46085845554 attempt 2, suma 0.5.62): ratcheted to the
+# measured 3,217 - the schema pages' cross-schema svgmap hotspots bind
+# at the shard (suma >= 0.5.62; the plugin figure restoration exposed
+# the class); the ship-srl bind pass over the unioned site settles the
+# shard-stamped remainder, so this ratchets again on the next measure.
+# Synced from iso-10303 origin/mn/main (issue #88).
+broken_links_max: 3217
 # Site-shape checks (suma >= 0.5.43, the WG 12 acceptance checks of
 # #857). INTERIM baselines on the plugin-lutaml 0.7.69 pin: TRThurman's
 # audited values for this exact renderer (run 43699484480 audit) - 4,109
@@ -55,7 +61,11 @@ broken_links_max: 5391
 build_dir_references_max: 3458
 incomplete_listings_max: 43
 missing_schema_remarks_max: 117
-asciidoc_leaks_max: 4
+# Measured 3 on the plugin-lutaml 0.7.95 renderer (the #436 continuation
+# normalization retired the kinematic residual's fourth site; the
+# remaining three are the WG 12 source-form family, iso-10303#862).
+# Synced from iso-10303 origin/mn/main (issue #88).
+asciidoc_leaks_max: 3
 # svgmap hotspot gates (suma >= 0.5.54, iso-10303#875): the verifier now
 # counts the SVG-internal anchor elements (figure hotspots) and the ones
 # whose targets do not resolve. Measured on the run 45315606085 delivery:
@@ -71,12 +81,30 @@ asciidoc_leaks_max: 4
 # keyed blocks verified 0 on the same build (metanorma-cli#522).
 # The broken cap ratchets again when metanorma#740's hotspot re-key
 # lands in the corpus.
-hotspots_min: 9807
+# 2026-11-28 (run 46085845554 attempt 2, plugin 0.7.93): re-based to
+# the measured 18,702 - the plugin figure restoration (0.7.85+, the
+# #388/#418 cure) restored the schema pages' EXPRESS-G figures, whose
+# svgmap anchors join the census; the min now also guards that
+# restoration against a vanish regression. Synced from iso-10303
+# origin/mn/main (issue #88).
+hotspots_min: 18702
 # Ratcheted on the metanorma 2.5.26 relock (#883): the #740 re-key
 # cure bound the stage-baked dead anchors - broken fell 8,108 -> 1,893
 # (measured on this build). The 1,893 residual = the source-SVG marker
 # anchors with no corpus target (the WG 12 figure-source follow-up).
-hotspots_broken_max: 1893
+# 2026-11-28 re-base (run 46115871292, suma >= 0.5.64, plugin 0.7.93):
+# measured 3,339. The restoration's synthesized svgmap anchors join the
+# census, and the binders cured their bound share: the per-schema bind
+# (0.5.62) plus the ship-time stamp bind (0.5.64) took broken 5,964 ->
+# 3,339 (-2,625). The residual decomposes over the unioned site as
+# 2,250 member-page ordinals (the WG 12 source-marker class plus the
+# annex-figure maps whose targets WG 12's data does not declare) and
+# 598 schema-page ordinals (declarations with no live anchor anywhere -
+# the honest closure tail). Binding cannot fix a target the corpus does
+# not declare; the cap holds this floor with the trend-down ratchet for
+# the WG 12 data drop (#869 family). Synced from iso-10303
+# origin/mn/main (issue #88).
+hotspots_broken_max: 3339
 # Keyed description blocks inside listings: the expressir plain-form
 # listing faces never print them (metanorma-cli#522; expressir 2.4.88).
 # Measured 204 across 8 pages on the 2.4.85-built srl site - all from

@@ -32,13 +32,13 @@ RSpec.describe NextGraph::Delivery::Expectations do
     expect(manifest.schema_attachments_min).to eq(100)
     expect(manifest.schema_docs_min).to eq(100)
     expect(manifest.missing_express_max).to eq(0)
-    expect(manifest.broken_links_max).to eq(5391)
+    expect(manifest.broken_links_max).to eq(3217)
     expect(manifest.build_dir_references_max).to eq(3458)
     expect(manifest.incomplete_listings_max).to eq(43)
     expect(manifest.missing_schema_remarks_max).to eq(117)
-    expect(manifest.asciidoc_leaks_max).to eq(4)
-    expect(manifest.hotspots_min).to eq(9807)
-    expect(manifest.hotspots_broken_max).to eq(1893)
+    expect(manifest.asciidoc_leaks_max).to eq(3)
+    expect(manifest.hotspots_min).to eq(18702)
+    expect(manifest.hotspots_broken_max).to eq(3339)
     expect(manifest.keyed_remarks_max).to eq(0)
   end
 
@@ -47,7 +47,7 @@ RSpec.describe NextGraph::Delivery::Expectations do
       File.join(NextGraph::ROOT, "expectations", "part2-expectations.yaml")
     )
     expect(manifest.diagnostics_max).to eq(
-      "Referencing" => { "XrefElement" => 282 }
+      "Referencing" => { "XrefElement" => 6 }
     )
     expect(manifest.build_dir_references_max).to eq(0)
     expect(manifest.incomplete_listings_max).to eq(0)

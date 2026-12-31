@@ -1,15 +1,25 @@
-# The part2 gate budget, enforced by `suma delivery verify
-# --expectations` (suma >= 0.5.43) over documents/iso-10303-2.
+# The part2 gate budget, enforced by `mxg delivery verify
+# --expectations` over documents/iso-10303-2 (the same thresholds the
+# iso-10303 workflow states under `suma delivery verify`).
 #
-# Diagnostics: 282 undefined-cross-reference rows (category Referencing,
-# rule XrefElement), measured on PR #865's build (the WG 12 pass: suma
-# 0.5.43 resolves citations through the citing schema's interfaces only
-# and prints "target unresolved" for the rest - the manifest-wide
-# sibling scan of 0.5.42 is gone, so this number counts no guesses;
-# its 8-row drop from the 290 cap of #864 is the guess residue).
-# Series: 1,132 <- 505/335 (suma 0.5.33) <- 476/308 (5724c1f) <-
-# 290/196 (0.5.42, guesses included) <- 282 (honest). Trend down only;
-# tracks iso-10303#848.
+# Diagnostics: 6 undefined-cross-reference rows (category Referencing,
+# rule XrefElement), measured on the suma 0.5.71 relock build (PR #904,
+# run 48837010389's part2 leg, term references 0). The 282 -> 6 drop is
+# two suma generator passes: 0.5.65/0.5.66 retired the 135-target
+# long-form-only class and the type and attribute-tail families
+# (citations qualify to the short-form schema declaring the same
+# spelling); 0.5.71 (metanorma/suma#277) added CONSTANT declarations to
+# the concept walk, canonicalized the resolved declarer to the
+# declaring file's own SCHEMA id, and turned schema-level xrefs into
+# plain text. The six survivors are corpus-side (iso-10303#848):
+# iso10303-11, the two Aec_* long-form-only remark xrefs, the two
+# Design_management_arm out-of-manifest citations, and
+# mathematical_constructs_schema.application_defined_function.
+# Series (gate rows): 1,132 <- 505/335 (suma 0.5.33) <- 476/308
+# (5724c1f) <- 290/196 (0.5.42, guesses included) <- 282 (honest) <-
+# 31 (0.5.66, by the HTML dead-link census) <- 6 (0.5.71). Trend down
+# only; tracks iso-10303#848. Synced from iso-10303 origin/mn/main
+# (issue #88).
 #
 # Site-shape baselines (the WG 12 acceptance checks of #857, census on
 # the same run): no build-directory paths, every listing reaches
@@ -19,7 +29,7 @@
 # metanorma-iso express-g staging + plugin >= 0.7.71, re-measures).
 diagnostics_max:
   Referencing:
-    XrefElement: 282
+    XrefElement: 6
 build_dir_references_max: 0
 incomplete_listings_max: 0
 missing_schema_remarks_max: 0
