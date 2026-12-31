@@ -55,7 +55,7 @@ RSpec.describe "projection pilot acceptance (#13/#15)" do
       expect(emissions.first.routes.map(&:path))
         .to eq(["iho-s-4-demo.html", "iho-s-4-demo/section-100.html"])
       expect(emissions.last.routes.map(&:path))
-        .to eq(["iho-s-4-demo.pdf", "section-100.pdf"])
+        .to eq(["editions/document-demo-doc-en/iho-s-4-demo.pdf"] * 2)
 
       report = JSON.parse(File.read(File.join(dir, "build", "report.json")))
       summary = report["projections"].first
@@ -110,8 +110,11 @@ RSpec.describe "projection pilot acceptance (#13/#15)" do
         .to eq("site-spa" => 2, "site-static" => 2, "pdf" => 2)
       expect(routes.map { |route| route["entry_id"] }.uniq.size).to eq(2)
       expect(routes.find do |route|
-        route["emission"] == "pdf" && route["path"] == "section-100.pdf"
-      end).to include("destination" => "editions", "title" => "Section 100")
+        route["emission"] == "pdf" && route["title"] == "Section 100"
+      end).to include(
+        "destination" => "editions",
+        "path" => "editions/document-demo-doc-en/iho-s-4-demo.pdf",
+      )
     end
   end
 

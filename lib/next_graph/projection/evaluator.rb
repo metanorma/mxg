@@ -13,7 +13,7 @@ module NextGraph
     class Evaluator
       VARIANT_FIELDS = VariantAxes::FIELDS
       PLACEHOLDERS = (
-        %w[slug id kind ancestor_path] +
+        %w[slug id kind ancestor_path group group_slug index] +
         VariantAxes::FIELDS + VariantAxes::ALIASES.keys
       ).uniq.freeze
 
@@ -666,17 +666,12 @@ module NextGraph
           next unless kind
 
           template = emit.path_template.to_s.empty? ? "{slug}.html" : emit.path_template.to_s
-          routes = entries.map do |entry|
-            Route.new(entry_id: entry.id, path: render_path(template, entry))
-          end
-          duplicate_routes(routes).each do |path, list|
-            diagnostics << error(
-              "duplicate route #{path.inspect} for entries #{list.map(&:entry_id).join(', ')}",
-              code: "mxg:projection/duplicate-route",
-              params: { "path" => path, "entries" => list.map(&:entry_id) },
-              remediation: "adjust the layout path_template or select fewer entries per route",
-            )
-          end
+          group_by = emit.group_by.to_s.strip
+          routes = if group_by.empty?
+                     per_entry_routes(entries, template, diagnostics)
+                   else
+                     grouped_routes(entries, template, group_by, diagnostics)
+                   end
           Emission.new(
             kind: kind.name, layout: emit.layout.to_s,
             destination: emit.destination, profile: emit.profile,
@@ -685,11 +680,86 @@ module NextGraph
         end
       end
 
+      def per_entry_routes(entries, template, diagnostics)
+        routes = entries.map do |entry|
+          Route.new(entry_id: entry.id, path: render_path(template, entry))
+        end
+        duplicate_routes(routes).each do |path, list|
+          diagnostics << error(
+            "duplicate route #{path.inspect} for entries #{list.map(&:entry_id).join(', ')}",
+            code: "mxg:projection/duplicate-route",
+            params: { "path" => path, "entries" => list.map(&:entry_id) },
+            remediation: "adjust the layout path_template or select fewer entries per route",
+          )
+        end
+        routes
+      end
+
+      # grouped layout (#13/#15): entries sharing a group key
+      # (root/parent/kind/attribute) share one route whose path expands the
+      # first entry's placeholders plus {group} and {group_slug}
+      def grouped_routes(entries, template, group_by, diagnostics)
+        groups = {}
+        order = []
+        entries.each do |entry|
+          key = group_key_for(entry, group_by)
+          if key.empty?
+            diagnostics << error(
+              "grouped emit cannot resolve group_by #{group_by.inspect} for entry #{entry.id.inspect}",
+              code: "mxg:projection/missing-group-key",
+              params: { "group_by" => group_by, "entry" => entry.id.to_s },
+              remediation: "use root, parent, kind or an existing attribute field",
+            )
+            next
+          end
+          order << key unless groups.key?(key)
+          (groups[key] ||= []) << entry
+        end
+
+        paths_by_group = {}
+        routes = order.each_with_index.flat_map do |key, index|
+          group_entries = groups[key]
+          path = render_path(template, group_entries.first, group: key, index: index)
+          paths_by_group[path] ||= []
+          paths_by_group[path] << key
+          group_entries.map { |entry| Route.new(entry_id: entry.id, path: path) }
+        end
+        paths_by_group.each do |path, keys|
+          next if keys.size == 1
+
+          ids = keys.flat_map { |key| groups[key].map(&:id) }
+          diagnostics << error(
+            "duplicate grouped route #{path.inspect} for groups #{keys.join(', ')}",
+            code: "mxg:projection/duplicate-route",
+            params: { "path" => path, "entries" => ids },
+            remediation: "include {group_slug} or {group} in the layout path_template",
+          )
+        end
+        routes
+      end
+
+      def group_key_for(entry, group_by)
+        value = case group_by
+                when "root"
+                  ancestor = entry.ancestors.first
+                  ancestor ? ancestor["id"].to_s : entry.id.to_s
+                when "parent"
+                  ancestor = entry.ancestors.last
+                  ancestor ? ancestor["id"].to_s : entry.id.to_s
+                when "kind"
+                  entry.kind.to_s
+                else
+                  field = group_by.sub(/\Aattributes?\./, "")
+                  entry.attributes[field].to_s
+                end
+        value.to_s.strip
+      end
+
       def duplicate_routes(routes)
         routes.group_by(&:path).select { |_, list| list.size > 1 }
       end
 
-      def render_path(template, entry)
+      def render_path(template, entry, group: nil, index: nil)
         values = {
           "slug" => slug(entry.title.empty? ? entry.id : entry.title),
           "id" => entry.id,
@@ -697,7 +767,10 @@ module NextGraph
           "ancestor_path" => entry.ancestors.map do |ancestor|
             slug(ancestor["title"].to_s.empty? ? ancestor["id"].to_s : ancestor["title"].to_s)
           end.join("/"),
+          "group" => group.to_s,
+          "group_slug" => group.nil? ? "" : slug(group.to_s),
         }
+        values["index"] = index.to_s unless index.nil?
         VARIANT_FIELDS.each { |field| values[field] = entry.variant_value(field) }
         VariantAxes::ALIASES.each do |alias_key, field|
           values[alias_key] = values[field]

@@ -65,7 +65,8 @@ projections:
         layout: grouped
         destination: editions
         profile: print
-        path_template: "{slug}.pdf"
+        group_by: root
+        path_template: "editions/{group_slug}/{slug}.pdf"
     fidelity:
       preserves: [ids, addresses, anchors, links, titles, semantics]
       allows: [route-splitting, context-duplication]

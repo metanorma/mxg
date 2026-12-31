@@ -323,8 +323,9 @@ const SIMPLE_PREDICATE_FIELDS = [
 const PREDICATE_OPERATORS = ["eq", "ne", "in", "exists", "prefix", "contains"];
 
 const PATH_PLACEHOLDERS = [
-  "slug", "id", "kind", "ancestor_path", "edition", "locale", "script",
-  "language", "stage", "amendment", "amendment_state", "direction",
+  "slug", "id", "kind", "ancestor_path", "group", "group_slug", "index",
+  "edition", "locale", "script", "language", "stage", "amendment",
+  "amendment_state", "direction",
 ];
 
 const RELATION_TYPES: Record<string, string> = {
@@ -451,6 +452,7 @@ interface NormalizedEmit {
   destination: string | null;
   profile: string | null;
   pathTemplate: string;
+  groupBy: string | null;
 }
 
 interface NormalizedFidelity {
@@ -920,12 +922,17 @@ function normalizeDefinition(value: unknown): NormalizedDefinition {
       emit.profile === undefined || emit.profile === null
         ? null
         : rubyString(emit.profile);
+    const groupBy =
+      emit.group_by === undefined || emit.group_by === null
+        ? null
+        : rubyString(emit.group_by);
     emits.push({
       kind: rubyString(emit.kind),
       layout,
       destination,
       profile,
       pathTemplate,
+      groupBy,
     });
   }
   const fidelityRaw =
@@ -1091,7 +1098,12 @@ function slug(text: string): string {
   return value === "" ? "entry" : value;
 }
 
-function renderPath(template: string, entry: Entry): string {
+function renderPath(
+  template: string,
+  entry: Entry,
+  group: string | null = null,
+  index: number | null = null,
+): string {
   const ancestorPath = entry.ancestors
     .map((ancestor) => {
       const ancestorTitle = rubyString(ancestor["title"]);
@@ -1104,12 +1116,30 @@ function renderPath(template: string, entry: Entry): string {
     id: entry.id,
     kind: entry.kind,
     ancestor_path: ancestorPath,
+    group: group ?? "",
+    group_slug: group === null ? "" : slug(group),
+    index: index === null ? "" : String(index),
   };
   for (const field of VARIANT_FIELDS) values[field] = entry.variant[field] ?? "";
   for (const [aliasKey, field] of Object.entries(VARIANT_ALIASES)) {
     values[aliasKey] = values[field] ?? "";
   }
   return template.replace(/\{([^}]+)\}/g, (_match, key: string) => values[key] ?? "");
+}
+
+function groupKeyFor(entry: Entry, groupBy: string): string {
+  if (groupBy === "root" || groupBy === "parent") {
+    const ancestor = groupBy === "root"
+      ? entry.ancestors[0]
+      : entry.ancestors[entry.ancestors.length - 1];
+    if (ancestor !== undefined && ancestor !== null) {
+      return rubyString(ancestor["id"]).trim();
+    }
+    return entry.id.trim();
+  }
+  if (groupBy === "kind") return entry.kind.trim();
+  const field = groupBy.replace(/^attributes?\./, "");
+  return rubyString(entry.attributes[field]).trim();
 }
 
 function entryReport(entry: Entry): JsonObject {
@@ -1493,22 +1523,64 @@ export function evaluateProjection(bundleInput: unknown): JsonObject {
     const kindDef = lookupArtifactKind(emit.kind);
     if (kindDef === null) continue;
     const template = emit.pathTemplate === "" ? "{slug}.html" : emit.pathTemplate;
-    const routes = entries.map((entry) => ({
-      entry_id: entry.id,
-      path: renderPath(template, entry),
-    }));
-    const groups = new Map<string, string[]>();
-    for (const route of routes) {
-      const list = groups.get(route.path) ?? [];
-      list.push(route.entry_id);
-      groups.set(route.path, list);
-    }
-    for (const [routePath, ids] of groups.entries()) {
-      if (ids.length > 1) {
-        error(
-          "mxg:projection/duplicate-route",
-          `duplicate route ${JSON.stringify(routePath)} for entries ${ids.join(", ")}`,
-        );
+    const groupBy = emit.groupBy === null ? "" : emit.groupBy.trim();
+    const routes: JsonObject[] = [];
+    if (groupBy === "") {
+      for (const entry of entries) {
+        routes.push({ entry_id: entry.id, path: renderPath(template, entry) });
+      }
+      const groups = new Map<string, string[]>();
+      for (const route of routes) {
+        const routePath = rubyString(route["path"]);
+        const list = groups.get(routePath) ?? [];
+        list.push(rubyString(route["entry_id"]));
+        groups.set(routePath, list);
+      }
+      for (const [routePath, ids] of groups.entries()) {
+        if (ids.length > 1) {
+          error(
+            "mxg:projection/duplicate-route",
+            `duplicate route ${JSON.stringify(routePath)} for entries ${ids.join(", ")}`,
+          );
+        }
+      }
+    } else {
+      const grouped = new Map<string, Entry[]>();
+      const order: string[] = [];
+      for (const entry of entries) {
+        const key = groupKeyFor(entry, groupBy);
+        if (key === "") {
+          error(
+            "mxg:projection/missing-group-key",
+            `grouped emit cannot resolve group_by ${JSON.stringify(groupBy)} for entry ${JSON.stringify(entry.id)}`,
+          );
+          continue;
+        }
+        if (!grouped.has(key)) {
+          grouped.set(key, []);
+          order.push(key);
+        }
+        grouped.get(key)!.push(entry);
+      }
+      const paths = new Map<string, string[]>();
+      for (let index = 0; index < order.length; index += 1) {
+        const key = order[index];
+        const members = grouped.get(key)!;
+        const path = renderPath(template, members[0], key, index);
+        const keys = paths.get(path) ?? [];
+        keys.push(key);
+        paths.set(path, keys);
+        for (const entry of members) {
+          routes.push({ entry_id: entry.id, path });
+        }
+      }
+      for (const [routePath, keys] of paths.entries()) {
+        if (keys.length > 1) {
+          error(
+            "mxg:projection/duplicate-route",
+            `duplicate grouped route ${JSON.stringify(routePath)} for groups ${keys.join(", ")}`,
+          );
+        }
       }
     }
     const report: JsonObject = {

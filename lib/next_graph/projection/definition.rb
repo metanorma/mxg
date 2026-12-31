@@ -84,6 +84,7 @@ module NextGraph
       attribute :destination, :string
       attribute :profile, :string
       attribute :path_template, :string, default: "{slug}.html"
+      attribute :group_by, :string
 
       key_value do
         map "kind", to: :kind
@@ -91,6 +92,7 @@ module NextGraph
         map "destination", to: :destination
         map "profile", to: :profile
         map "path_template", to: :path_template
+        map "group_by", to: :group_by
       end
 
       def report
@@ -100,6 +102,7 @@ module NextGraph
           "destination" => destination,
           "profile" => profile,
           "path_template" => path_template,
+          "group_by" => group_by,
         }.compact
       end
     end

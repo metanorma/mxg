@@ -89,7 +89,7 @@ RSpec.describe "projection result cache (#17)" do
       expect(warm_evaluation.output_model.emissions.map(&:kind))
         .to eq(%w[site-spa site-static pdf])
       expect(warm_evaluation.output_model.emissions.last.routes.map(&:path))
-        .to eq(["iho-s-4-demo.pdf", "section-100.pdf"])
+        .to eq(["editions/document-demo-doc-en/iho-s-4-demo.pdf"] * 2)
       expect(warm_evaluation.output_model.stages)
         .to eq(%w[select compose present emit])
       expect(projection_summaries(dir)).to eq(first_summaries)

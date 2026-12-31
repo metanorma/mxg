@@ -468,6 +468,49 @@ RSpec.describe NextGraph::Projection::Evaluator do
       expect(diagnostic.params["path"]).to eq("section-100-general.html")
     end
 
+    it "groups routes for a grouped emit layout with group_by" do
+      grouped = <<~YAML
+        schema_version: "1"
+        name: grouped-edition
+        select:
+          kind: section
+        compose:
+          order: spine
+          context: true
+        emit:
+          - kind: pdf
+            layout: grouped
+            destination: editions
+            group_by: kind
+            path_template: "editions/{group_slug}/{slug}.pdf"
+      YAML
+      result = evaluate(grouped)
+      expect(codes(result)).not_to include("mxg:projection/duplicate-route")
+      emission = result.output_model.emissions.first
+      expect(emission.routes.map(&:path).uniq)
+        .to eq(["editions/section/section-100-general.pdf"])
+      expect(emission.routes.map(&:entry_id).size)
+        .to eq(result.output_model.entries.size)
+    end
+
+    it "skips grouped entries whose group key cannot be resolved" do
+      missing = <<~YAML
+        schema_version: "1"
+        name: grouped-missing
+        select:
+          kind: clause
+        emit:
+          - kind: pdf
+            layout: grouped
+            destination: editions
+            group_by: attributes.does_not_exist
+            path_template: "editions/{group_slug}.pdf"
+      YAML
+      result = evaluate(missing)
+      expect(codes(result)).to include("mxg:projection/missing-group-key")
+      expect(result.output_model.emissions.first.routes).to eq([])
+    end
+
     it "parses the definition from YAML and reports unknown stages" do
       parsed = definition(<<~YAML)
         schema_version: "1"
