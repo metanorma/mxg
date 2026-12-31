@@ -888,7 +888,7 @@ RSpec.describe "collection site fragment payload pages" do
       expect(File.read(page)).to include("Schema 1 body")
     end
 
-    it "fails when a clause page's node is not in the payload model tree" do
+    it "omits a clause page whose node is not in the payload model tree and warns" do
       mismatched = write("part-a/mismatched.presentation.xml", <<~XML)
         <?xml version="1.0" encoding="UTF-8"?>
         <metanorma xmlns="https://www.metanorma.org/ns/standoc" type="presentation" version="3.6.17" schema-version="v2.3.0" flavor="standoc">
@@ -902,16 +902,24 @@ RSpec.describe "collection site fragment payload pages" do
         </sections>
         </metanorma>
       XML
+      returned = nil
       expect do
-        run_site(
+        returned = run_site(
           output: "site_spa", configuration: configuration, graph: graph,
           children: [compiled_leaf(source_id: "part-a/demo/part",
                                    xml_path: mismatched, model: nil)],
         )
-      end.to raise_error(
-        NextGraph::GraphActionError,
-        /1 clause\/section page\(s\) have no content .*part-a-en-clause-s1/,
-      )
+      end.to output(
+        a_string_including(
+          "warning: View entry 'part-a-en-clause-s1' has no counterpart in " \
+          "any payload model tree; its page is omitted",
+        ),
+      ).to_stdout
+      bundle = spa_bundle(returned.path)
+      clause_ids = bundle["routes"]
+        .select { |route| route["kind"] == "clause" }
+        .map { |route| route["entry_id"] }
+      expect(clause_ids).not_to include("part-a-en-clause-s1")
     end
   end
 end
