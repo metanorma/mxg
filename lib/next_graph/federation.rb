@@ -356,7 +356,7 @@ module NextGraph
 
       def load_records(source)
         uri = parse_uri(source)
-        response = request(uri)
+        response = request(uri, source)
         unless response.is_a?(Net::HTTPSuccess)
           raise Error.new(
             "source #{source.id.inspect} at #{uri} returned HTTP #{response.code}",
@@ -400,15 +400,234 @@ module NextGraph
         )
       end
 
-      def request(uri)
-        http = Net::HTTP.new(uri.host, uri.port)
-        http.use_ssl = uri.scheme == "https"
-        http.open_timeout = open_timeout
-        http.read_timeout = read_timeout
+      def request(uri, _source = nil)
+        http = http_client(uri)
         get = Net::HTTP::Get.new(uri.request_uri)
         headers.each { |key, value| get[key.to_s] = value.to_s }
         get["Accept"] = "application/json" if get["Accept"].nil?
         http.request(get)
+      end
+
+      def http_client(uri)
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = uri.scheme == "https"
+        http.open_timeout = open_timeout
+        http.read_timeout = read_timeout
+        http
+      end
+    end
+
+    # A SPARQL 1.1 network adapter for live vocabulary endpoints (protocol
+    # "sparql"): posts the configured query to the source URI's endpoint
+    # with `Accept: application/sparql-results+json` and maps each result
+    # binding (`id`, `label`, `notation`, `definition`, `uri`, `kind`,
+    # `edition`, `deprecated`, `source`, `vocabulary`) to a
+    # Federation::Record. Matching/identifier/edition filtering is the same
+    # as the other adapters. The query is a fixed string or a callable
+    # receiving the source; `prefixes` are prepended as PREFIX declarations.
+    class SparqlAdapter < HttpAdapter
+      RECORD_VARIABLES = %w[
+        id source vocabulary kind label notation definition uri edition
+        deprecated
+      ].freeze
+
+      attr_reader :query, :prefixes
+
+      def initialize(query:, prefixes: {}, **options)
+        super(**options)
+        @query = query
+        @prefixes = prefixes || {}
+      end
+
+      private
+
+      def request(uri, source = nil)
+        text = query_text(source)
+        if text.strip.empty?
+          raise Error.new("source #{source&.id.inspect} has an empty SPARQL query",
+                          code: "mxg:federation/invalid-query")
+        end
+
+        http = http_client(uri)
+        post = Net::HTTP::Post.new(uri.request_uri)
+        headers.each { |key, value| post[key.to_s] = value.to_s }
+        post["Accept"] = "application/sparql-results+json" if post["Accept"].nil?
+        post["Content-Type"] = "application/x-www-form-urlencoded"
+        post.body = URI.encode_www_form(query: text)
+        http.request(post)
+      end
+
+      def query_text(source)
+        base = if @query.is_a?(Proc)
+                 @query.call(source).to_s
+               else
+                 @query.to_s
+               end
+        lines = @prefixes.map do |prefix, iri|
+          "PREFIX #{prefix}: <#{iri}>"
+        end
+        lines.empty? ? base : "#{lines.join("\n")}\n#{base}"
+      end
+
+      def parse_entries(content, location)
+        parsed = JSON.parse(content)
+        bindings = parsed.is_a?(Hash) &&
+          parsed["results"].is_a?(Hash) &&
+          parsed["results"]["bindings"]
+        unless bindings.is_a?(Array)
+          raise Error.new(
+            "source #{location} is not a SPARQL JSON results document",
+            code: "mxg:federation/malformed-source",
+          )
+        end
+
+        bindings.filter_map { |binding| sparql_entry(binding) }
+      rescue JSON::ParserError => e
+        raise Error.new("source #{location} is malformed: #{e.message}",
+                        code: "mxg:federation/malformed-source")
+      end
+
+      def sparql_entry(binding)
+        return nil unless binding.is_a?(Hash)
+
+        entry = {}
+        RECORD_VARIABLES.each do |variable|
+          cell = binding[variable]
+          next unless cell.is_a?(Hash)
+
+          value = cell["value"].to_s
+          next if value.empty?
+
+          entry[variable] = if variable == "deprecated"
+                              %w[true 1].include?(value.downcase)
+                            else
+                              value
+                            end
+        end
+        return nil if entry["id"].to_s.empty?
+
+        entry
+      end
+    end
+
+    # A JSON-LD / SKOS network adapter for live vocabulary documents
+    # (protocol "json-ld"): fetches the JSON-LD document over HTTP and maps
+    # each `@graph` node (or a single node document) to a
+    # Federation::Record — `@id`, `@type` as kind, SKOS/RDFS/QUDT
+    # prefLabel/rdfs:label as label, skos:notation/qudt:symbol as notation,
+    # skos:definition/rdfs:comment as definition, owl:deprecated and optional
+    # explicit source/vocabulary/edition/kind keys.
+    class JsonLdAdapter < HttpAdapter
+      SKOS = "http://www.w3.org/2004/02/skos/core#"
+      RDFS = "http://www.w3.org/2000/01/rdf-schema#"
+      QUDT = "http://qudt.org/schema/qudt/"
+      OWL = "http://www.w3.org/2002/07/owl#"
+
+      LABEL_KEYS = [
+        "skos:prefLabel", "#{SKOS}prefLabel",
+        "rdfs:label", "#{RDFS}label",
+        "schema:name", "http://schema.org/name",
+      ].freeze
+      NOTATION_KEYS = [
+        "skos:notation", "#{SKOS}notation",
+        "qudt:symbol", "#{QUDT}symbol", "symbol",
+      ].freeze
+      DEFINITION_KEYS = [
+        "skos:definition", "#{SKOS}definition",
+        "rdfs:comment", "#{RDFS}comment",
+        "description", "definition",
+      ].freeze
+
+      private
+
+      def parse_entries(content, location)
+        parsed = JSON.parse(content)
+        nodes = jsonld_nodes(parsed, location)
+        entries = nodes.filter_map { |node| jsonld_entry(node) }
+        if entries.empty? && !nodes.empty?
+          raise Error.new(
+            "source #{location} has no JSON-LD nodes with an @id",
+            code: "mxg:federation/malformed-source",
+          )
+        end
+
+        entries
+      rescue JSON::ParserError => e
+        raise Error.new("source #{location} is malformed: #{e.message}",
+                        code: "mxg:federation/malformed-source")
+      end
+
+      def jsonld_nodes(parsed, location)
+        case parsed
+        when Array
+          parsed
+        when Hash
+          if parsed["@graph"].is_a?(Array)
+            parsed["@graph"]
+          elsif parsed["@id"]
+            [parsed]
+          else
+            raise Error.new(
+              "source #{location} is not a JSON-LD document (@graph/@id missing)",
+              code: "mxg:federation/malformed-source",
+            )
+          end
+        else
+          raise Error.new("source #{location} is not a JSON-LD document",
+                          code: "mxg:federation/malformed-source")
+        end
+      end
+
+      def jsonld_entry(node)
+        return nil unless node.is_a?(Hash)
+
+        id = scalar_text(node["@id"]) || scalar_text(node["id"])
+        return nil if id.to_s.empty?
+
+        entry = { "id" => id.to_s, "uri" => id.to_s }
+        label = first_text(node, LABEL_KEYS)
+        entry["label"] = label if label
+        notation = first_text(node, NOTATION_KEYS)
+        entry["notation"] = notation if notation
+        definition = first_text(node, DEFINITION_KEYS)
+        entry["definition"] = definition if definition
+        type = scalar_text(node["@type"]) || scalar_text(node["kind"])
+        entry["kind"] = type if type
+        deprecated = node["owl:deprecated"] || node["#{OWL}deprecated"] ||
+          node["deprecated"]
+        unless deprecated.nil?
+          entry["deprecated"] =
+            deprecated == true || deprecated.to_s == "true"
+        end
+        %w[source vocabulary edition kind].each do |key|
+          value = scalar_text(node[key])
+          entry[key] = value unless value.to_s.empty?
+        end
+        entry
+      end
+
+      def first_text(node, keys)
+        keys.each do |key|
+          text = scalar_text(node[key])
+          return text unless text.to_s.empty?
+        end
+        nil
+      end
+
+      def scalar_text(value)
+        case value
+        when nil then nil
+        when Array
+          value.each do |item|
+            text = scalar_text(item)
+            return text unless text.to_s.empty?
+          end
+          nil
+        when Hash
+          scalar_text(value["@value"]) || scalar_text(value["@id"])
+        else
+          value.to_s
+        end
       end
     end
 

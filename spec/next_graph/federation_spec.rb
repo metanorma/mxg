@@ -522,16 +522,20 @@ RSpec.describe NextGraph::Federation do
           client = server.accept
           begin
             request_line = client.gets.to_s
+            headers = {}
             while (line = client.gets) && line != "\r\n"
-              nil
+              name, value = line.split(":", 2)
+              headers[name.to_s.downcase] = value.to_s.strip if name
             end
-            path = request_line.split(" ")[1].to_s
-            status, body = routes.call(path)
+            length = headers["content-length"].to_i
+            body = length.positive? ? client.read(length).to_s : ""
+            method, path = request_line.split(" ")
+            status, response_body = routes.call(method.to_s, path.to_s, body)
             client.write(
               "HTTP/1.1 #{status} X\r\n" \
               "Content-Type: application/json\r\n" \
-              "Content-Length: #{body.bytesize}\r\n" \
-              "Connection: close\r\n\r\n#{body}"
+              "Content-Length: #{response_body.bytesize}\r\n" \
+              "Connection: close\r\n\r\n#{response_body}"
             )
           rescue IOError, SystemCallError
             nil
@@ -560,7 +564,7 @@ RSpec.describe NextGraph::Federation do
         { "id" => "https://example.org/id/42", "kind" => "identifier",
           "label" => "External 42", "uri" => "https://example.org/id/42" },
       ])
-      routes = lambda do |path|
+      routes = lambda do |_method, path, _body|
         case path
         when "/qudt.json" then [200, records]
         when "/wrapped.json" then [200, wrapped]
@@ -680,6 +684,212 @@ RSpec.describe NextGraph::Federation do
       resolution = federation.resolve("down:thing")
       expect(resolution).to be_error
       expect(resolution.diagnostics.map(&:code)).to include("mxg:federation/fetch-failed")
+    end
+
+    it "resolves and fetches records from a SPARQL endpoint" do
+      sparql_body = JSON.generate(
+        "head" => { "vars" => %w[id label notation definition kind edition] },
+        "results" => {
+          "bindings" => [
+            {
+              "id" => { "type" => "uri", "value" => "qudt:unit:M" },
+              "label" => { "type" => "literal", "value" => "metre" },
+              "notation" => { "type" => "literal", "value" => "m" },
+              "definition" => { "type" => "literal", "value" => "SI base unit of length" },
+              "kind" => { "type" => "literal", "value" => "unit" },
+              "edition" => { "type" => "literal", "value" => "2.1" },
+            },
+            {
+              "id" => { "type" => "uri", "value" => "qudt:unit:KG" },
+              "label" => { "type" => "literal", "value" => "kilogram" },
+              "notation" => { "type" => "literal", "value" => "kg" },
+            },
+          ],
+        },
+      )
+      requests = []
+      routes = lambda do |method, path, body|
+        requests << [method, path, body]
+        case path
+        when "/sparql" then [200, sparql_body]
+        when "/sparql-malformed" then [200, "{}"]
+        when "/sparql-bad-json" then [200, "{bad"]
+        when "/sparql-error" then [500, "{}"]
+        else [404, "{}"]
+        end
+      end
+      with_http_server(routes) do |port|
+        base = "http://127.0.0.1:#{port}"
+        sparql_source = source(
+          id: "qudt-sparql", kind: "qudt", vocabulary: "qudt",
+          prefix: "qudt:", protocol: "sparql", uri: "#{base}/sparql",
+          edition: "2.1",
+        )
+        federation = described_class::VocabularyFederation.new(
+          sources: [sparql_source],
+          vocabularies: [
+            described_class::Vocabulary.new(
+              id: "qudt", name: "QUDT", kind: "qudt",
+              identifier_prefix: "qudt:", source_ids: ["qudt-sparql"],
+            ),
+          ],
+          adapters: {
+            "sparql" => described_class::SparqlAdapter.new(
+              query: "SELECT ?id ?label WHERE { ?s ?p ?o }",
+              prefixes: { "skos" => described_class::JsonLdAdapter::SKOS },
+              headers: { "X-Test" => "1" },
+              fetched_at: "2026-12-30T00:00:00Z",
+            ),
+          },
+        )
+        resolution = federation.resolve("qudt:unit:M")
+        expect(resolution).to be_resolved
+        expect(resolution.source.id).to eq("qudt-sparql")
+        expect(resolution.vocabulary).to eq("qudt")
+        expect(resolution.record.label).to eq("metre")
+        expect(resolution.record.notation).to eq("m")
+        expect(resolution.record.definition).to include("SI base unit")
+        expect(resolution.record.kind).to eq("unit")
+        expect(resolution.record.edition).to eq("2.1")
+        expect(requests.last[0]).to eq("POST")
+        expect(requests.last[1]).to eq("/sparql")
+        form = URI.decode_www_form(requests.last[2]).to_h
+        expect(form["query"]).to include(
+          "PREFIX skos: <http://www.w3.org/2004/02/skos/core#>"
+        )
+        expect(form["query"]).to include("SELECT ?id ?label")
+
+        fetched = federation.fetch(source: "qudt-sparql", identifier: "qudt:unit:KG")
+        expect(fetched.fetched_at).to eq("2026-12-30T00:00:00Z")
+        expect(fetched.records.map(&:label)).to eq(["kilogram"])
+        mismatch = federation.fetch(
+          source: "qudt-sparql", identifier: "qudt:unit:M", edition: "3.0",
+        )
+        expect(mismatch.records).to be_empty
+
+        malformed = source(id: "sparql-malformed", kind: "qudt",
+                           vocabulary: "qudt", prefix: "bad:", protocol: "sparql",
+                           uri: "#{base}/sparql-malformed")
+        bad_json = source(id: "sparql-bad-json", kind: "qudt",
+                          vocabulary: "qudt", prefix: "json:", protocol: "sparql",
+                          uri: "#{base}/sparql-bad-json")
+        error_source = source(id: "sparql-error", kind: "qudt",
+                              vocabulary: "qudt", prefix: "err:", protocol: "sparql",
+                              uri: "#{base}/sparql-error")
+        broken = described_class::VocabularyFederation.new(
+          sources: [malformed, bad_json, error_source],
+          adapters: {
+            "sparql" => described_class::SparqlAdapter.new(
+              query: "SELECT * WHERE { ?s ?p ?o }",
+            ),
+          },
+        )
+        bad = broken.resolve("bad:thing")
+        expect(bad).to be_error
+        expect(bad.diagnostics.first.message).to include("not a SPARQL")
+        expect(broken.resolve("json:thing")).to be_error
+        expect(broken.resolve("json:thing").diagnostics.first.message)
+          .to include("malformed")
+        expect(broken.resolve("err:thing")).to be_error
+        expect(broken.resolve("err:thing").diagnostics.first.message)
+          .to include("HTTP 500")
+        expect do
+          described_class::SparqlAdapter.new(query: "").fetch(
+            sparql_source,
+            described_class::FetchRequest.new(
+              source_id: "qudt-sparql", identifier: "qudt:unit:M",
+            ),
+          )
+        end.to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/invalid-query")
+        end
+      end
+    end
+
+    it "resolves and fetches SKOS/JSON-LD records from a json-ld live source" do
+      document = JSON.generate(
+        "@context" => { "skos" => "http://www.w3.org/2004/02/skos/core#" },
+        "@graph" => [
+          {
+            "@id" => "https://example.org/s4/vocab/concept/sounding",
+            "@type" => "skos:Concept",
+            "skos:prefLabel" => [
+              { "@value" => "Sounding", "@language" => "en" },
+            ],
+            "skos:notation" => "SND",
+            "skos:definition" => "The vertical distance from chart datum to the seabed.",
+            "vocabulary" => "s4",
+            "edition" => "2026",
+          },
+          {
+            "@id" => "https://example.org/s4/vocab/concept/old",
+            "@type" => ["skos:Concept"],
+            "rdfs:label" => "Old concept",
+            "owl:deprecated" => true,
+          },
+          { "@type" => "skos:Concept", "skos:prefLabel" => "No id" },
+        ],
+      )
+      routes = lambda do |_method, path, _body|
+        case path
+        when "/vocab.jsonld" then [200, document]
+        when "/bad.jsonld" then [200, JSON.generate("foo" => "bar")]
+        else [404, "{}"]
+        end
+      end
+      with_http_server(routes) do |port|
+        base = "http://127.0.0.1:#{port}"
+        jsonld_source = source(
+          id: "s4-jsonld", kind: "skos", vocabulary: "s4",
+          pattern: '\Ahttps://example\.org/s4/vocab/concept/.*\z',
+          protocol: "json-ld", uri: "#{base}/vocab.jsonld",
+        )
+        federation = described_class::VocabularyFederation.new(
+          sources: [jsonld_source],
+          adapters: {
+            "json-ld" => described_class::JsonLdAdapter.new(
+              fetched_at: "2026-12-30T00:00:00Z",
+            ),
+          },
+        )
+        resolution = federation.resolve(
+          "https://example.org/s4/vocab/concept/sounding"
+        )
+        expect(resolution).to be_resolved
+        expect(resolution.record.label).to eq("Sounding")
+        expect(resolution.record.notation).to eq("SND")
+        expect(resolution.record.definition).to include("vertical distance")
+        expect(resolution.record.kind).to eq("skos:Concept")
+        expect(resolution.record.vocabulary).to eq("s4")
+        expect(resolution.record.edition).to eq("2026")
+        expect(resolution.record.uri)
+          .to eq("https://example.org/s4/vocab/concept/sounding")
+
+        old = federation.resolve("https://example.org/s4/vocab/concept/old")
+        expect(old).to be_resolved
+        expect(old.record.label).to eq("Old concept")
+        expect(old.record.kind).to eq("skos:Concept")
+        expect(old.record.deprecated).to eq(true)
+
+        fetched = federation.fetch(
+          source: "s4-jsonld",
+          identifier: "https://example.org/s4/vocab/concept/sounding",
+        )
+        expect(fetched.fetched_at).to eq("2026-12-30T00:00:00Z")
+        expect(fetched.records.map(&:label)).to eq(["Sounding"])
+
+        bad_source = source(
+          id: "bad-jsonld", kind: "skos", vocabulary: "s4", prefix: "bad:",
+          protocol: "json-ld", uri: "#{base}/bad.jsonld",
+        )
+        broken = described_class::VocabularyFederation.new(
+          sources: [bad_source],
+          adapters: { "json-ld" => described_class::JsonLdAdapter.new },
+        )
+        bad = broken.resolve("bad:thing")
+        expect(bad).to be_error
+        expect(bad.diagnostics.first.message).to include("JSON-LD")
+      end
     end
   end
 end
