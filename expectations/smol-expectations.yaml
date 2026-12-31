@@ -1,0 +1,21 @@
+# The SMOL delivery gate, enforced by `mxg delivery verify --expectations`
+# and the verify-published matrix over the SMOL collection site (the
+# metanorma collection pipeline's static site: its links are base_url-
+# relative root-absolute URLs resolved against the site root).
+#
+# Measured 2026-12-31 on the 3-suma-iso-10303 SMOL sample static site
+# (parts 41–43): 25,974 links with 0 broken; 21,883 fragments with 2,622
+# broken; 4,284 svgmap hotspots with 644 broken; 1 build-directory path
+# occurrence; 0 asciidoc leaks; 0 keyed remarks; 0 missing-express pages;
+# 0 incomplete listings; 0 unpublished schema remarks. Trend down only:
+# the caps ratchet as each family lands (the same policy as the SRL and
+# part2 manifests).
+missing_express_max: 0
+broken_links_max: 0
+build_dir_references_max: 1
+incomplete_listings_max: 0
+missing_schema_remarks_max: 0
+asciidoc_leaks_max: 0
+hotspots_min: 4284
+hotspots_broken_max: 644
+keyed_remarks_max: 0

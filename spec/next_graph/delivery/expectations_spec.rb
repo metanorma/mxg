@@ -58,6 +58,21 @@ RSpec.describe NextGraph::Delivery::Expectations do
     expect(manifest.broken_links_max).to eq(0)
   end
 
+  it "loads the SMOL parity manifest" do
+    manifest = described_class.load(
+      File.join(NextGraph::ROOT, "expectations", "smol-expectations.yaml")
+    )
+    expect(manifest.missing_express_max).to eq(0)
+    expect(manifest.broken_links_max).to eq(0)
+    expect(manifest.build_dir_references_max).to eq(1)
+    expect(manifest.incomplete_listings_max).to eq(0)
+    expect(manifest.missing_schema_remarks_max).to eq(0)
+    expect(manifest.asciidoc_leaks_max).to eq(0)
+    expect(manifest.hotspots_min).to eq(4284)
+    expect(manifest.hotspots_broken_max).to eq(644)
+    expect(manifest.keyed_remarks_max).to eq(0)
+  end
+
   it "reports violations against floor, cap and exact thresholds" do
     manifest = described_class.new(
       sections_min: 10, index_pages: 2, broken_links_max: 1,
