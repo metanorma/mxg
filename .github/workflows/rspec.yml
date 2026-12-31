@@ -48,5 +48,8 @@ jobs:
             bundle exec ruby ./mxg validate "pilot-data/$case/input.yml"
           done
 
+      - name: Pilot parity leg
+        run: bundle exec ruby script/pilot_parity.rb
+
       - name: Run specs
         run: bundle exec rspec

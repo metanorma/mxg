@@ -1190,6 +1190,19 @@ index reports `mxg:site/missing-view-entries`,
 Builds write emission summaries to `build/collection/emissions/<output>.json`
 so parity can be re-run on existing outputs.
 
+**Pilot parity leg (#19)** (`pilot_parity.rb`, `script/pilot_parity.rb`,
+`spec/next_graph/fixtures/parity-pilot/`, `spec/next_graph/pilot_parity_spec.rb`).
+The checked-in pilot fixture is self-contained (one IHO document, the
+collection graph, the site pipeline and the IHO flavor package data): the
+leg copies it to a temporary directory, builds the SPA and static site
+through the real collection pipeline (`ceradoc.parse` →
+`metanorma.compile-documents` → `metanorma.collection-graph` →
+`metanorma.collection-site`) with `--parity`, then runs `mxg parity` over
+both outputs (`parity: ok (2 outputs)`). It runs in CI as its own workflow
+step and as a spec; `bundle exec ruby script/pilot_parity.rb [--json]`
+reports the build/parity result and exits non-zero on any diagnostic or
+parity failure.
+
 **Verification wave (#63)** (`lib/next_graph/verification_wave.rb`,
 `script/verification_wave.rb`, `verification-wave.yml`). The 2026-12-30
 gate's deferred verification across the mxg stack: the wave is data — every

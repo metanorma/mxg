@@ -124,6 +124,8 @@ module NextGraph
   autoload :GraphBudgetViolation, "next_graph/graph_budget"
   autoload :GraphCorpusBenchmark, "next_graph/graph_corpus_benchmark"
   autoload :GraphCorpusBenchmarkResult, "next_graph/graph_corpus_benchmark"
+  autoload :PilotParity, "next_graph/pilot_parity"
+  autoload :GraphPilotParityResult, "next_graph/pilot_parity"
   autoload :GraphCache,          "next_graph/graph_cache"
   autoload :GraphSelection,      "next_graph/graph_selection"
   autoload :GraphSelectionNode,  "next_graph/graph_selection"

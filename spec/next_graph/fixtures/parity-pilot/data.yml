@@ -1,0 +1,5 @@
+schema_version: "1"
+id: parity-pilot-data
+data_sources:
+  - {id: doc, file: doc.adoc, kind: file:metanorma+adoc}
+  - {id: views, file: views.yaml, kind: file:yaml}
