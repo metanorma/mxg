@@ -989,6 +989,10 @@ GEM
     matrix (0.4.3)
     memo_wise (1.13.0)
     metanorma-ietf-data (0.2.0)
+    metanorma-plugin-datastruct (0.3.18)
+      asciidoctor (~> 2.0.0)
+      liquid (~> 5.14)
+      metanorma (~> 3.6.0)
     metanorma-plugin-glossarist (0.5.17)
       asciidoctor
       glossarist (~> 2.14)
@@ -1495,6 +1499,8 @@ DEPENDENCIES
   metanorma-oiml!
   metanorma-pdfa!
   metanorma-plateau!
+  metanorma-plugin-datastruct
+  metanorma-plugin-plantuml
   metanorma-ribose!
   metanorma-taste!
   metanorma-un!
@@ -1649,6 +1655,7 @@ CHECKSUMS
   metanorma-oiml (0.1.18)
   metanorma-pdfa (0.1.7)
   metanorma-plateau (1.3.16)
+  metanorma-plugin-datastruct (0.3.18) sha256=082a00e12dcb536855369816585249b45d43f0d906c85c18e35470c53fe91e60
   metanorma-plugin-glossarist (0.5.17) sha256=489147092ee9ef99973e41f7ef8d9e2ef23e9f09b498e280ccccaf24a9d579ba
   metanorma-plugin-lutaml (0.7.121) sha256=cbe18ad1d89e57c5a654fcdd726d5001da94e74938bd8ad05aa0b27f7b96be8c
   metanorma-plugin-openapi (0.1.13) sha256=93cb3df056c3c01422f5fd9bcc8f97de3d2c6572d6bd3d49bde94c5cc6454058

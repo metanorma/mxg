@@ -11,6 +11,8 @@ gem "metanorma-pdfa", github: "metanorma/metanorma-pdfa",
     branch: "feat/mxg-stack"
 gem "metanorma-ribose", github: "metanorma/metanorma-ribose",
     branch: "feat/mxg-stack"
+gem "metanorma-plugin-plantuml"
+gem "metanorma-plugin-datastruct"
 
 gem "metanorma-bipm", github: "metanorma/metanorma-bipm",
     branch: "feat/mxg-stack"
