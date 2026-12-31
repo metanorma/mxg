@@ -366,8 +366,13 @@ RSpec.describe "collection site fragment payload pages" do
         expect(File.file?(File.join(static_root, src.delete_prefix("/")))).to be(true)
       end
 
+      redirect_pages = Array(bundle["redirects"]).map do |redirect|
+        from = redirect["from"].to_s.delete_prefix("/")
+        from.end_with?("/") ? "#{from}index.html" : from
+      end
       expect(static_page_files(static_root))
-        .to eq(bundle["routes"].map { |route| route["path"].delete_prefix("/") }.sort)
+        .to eq((bundle["routes"].map { |route| route["path"].delete_prefix("/") } +
+                redirect_pages).uniq.sort)
     end
 
     it "renders clause pages from a carried model without the presentation XML" do

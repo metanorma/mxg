@@ -126,18 +126,25 @@ RSpec.describe NextGraph::Plugins do
     end
 
     it "does not load the legacy Asciidoctor LutaML modules" do
-      described_class.install!
-      NextGraph::Plugins.with_context(base_dir: "/tmp/doc",
-                           docfile: "/tmp/doc/doc.adoc") do
-        described_class.preprocess_source("= Title\n\nBody\n", :asciidoc)
-      end
-      legacy = %w[
-        lutaml_ea_xmi_base lutaml_preprocessor base_preprocessor
-        xmi_model_reference
-      ]
-      loaded = $LOADED_FEATURES.grep(/metanorma-plugin-lutaml/)
-        .select { |path| legacy.any? { |name| path.include?(name) } }
-      expect(loaded).to be_empty
+      require "open3"
+      lib_dir = File.expand_path("../../lib", __dir__)
+      script = <<~RUBY
+        require "next_graph"
+        NextGraph::Plugins.install!
+        NextGraph::Plugins.with_context(base_dir: "/tmp/doc",
+                                        docfile: "/tmp/doc/doc.adoc") do
+          NextGraph::Plugins.preprocess_source("= Title\\n\\nBody\\n", :asciidoc)
+        end
+        legacy = %w[
+          lutaml_ea_xmi_base lutaml_preprocessor base_preprocessor
+          xmi_model_reference
+        ]
+        loaded = $LOADED_FEATURES.grep(/metanorma-plugin-lutaml/)
+          .select { |path| legacy.any? { |name| path.include?(name) } }
+        abort("legacy modules loaded: \#{loaded.inspect}") unless loaded.empty?
+      RUBY
+      output, status = Open3.capture2e(Gem.ruby, "-I", lib_dir, "-e", script)
+      expect(status).to be_success, output
     end
   end
 
