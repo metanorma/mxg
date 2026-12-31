@@ -670,6 +670,45 @@
             kind: file:metanorma+adoc
             description: the rendered AsciiDoc source text (the Annex 1 body)
 
+  - name: delivery
+    description: >
+      Delivery verification — the built site held against the delivery
+      contract (links, fragments, svgmap hotspots, diagnostics census, site
+      inventory, page-shape census, per-page inventory) and its
+      expectations manifest.
+    methods:
+      verify:
+        description: >
+          Verify a built delivery site: every cross-file href resolves,
+          every fragment resolves to an anchor, the expectations manifest
+          thresholds hold, and the optional page-inventory baseline did not
+          drift. Writes the verify report JSON and typed diagnostics.
+        input:
+          site:
+            kind: [metanorma:site-spa@1, metanorma:site-static@1, metanorma:html-set@1]
+            description: the built delivery site directory
+        output:
+          report:
+            kind: metanorma:delivery-verify@1
+            description: the delivery verification report
+        args:
+          expectations:
+            type: path
+            description: YAML expectations manifest (thresholds)
+          check_fragments:
+            type: boolean
+            default: true
+            description: check cross-file fragments (false checks file existence only)
+          inventory_baseline:
+            type: path
+            description: YAML per-page inventory baseline (page => imgs/links)
+          out:
+            type: path
+            description: path of the verify report JSON (default <step_dir>/verify_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+
   - name: files
     description: >
       The files engine — write the input file model at the destination as

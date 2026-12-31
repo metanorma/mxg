@@ -1,0 +1,84 @@
+# The SRL delivery contract, as thresholds for
+# `bundle exec suma delivery verify --expectations`:
+# section pages, index pages (exact), schema attachments, schema doc
+# pages, zero unresolved citations, and the broken-link cap.
+# Measured criteria: the 2026-11-12 acceptance run (iso-10303#842,
+# run 43218879236) verified the assembled site at sections=686,
+# indexes=43, attachments=125, schema_docs=125, missing-express 0.
+# The broken-link cap is the measured 5,054 (2026-11-13 single-pass
+# assemble, run 43419278545, #854), itemized: 4,999 bare schema-doc
+# figure hotspot links (the metanorma-iso#1726-family residual — the
+# synthesized svgmap ordinals on per-doc schema pages) and 55 bare-name
+# links; the 491 cross-page fragment residues from the previous
+# measurement left the broken set when cross_page_fragments remapping
+# landed (suma#195). Trend down only: the cap ratchets as each family
+# lands.
+sections_min: 650
+index_pages: 43
+schema_attachments_min: 100
+schema_docs_min: 100
+missing_express_max: 0
+broken_links_max: 5391
+# Site-shape checks (suma >= 0.5.43, the WG 12 acceptance checks of
+# #857). INTERIM baselines on the plugin-lutaml 0.7.69 pin: TRThurman's
+# audited values for this exact renderer (run 43699484480 audit) - 4,109
+# build-directory occurrences (639 image macros + 3,470 remark headers
+# across the 125 schema pages), 43 early-closed listing pages, 117
+# schemas whose own remark is unpromoted from the source listing, ~20
+# literal asciidoc constructs in text (cap 40: the audited set plus
+# headroom). These tighten to measured-tight values when the renderer
+# arc lands (metanorma-iso express-g staging via the schema imagesdir,
+# then plugin >= 0.7.71: computed fence, remark in listing, imagesdir
+# paths, no build directory).
+# Re-baselined on the landed renderer (plugin-lutaml 0.7.80 + expressir
+# 2.4.73, mn/main run 44581966690 assemble): build_dir 3,458 (down from
+# the 0.7.69 pin's 4,109 - the figure staging removed the build paths);
+# leaks 0 - the verifier now excludes source-listing content from the
+# leak scan (suma#214, released 0.5.46): the annotated listing shows
+# the figure macros as written BY DESIGN, so the earlier 764/268
+# counts were the listing itself, not leakage. The 18 genuinely
+# missing diagram assets fail the build loudly upstream of this cap.
+# broken_links 5,391 (was 5,054): the inline-SVG
+# figure rendering re-anchors the svgmap hotspots. 8 exported annotated
+# .exp files fail expressir 2.4.73 round-trip parse and are skipped as
+# attachments (expressir defect, tracked upstream).
+# 2026-11-22: the interim 354-leak class was the verifier's bare-"+"
+# heuristic false-positiving on math content (MathML operators,
+# subscript junctions, hyperlinked code); suma >= 0.5.50 retires it
+# (suma#225) and the genuine inline-position figure macros are fixed
+# in-source (0c5c3278ee). The remaining 4 are the kinematic_structure
+# schema's `+`-continuation-attached figure macros (lines 1363/1853/
+# 2414/2751) - TRThurman's binding WG 12 position: wrong `+` lines are
+# WG 12 source fixes, filed as TCSC410303-3232/3233 (iso-10303#862) -
+# so the cap holds them with a trend-down ratchet for when WG 12
+# ships the source corrections.
+build_dir_references_max: 3458
+incomplete_listings_max: 43
+missing_schema_remarks_max: 117
+asciidoc_leaks_max: 4
+# svgmap hotspot gates (suma >= 0.5.54, iso-10303#875): the verifier now
+# counts the SVG-internal anchor elements (figure hotspots) and the ones
+# whose targets do not resolve. Measured on the run 45315606085 delivery:
+# 16,886 hotspots, 11,703 broken — 1,329 of them stamped with the stage
+# render's anchor suffixes (the stale-bake class fixed on metanorma#726;
+# the floor/cap ratchet down once a fixed build ships), the remainder
+# source-SVG marker anchors with no corpus target (WG 12 figure-source
+# follow-up).
+# Ratcheted on the expressir 2.4.88 relock (this PR): #786 sheds the
+# file-path prefix from the express: link keys, so the 7,382 dead
+# path-leak svg anchors became working document links and left the
+# SVG-embedded census (16,886 -> 9,807 measured on this build).
+# keyed blocks verified 0 on the same build (metanorma-cli#522).
+# The broken cap ratchets again when metanorma#740's hotspot re-key
+# lands in the corpus.
+hotspots_min: 9807
+# Ratcheted on the metanorma 2.5.26 relock (#883): the #740 re-key
+# cure bound the stage-baked dead anchors - broken fell 8,108 -> 1,893
+# (measured on this build). The 1,893 residual = the source-SVG marker
+# anchors with no corpus target (the WG 12 figure-source follow-up).
+hotspots_broken_max: 1893
+# Keyed description blocks inside listings: the expressir plain-form
+# listing faces never print them (metanorma-cli#522; expressir 2.4.88).
+# Measured 204 across 8 pages on the 2.4.85-built srl site - all from
+# the regression; the floor is zero (suma#245's verifier check).
+keyed_remarks_max: 0

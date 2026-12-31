@@ -429,6 +429,13 @@ kinds:
   category: output-model
   description: 'Collection site static bundle — the Metanorma::Document::SiteModel::StaticSerializer output: one self-contained HTML page per route (left navigation tree, right in-document contents)'
   defined_in: 'metanorma 3.6.17 gem: lib/metanorma/document/site_model/static_serializer.rb; ~/src/mn/next-graph/lib/next_graph/actions/metanorma_collection_site.rb'
+- kind: metanorma:delivery-verify@1
+  namespace: metanorma
+  name: delivery-verify
+  version: '1'
+  category: output-model
+  description: 'Delivery site verification report — the link/fragment/hotspot census, diagnostic census, site inventory, page-shape census and per-page inventory of a built delivery site'
+  defined_in: '~/src/mn/next-graph/lib/next_graph/actions/delivery_verify.rb'
 - kind: edoxen:action@1
   namespace: edoxen
   name: action

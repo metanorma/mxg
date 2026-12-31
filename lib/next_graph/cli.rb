@@ -13,7 +13,7 @@ module NextGraph
   #   bundle exec mxg validate CONFIG... [--format text|json|sarif|html] [--report FILE]
   #   bundle exec mxg plan CONFIG... [--json] [--target NAME...]
   #   bundle exec mxg build CONFIG... [--target NAME...] [--out-root DIR] [--parity]
-#   bundle exec mxg preview CONFIG... [--watch] [--budget FILE] [--json]
+  #   bundle exec mxg preview CONFIG... [--watch] [--budget FILE] [--json]
   #   bundle exec mxg parity CONFIG... [--json] [--report FILE]
   #   bundle exec mxg resolve GRAPH TARGET [--pin FILE]
   #   bundle exec mxg query GRAPH QUERY
@@ -29,8 +29,8 @@ module NextGraph
   # file (e.g. output1.yml) or an input.yml; its `include:` list composes
   # other config files relative to it.
   class CLI < Thor
-    COMMANDS = %w[validate plan build preview parity config registry init help execute
-                  resolve query diff evaluate agent].freeze
+    COMMANDS = %w[validate plan build preview parity config registry delivery
+                  init help execute resolve query diff evaluate agent].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -400,6 +400,10 @@ module NextGraph
     desc "registry SUBCOMMAND",
          "Manage local packages (registry publish/resolve/verify/lock/audit)"
     subcommand "registry", RegistryCommand
+
+    desc "delivery SUBCOMMAND",
+         "Verify delivery sites (delivery verify / delivery verify-published)"
+    subcommand "delivery", DeliveryCommand
 
     no_commands do
       def expand_paths(configs)

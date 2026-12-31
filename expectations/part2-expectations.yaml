@@ -1,0 +1,31 @@
+# The part2 gate budget, enforced by `suma delivery verify
+# --expectations` (suma >= 0.5.43) over documents/iso-10303-2.
+#
+# Diagnostics: 282 undefined-cross-reference rows (category Referencing,
+# rule XrefElement), measured on PR #865's build (the WG 12 pass: suma
+# 0.5.43 resolves citations through the citing schema's interfaces only
+# and prints "target unresolved" for the rest - the manifest-wide
+# sibling scan of 0.5.42 is gone, so this number counts no guesses;
+# its 8-row drop from the 290 cap of #864 is the guess residue).
+# Series: 1,132 <- 505/335 (suma 0.5.33) <- 476/308 (5724c1f) <-
+# 290/196 (0.5.42, guesses included) <- 282 (honest). Trend down only;
+# tracks iso-10303#848.
+#
+# Site-shape baselines (the WG 12 acceptance checks of #857, census on
+# the same run): no build-directory paths, every listing reaches
+# END_SCHEMA inside code, the schema's own remark printed - all clean
+# at zero; 5 asciidoc source constructs reach the rendered text on the
+# plugin-lutaml 0.7.69 renderer (baseline; the renderer arc,
+# metanorma-iso express-g staging + plugin >= 0.7.71, re-measures).
+diagnostics_max:
+  Referencing:
+    XrefElement: 282
+build_dir_references_max: 0
+incomplete_listings_max: 0
+missing_schema_remarks_max: 0
+asciidoc_leaks_max: 5
+# Keyed description blocks inside listings: the expressir plain-form
+# listing faces never print them (metanorma-cli#522; expressir 2.4.88).
+# Measured 204 across 8 pages on the 2.4.85-built srl site - all from
+# the regression; the floor is zero (suma#245's verifier check).
+keyed_remarks_max: 0

@@ -204,8 +204,12 @@ module NextGraph
     end
 
     def record_error_diagnostic(error)
-      @diagnostics << GraphDiagnostic.from_error(error)
-      error.diagnostics ||= @diagnostics
+      if error.diagnostics && !error.diagnostics.empty?
+        @diagnostics.concat(error.diagnostics)
+      else
+        @diagnostics << GraphDiagnostic.from_error(error)
+      end
+      error.diagnostics = @diagnostics
     end
 
     def run_parity
