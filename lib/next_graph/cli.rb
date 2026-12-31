@@ -68,53 +68,10 @@ module NextGraph
                 targets: target_list).run(check_only: options[:check])
     end
 
-    desc "validate CONFIG...", "Type-check the composed configuration and report diagnostics"
-    option :format, type: :string, default: "text",
-                    desc: "diagnostics format: text | json | sarif | html"
-    option :report, type: :string,
-                    desc: "write the aggregated diagnostics report to FILE (format from extension unless --format is explicit)"
-    option :strict, type: :boolean, default: false,
-                    desc: "treat warnings as errors"
-    def validate(*configs)
-      paths = expand_paths(configs)
-      format = report_format(options[:format])
-      resolver = nil
-      begin
-        resolver = GraphResolver.new(paths)
-      rescue GraphError => e
-        diagnostics = [GraphDiagnostic.from_error(e)]
-        report = GraphDiagnosticReport.new(
-          diagnostics: diagnostics, config_paths: paths,
-          strict: options[:strict] == true,
-        )
-        emit_report(report, format: format, report_path: options[:report])
-        raise e
-      end
-
-      validator = GraphValidator.new(resolver)
-      diagnostics = validator.diagnostics
-      strict = resolver.strict? || options[:strict] == true
-      report = GraphDiagnosticReport.new(
-        diagnostics: diagnostics, config_paths: paths, strict: strict
-      )
-      emit_report(report, format: format, report_path: options[:report])
-      unless machine_format?(format)
-        diagnostics.each { |diagnostic| puts diagnostic.to_s }
-        if report.passed?
-          puts "validate: ok (#{resolver.processes.size} steps, #{resolver.targets.size} targets)"
-        end
-      end
-      return if report.passed?
-
-      message = if valid_diagnostics?(diagnostics)
-                  "validation failed: #{report.warnings.size} warning(s) under strict policy"
-                else
-                  "validation failed: #{diagnostics.count(&:error?)} error(s)"
-                end
-      error = GraphValidationError.new(message)
-      error.diagnostics = diagnostics
-      raise error
-    end
+    # `mxg validate ...` is the ValidateCommand subcommand group: the
+    # default task `mxg validate CONFIG...` type-checks the composed
+    # configuration; `mxg validate closure|links|anchors|svgmap|mappings|
+    # load|coverage` run the EXPRESS corpus validation gates (#93–#96).
 
     desc "plan CONFIG...", "Resolve the plan without executing it"
     option :json, type: :boolean,
@@ -536,6 +493,11 @@ module NextGraph
 
     desc "config SUBCOMMAND", "Show configuration details (config show CONFIG...)"
     subcommand "config", ConfigCommand
+
+    desc "validate SUBCOMMAND",
+         "Validate the composed configuration or run an EXPRESS corpus gate " \
+         "(validate closure/links/anchors/svgmap/mappings/load/coverage)"
+    subcommand "validate", ValidateCommand
 
     desc "registry SUBCOMMAND",
          "Manage local packages (registry publish/resolve/verify/lock/audit)"

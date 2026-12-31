@@ -1123,6 +1123,32 @@ lml, the LADL label style (`ladl:label-style@1`), the plugin models
 (openapi, asyncapi, xsd, jsonschema, gml, uml/xmi/qea, json/yaml/csv,
 plantuml/mermaid), and the spec §4.1 vocabularies.
 
+## EXPRESS corpus validation gates (#93–#96)
+
+`lib/next_graph/validation/` ports Suma's `validate` family and Expressir's
+load/coverage gates. Every gate returns a `Validation::Outcome`: a typed
+lutaml-model report, `GraphDiagnostic` findings (JSON / SARIF / HTML
+channels) and a pass/fail verdict. The same gates are exposed as CLI
+subcommands of `mxg validate` and as `expressir` processor methods
+(declarative pipeline steps over the SRL manifests; output kind
+`express:validation-report@1`):
+
+| CLI | Processor method | Report / verdict |
+|---|---|---|
+| `mxg validate closure MANIFEST [DOCUMENTS]` | `expressir.validate-closure` | `ClosureReport` — referential closure over the corpus graph (attributes, SELECT/aggregate branches, WHERE expressions, subtype constraints, supertypes/subtypes, rule applies-to, interfaces); optional documentation-link merge (`--format text\|json\|yaml\|sarif\|html`) |
+| `mxg validate links SCHEMAS_FILE DOCUMENTS_PATH` | `expressir.validate-links` | `LinkReport` — every `<<express:...>>` link resolves through the citing schema's interfaces only (no manifest-wide sibling scan); documents and schema remarks scanned |
+| `mxg validate anchors SCHEMA_DOCS_PATH` | `expressir.validate-anchors` | `AnchorReport` — every rendered schema-doc xref has an anchor in its HTML and every in-page `href="#..."` hits an id |
+| `mxg validate svgmap MANIFEST [--baseline FILE] [--write-baseline]` | `expressir.validate-svgmap` | `SvgmapReport` — `__expressg` `[.svgmap]` image existence and ordinal marker ↔ SVG anchor-wrapped shape match; `svgmap-baseline.yml` floors standing violations, only new ones fail |
+| `mxg validate mappings DOCUMENTS_PATH [--baseline FILE] [--write-baseline] [--stepmod DIR]` | `expressir.validate-mappings` | `MappingDriftReport` — module `mapping.yaml` links and reference paths against the parsed module closure; `mapping-drift-baseline.yml` floors standing drift |
+| `mxg validate load MANIFEST...` | `expressir.validate-load` | `LoadReport` — `expressir validate load` parity: every schema parses and declares a version string |
+| `mxg validate coverage MANIFEST` | `expressir.coverage` | `CoverageReport` — `expressir coverage` report shape with the gate's exclusions (`--exclude`, default `TYPE:SELECT,TYPE:ENUMERATION,SUBTYPE_CONSTRAINT,VARIABLE,FUNCTION:INNER`), `--ignore-files` patterns consumed unchanged, `--threshold` (default 100), `--comment-style` / `--max-files` PR comment (`--out coverage_report.json`, `--comment FILE`) |
+
+All gates exit 1 on violations and accept `--format` (text/terminal, json,
+yaml, sarif, html), `--report FILE` and `--sarif FILE`. Baselines are
+`entries: [{key}]` YAML documents (`Validation::KeyBaseline`), consumed
+unchanged from the committed `svgmap-baseline.yml` / `mapping-drift-
+baseline.yml`.
+
 ## Runner model and verification (M1/M3)
 
 The runner beyond the workflow engine:

@@ -1319,6 +1319,14 @@ kinds:
   description: EXPRESS schema manifest (Expressir::SchemaManifest — schemas.yaml)
   defined_in: 'expressir 2.5.30 gem: lib/expressir/schema_manifest.rb; expressir 2.5.30
     gem: lib/expressir/manifest.rb'
+- kind: express:validation-report@1
+  namespace: express
+  name: validation-report
+  version: '1'
+  category: express-model
+  description: EXPRESS validation gate report — closure, documentation links, anchors,
+    svgmap, mapping drift, load validation and documentation coverage findings
+  defined_in: '~/src/mn/next-graph/lib/next_graph/validation.rb'
 - kind: lml:document@2
   namespace: lml
   name: document

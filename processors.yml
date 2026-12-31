@@ -545,6 +545,199 @@
             values: [iso10303, generic, ifc]
             default: iso10303
             description: schema profile for export category directories
+      validate-closure:
+        description: >
+          Referential closure over the EXPRESS corpus (#93): parse the
+          schema manifest into a corpus graph and check every
+          EXPRESS-internal reference resolves; optionally merge the
+          documentation-layer link failures when a documents model is bound.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc]
+            optional: true
+            description: the documents whose EXPRESS links merge into the closure report
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the closure validation report
+        args:
+          out:
+            type: path
+            description: path of the closure report JSON (default <step_dir>/closure_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-links:
+        description: >
+          Documentation EXPRESS link validation (#94): every `<<express:...>>`
+          xref in the documents and schema remarks resolves against the
+          interface-scoped schema index.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc]
+            description: the documents directory (or single document)
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the documentation link validation report
+        args:
+          out:
+            type: path
+            description: path of the link report JSON (default <step_dir>/link_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-anchors:
+        description: >
+          Rendered schema-doc anchor gate (#94): every schema
+          cross-reference has an anchor in its rendered HTML and every
+          in-page `href="#..."` hits an id.
+        input:
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc]
+            description: the compiled schema_docs tree
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the anchor validation report
+        args:
+          out:
+            type: path
+            description: path of the anchor report JSON (default <step_dir>/anchor_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-svgmap:
+        description: >
+          Source-layer svgmap gate (#95): every `__expressg` `[.svgmap]`
+          block's image exists, and its ordinal markers correspond to the
+          SVG's anchor-wrapped shapes; the committed baseline floors
+          standing violations (only new violations fail).
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the svgmap validation report
+        args:
+          baseline:
+            type: path
+            description: baseline YAML path (default svgmap-baseline.yml beside the manifest)
+          write_baseline:
+            type: boolean
+            default: false
+            description: write the scanned violations as the new baseline instead of checking
+          out:
+            type: path
+            description: path of the svgmap report JSON (default <step_dir>/svgmap_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-mappings:
+        description: >
+          Module mapping drift gate (#95): validate every module
+          mapping.yaml's links and reference paths against the parsed module
+          corpus; the committed baseline floors standing drift (only new
+          drift fails).
+        input:
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc, metanorma:site-static@1, metanorma:site-spa@1]
+            description: the documents directory holding the module mapping.yaml files
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the mapping drift validation report
+        args:
+          baseline:
+            type: path
+            description: baseline YAML path (default mapping-drift-baseline.yml under the documents path)
+          write_baseline:
+            type: boolean
+            default: false
+            description: write the scanned drift as the new baseline instead of checking
+          stepmod:
+            type: path
+            description: STEPmod root for closure schema resolution (default the documents path)
+          out:
+            type: path
+            description: path of the mapping drift report JSON (default <step_dir>/mapping_drift_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-load:
+        description: >
+          `expressir validate load` parity (#96): every schema in the
+          manifest(s) parses and declares a version string.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest (bind a list to validate several)
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the load validation report
+        args:
+          out:
+            type: path
+            description: path of the load report JSON (default <step_dir>/load_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      coverage:
+        description: >
+          Documentation coverage gate (#96): `expressir coverage` over the
+          schema manifest with the gate's exclusions and ignore-file
+          patterns, the threshold and the PR comment.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the documentation coverage report
+        args:
+          exclude:
+            type: string
+            default: "TYPE:SELECT,TYPE:ENUMERATION,SUBTYPE_CONSTRAINT,VARIABLE,FUNCTION:INNER"
+            description: comma-separated EXPRESS entity types excluded from coverage
+          ignore_files:
+            type: path
+            description: YAML array of file patterns ignored from the overall coverage score
+          threshold:
+            type: integer
+            default: 100
+            description: required coverage percentage
+          max_files:
+            type: integer
+            default: 20
+            description: maximum number of files shown in the coverage comment
+          comment_style:
+            type: enum
+            values: [detailed, summary, minimal]
+            default: detailed
+            description: coverage comment style
+          fail_on_low_coverage:
+            type: boolean
+            default: true
+            description: fail the step when coverage is below the threshold
+          out:
+            type: path
+            description: path of the coverage report JSON (default <step_dir>/coverage_report.json)
+          comment:
+            type: path
+            description: write the coverage PR comment markdown to this path
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
   - name: lutaml
     description: >
       The LutaML plugin family (metanorma-plugin-lutaml): source file →
