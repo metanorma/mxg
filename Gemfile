@@ -11,8 +11,20 @@ gem "metanorma-pdfa", github: "metanorma/metanorma-pdfa",
     branch: "feat/mxg-stack"
 gem "metanorma-ribose", github: "metanorma/metanorma-ribose",
     branch: "feat/mxg-stack"
-gem "metanorma-plugin-plantuml"
-gem "metanorma-plugin-datastruct"
+gem "metanorma-plugin-plantuml", github: "metanorma/metanorma-plugin-plantuml",
+    branch: "feat/mxg-stack"
+gem "metanorma-plugin-datastruct", github: "metanorma/metanorma-plugin-datastruct",
+    branch: "feat/mxg-stack"
+gem "metanorma-plugin-lutaml", github: "metanorma/metanorma-plugin-lutaml",
+    branch: "feat/mxg-stack"
+gem "metanorma-plugin-glossarist", github: "metanorma/metanorma-plugin-glossarist",
+    branch: "feat/mxg-stack"
+gem "metanorma-plugin-openapi", github: "metanorma/metanorma-plugin-openapi",
+    branch: "feat/mxg-stack"
+gem "metanorma-plugin-asyncapi", github: "metanorma/metanorma-plugin-asyncapi",
+    branch: "feat/mxg-stack"
+gem "metanorma-plugin-etassia", github: "metanorma/metanorma-plugin-etassia",
+    branch: "feat/mxg-stack"
 
 gem "metanorma-bipm", github: "metanorma/metanorma-bipm",
     branch: "feat/mxg-stack"
