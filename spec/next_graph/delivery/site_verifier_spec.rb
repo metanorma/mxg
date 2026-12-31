@@ -143,6 +143,16 @@ RSpec.describe NextGraph::Delivery::SiteVerifier do
     expect(report.total_links).to eq(4)
   end
 
+  it "resolves root-absolute hrefs against the site root" do
+    write(@site, "sub/absolute.html", <<~HTML)
+      <html><body><a href="/index.html#top">root</a><a href="/missing.html">dead</a></body></html>
+    HTML
+    report = described_class.new(@site).verify
+    expect(report.broken_links.map(&:href)).to include("/missing.html")
+    expect(report.broken_links.map(&:href)).not_to include("/index.html#top")
+    expect(report.resolved_fragments).to be >= 1
+  end
+
   it "uses the configured forbidden path prefixes instead of the default list" do
     write(@site, "custom.html", "<html><body><p>/opt/build/x adoc</p></body></html>")
     default = described_class.new(@site).verify

@@ -357,7 +357,11 @@ module NextGraph
 
       def hotspot_page_broken?(html_file, href, anchor_index)
         file_part, fragment = href.split("#", 2)
-        target = html_file.parent / file_part.delete_prefix("./")
+        target = if file_part.start_with?("/")
+                   @site_dir / file_part.delete_prefix("/")
+                 else
+                   html_file.parent / file_part.delete_prefix("./")
+                 end
         return true unless target.exist?
 
         return true if fragment && !Array(anchor_index[relative(target)]).include?(fragment)
@@ -376,14 +380,16 @@ module NextGraph
           # hotspot emits its ordinal as the href, and a link to a
           # nonexistent file "12" is dead whatever the key form.
           file_part, fragment = href.split("#", 2)
-          file_part = file_part.delete_prefix("./")
+          root_absolute = file_part.start_with?("/")
+          display_part = root_absolute ? file_part : file_part.delete_prefix("./")
+          local_part = root_absolute ? file_part.delete_prefix("/") : display_part
 
           @total_links += 1
-          target = html_file.parent / file_part
+          target = root_absolute ? @site_dir / local_part : html_file.parent / local_part
           unless target.exist?
             @broken_links << {
               source: rel_path,
-              href: fragment ? "#{file_part}##{fragment}" : file_part,
+              href: fragment ? "#{display_part}##{fragment}" : display_part,
             }
             next
           end
