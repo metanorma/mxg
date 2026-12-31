@@ -1138,6 +1138,24 @@ registry `build/registry.json` lets a build remove files a previous build
 wrote that the current artifacts no longer own (foreign files are left
 alone).
 
+**Preview, watch and performance budgets (#36)** (`preview.rb`,
+`graph_budget.rb`; `mxg preview CONFIG...`). `GraphPreview` runs the cached
+build over the watched inputs (the composed config documents, every data
+source file or directory with AsciiDoc include trees, and the stylesheet
+files the rendering configuration's profiles resolve to), detects changes
+by content manifest (touch-only edits do not rebuild), settles on identical
+consecutive manifests, writes `build/preview/state.json`, `overlay.json`
+(the state, error/warning summary, diagnostics, budget evaluation and
+artifacts) and the revision counter, and invokes hot-reload listeners on
+each rebuild. `mxg preview` prints the revision, status, changed paths,
+overlay path, artifacts and diagnostics (`--json` for the machine-readable
+result; `--watch` polls and reloads with `--interval`, `--settle-polls` and
+`--max-builds`; `--budget FILE` attaches a `GraphBudget`/`GraphBudgetHarness`
+evaluation: cold/incremental/memory/per-target limits, evaluated as warning
+diagnostics or errors under `strict`). Errors fail the preview command with
+a non-zero exit and are recorded in the overlay; a failed build recovers on
+the next edit.
+
 **Cross-artifact parity harness** (`mxg parity CONFIG...`, `mxg build
 --parity`; `graph_parity.rb`). Over outputs sharing a view: every view
 entry in every emission (with both sides on a renamed/missing route or
