@@ -1,0 +1,22 @@
+---
+- concept_id: example_schema.part
+  data:
+    language_code: fra
+    terms:
+    - designation: pièce
+      type: expression
+      normative_status: preferred
+- concept_id: example_schema.bolt
+  data:
+    language_code: zho
+    terms:
+    - designation: 螺栓
+      type: expression
+      normative_status: preferred
+- id: 8482f724-556f-5f65-90e1-89f77083c599
+  data:
+    language_code: fra
+    terms:
+    - designation: pièce
+      type: expression
+      normative_status: preferred

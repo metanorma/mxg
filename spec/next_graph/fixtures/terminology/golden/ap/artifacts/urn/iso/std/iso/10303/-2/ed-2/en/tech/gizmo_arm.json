@@ -1,0 +1,12 @@
+{
+  "elements": [
+    "calibrated_gizmo",
+    "gizmo",
+    "gizmo_state"
+  ],
+  "id": "gizmo_arm",
+  "interface": [],
+  "kind": "schema",
+  "source": "schemas/modules/gizmo/arm.exp",
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm"
+}

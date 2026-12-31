@@ -1,0 +1,11 @@
+{
+  "elements": [
+    "widget",
+    "widget_name"
+  ],
+  "id": "widget_schema",
+  "interface": [],
+  "kind": "schema",
+  "source": "schemas/resources/widget_schema/widget_schema.exp",
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema"
+}

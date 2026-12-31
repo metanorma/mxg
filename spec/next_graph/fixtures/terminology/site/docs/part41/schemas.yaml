@@ -1,0 +1,6 @@
+---
+schemas:
+  widget_schema:
+    path: ../../schemas/resources/widget_schema/widget_schema.exp
+  widget_lf:
+    path: ../../schemas/resources/widget_schema/widget_lf.exp

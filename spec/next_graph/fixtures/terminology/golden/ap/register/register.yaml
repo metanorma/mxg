@@ -1,0 +1,44 @@
+---
+schema_type: glossarist
+schema_version: '3'
+id: iso10303-2-express
+ref: ISO 10303-2 EXPRESS Concepts
+urn: urn:iso:std:iso:10303:-2:ed-2:en:tech
+urnAliases:
+- urn:iso:std:iso:10303:-2:ed-2:en:tech:*
+status: current
+owner: ISO/TC 184/SC 4
+tags:
+- dataset:iso10303-2-express
+languages:
+- eng
+ordering: systematic
+sections:
+- id: resources
+  names:
+    eng: Resources
+  children:
+  - id: widget_schema
+    names:
+      eng: 'Resource: Widget'
+- id: application_protocols
+  names:
+    eng: Application Protocols
+  children:
+  - id: ap_gizmo
+    names:
+      eng: 'Application Protocol: AP Gizmo'
+    children:
+    - id: ap_gizmo_arm
+      names:
+        eng: 'Application Protocol: AP Gizmo (ARM)'
+    - id: ap_gizmo_mim
+      names:
+        eng: 'Application Protocol: AP Gizmo (MIM)'
+- id: modules
+  names:
+    eng: Application Modules
+  children:
+  - id: gizmo_arm
+    names:
+      eng: 'Module: Gizmo (ARM)'

@@ -1,0 +1,11 @@
+{
+  "attribute_kind": "EXPLICIT",
+  "entity": "widget",
+  "id": "label",
+  "kind": "attribute",
+  "optional": false,
+  "schema": "widget_schema",
+  "source": "schemas/resources/widget_schema/widget_schema.exp",
+  "type": "widget_name",
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema.widget.label"
+}

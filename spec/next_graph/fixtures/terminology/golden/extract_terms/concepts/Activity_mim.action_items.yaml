@@ -1,0 +1,36 @@
+---
+data:
+  identifier: Activity_mim.action_items
+  localized_concepts:
+    eng: 3a5c3094-c9ae-5746-8e00-bfa4bce5dcd1
+  domains:
+  - concept_id: section-Activity_mim
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_mim
+    ref_type: section
+id: d330ea8a-0402-5a2a-bdb4-d2d2eb086441
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the action items.
+  examples: []
+  notes: []
+  sources:
+  - id: Activity_mim
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_mim
+        version: '3'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_mim.action_items
+        version: '3'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: action_items
+  domain: 'application module: Activity_mim'
+  language_code: eng
+  annotations: []
+id: 3a5c3094-c9ae-5746-8e00-bfa4bce5dcd1

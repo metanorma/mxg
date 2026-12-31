@@ -1,0 +1,18 @@
+{
+  "abstract": null,
+  "attributes": [
+    {
+      "id": "label",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "widget_name"
+    }
+  ],
+  "id": "widget",
+  "kind": "entity",
+  "schema": "widget_schema",
+  "source": "schemas/resources/widget_schema/widget_schema.exp",
+  "subtype_of": [],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema.widget",
+  "where_rules": []
+}

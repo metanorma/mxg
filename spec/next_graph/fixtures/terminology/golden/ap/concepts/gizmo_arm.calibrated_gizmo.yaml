@@ -1,0 +1,36 @@
+---
+data:
+  identifier: gizmo_arm.calibrated_gizmo
+  localized_concepts:
+    eng: 543c66f0-446a-5bb5-885f-53eb7536b44b
+  domains:
+  - concept_id: section-gizmo_arm
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm
+    ref_type: section
+id: 90e03406-77a3-5404-9d22-f9459522725b
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:general.application_object,application
+      object}} that is a type of {{urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo,gizmo}}
+      that represents the calibrated gizmo {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: gizmo_arm
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.calibrated_gizmo
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: calibrated_gizmo
+  domain: 'application module: gizmo_arm'
+  language_code: eng
+  annotations: []
+id: 543c66f0-446a-5bb5-885f-53eb7536b44b

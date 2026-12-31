@@ -1,0 +1,85 @@
+---
+data:
+  identifier: example_schema.assembly
+  localized_concepts:
+    eng: f181e7ee-dd86-50ed-b544-7e764fb7a5e1
+    fra: 30af195a-2650-5a01-8401-7a36dcfc849d
+    deu: 365c6252-4f6f-56f6-8c5c-ca3298f8ccc5
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:t5:tech:example_schema
+    ref_type: section
+id: e9ec3d17-2c2b-581b-aed9-ec4d0d75b809
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that represents the assembly {{urn:example:t5:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.assembly
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: assembly
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: f181e7ee-dd86-50ed-b544-7e764fb7a5e1
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that represents the assembly {{urn:example:t5:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.assembly
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: assembly
+  domain: 'resource: example_schema'
+  language_code: fra
+  annotations: []
+id: 30af195a-2650-5a01-8401-7a36dcfc849d
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that represents the assembly {{urn:example:t5:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.assembly
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: assembly
+  domain: 'resource: example_schema'
+  language_code: deu
+  annotations: []
+id: 365c6252-4f6f-56f6-8c5c-ca3298f8ccc5

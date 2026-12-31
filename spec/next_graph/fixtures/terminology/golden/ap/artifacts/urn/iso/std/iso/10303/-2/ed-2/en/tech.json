@@ -1,0 +1,57 @@
+{
+  "id": "iso10303-2-express",
+  "kind": "dataset",
+  "ref": "ISO 10303-2 EXPRESS Concepts",
+  "sections": [
+    {
+      "children": [
+        {
+          "children": [],
+          "id": "widget_schema",
+          "name": "Resource: Widget"
+        }
+      ],
+      "id": "resources",
+      "name": "Resources"
+    },
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "children": [],
+              "id": "ap_gizmo_arm",
+              "name": "Application Protocol: AP Gizmo (ARM)"
+            },
+            {
+              "children": [],
+              "id": "ap_gizmo_mim",
+              "name": "Application Protocol: AP Gizmo (MIM)"
+            }
+          ],
+          "id": "ap_gizmo",
+          "name": "Application Protocol: AP Gizmo"
+        }
+      ],
+      "id": "application_protocols",
+      "name": "Application Protocols"
+    },
+    {
+      "children": [
+        {
+          "children": [],
+          "id": "gizmo_arm",
+          "name": "Module: Gizmo (ARM)"
+        }
+      ],
+      "id": "modules",
+      "name": "Application Modules"
+    }
+  ],
+  "supersedes": null,
+  "tags": [
+    "dataset:iso10303-2-express"
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech",
+  "year": null
+}

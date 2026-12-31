@@ -1,0 +1,39 @@
+---
+data:
+  identifier: action_schema.acyclic_versioned_action_request_relationship
+  localized_concepts:
+    eng: 8e8279e4-0197-581a-a399-e7a2759a7973
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: 0b310d0e-ea70-518f-b279-683824e0a634
+schema_version: v3
+---
+data:
+  definition:
+  - content: Function that represents the acyclic versioned action request relationship.
+  examples: []
+  notes:
+  - content: The **acyclic_versioned_action_request_relationship** function determines
+      whether the graph of instances of the entity data type {{urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.versioned_action_request,versioned_action_request}}
+      that contains relation as one of its links contains a cycle.
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.acyclic_versioned_action_request_relationship
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: acyclic_versioned_action_request_relationship
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: 8e8279e4-0197-581a-a399-e7a2759a7973

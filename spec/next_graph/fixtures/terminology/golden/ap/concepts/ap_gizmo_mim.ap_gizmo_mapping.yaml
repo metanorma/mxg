@@ -1,0 +1,36 @@
+---
+data:
+  identifier: ap_gizmo_mim.ap_gizmo_mapping
+  localized_concepts:
+    eng: 17d4dc2d-eb6f-54df-a0ab-affd0b6ed927
+  domains:
+  - concept_id: section-ap_gizmo_mim
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_mim
+    ref_type: section
+id: c3c66001-f52f-5b98-9991-8e74ad70097d
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity
+      data type}} that is a type of {{urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm.ap_gizmo,ap_gizmo}}
+      that represents the ap gizmo mapping {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: ap_gizmo_mim
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_mim
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_mim.ap_gizmo_mapping
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: ap_gizmo_mapping
+  domain: 'application protocol: ap_gizmo_mim'
+  language_code: eng
+  annotations: []
+id: 17d4dc2d-eb6f-54df-a0ab-affd0b6ed927

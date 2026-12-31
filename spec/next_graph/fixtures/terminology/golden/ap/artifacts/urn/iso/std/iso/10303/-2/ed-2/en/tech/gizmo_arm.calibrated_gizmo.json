@@ -1,0 +1,22 @@
+{
+  "abstract": null,
+  "attributes": [
+    {
+      "id": "calibration_factor",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "REAL"
+    }
+  ],
+  "id": "calibrated_gizmo",
+  "kind": "entity",
+  "schema": "gizmo_arm",
+  "source": "schemas/modules/gizmo/arm.exp",
+  "subtype_of": [
+    "gizmo"
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.calibrated_gizmo",
+  "where_rules": [
+    "sane_factor"
+  ]
+}

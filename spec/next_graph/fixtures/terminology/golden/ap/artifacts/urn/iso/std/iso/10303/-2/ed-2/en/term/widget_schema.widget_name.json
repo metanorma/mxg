@@ -1,0 +1,30 @@
+{
+  "domain": "section-widget_schema",
+  "id": "widget_schema.widget_name",
+  "kind": "concept",
+  "localizations": [
+    {
+      "definitions": [
+        "Type that represents the widget name."
+      ],
+      "language": "eng",
+      "notes": [],
+      "sources": [
+        {
+          "id": "widget_schema",
+          "source": "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema",
+          "sourced_from": [
+            "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema.widget_name"
+          ],
+          "type": "authoritative",
+          "version": null
+        }
+      ],
+      "terms": [
+        "widget_name"
+      ]
+    }
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:term:widget_schema.widget_name",
+  "uuid": "046e5302-dd5a-5f34-ad7d-1c28cbb4f1c7"
+}

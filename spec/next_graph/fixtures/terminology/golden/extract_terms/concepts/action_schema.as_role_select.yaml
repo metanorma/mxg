@@ -1,0 +1,36 @@
+---
+data:
+  identifier: action_schema.as_role_select
+  localized_concepts:
+    eng: c59f5488-d9c4-53d8-b137-b2333286fb99
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: d5a957d2-4f2a-5ae2-a854-bb18227df602
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the as role select.
+  examples: []
+  notes: []
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.as_role_select
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: as_role_select
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: c59f5488-d9c4-53d8-b137-b2333286fb99

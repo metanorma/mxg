@@ -1,0 +1,30 @@
+{
+  "domain": "section-ap_gizmo_arm",
+  "id": "ap_gizmo_arm.ap_gizmo",
+  "kind": "concept",
+  "localizations": [
+    {
+      "definitions": [
+        "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity data type}} that represents the ap gizmo {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+      ],
+      "language": "eng",
+      "notes": [],
+      "sources": [
+        {
+          "id": "ap_gizmo_arm",
+          "source": "urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm",
+          "sourced_from": [
+            "urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm.ap_gizmo"
+          ],
+          "type": "authoritative",
+          "version": null
+        }
+      ],
+      "terms": [
+        "ap_gizmo"
+      ]
+    }
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:term:ap_gizmo_arm.ap_gizmo",
+  "uuid": "67dabebe-e9ac-5110-a973-de85f33e3cdf"
+}

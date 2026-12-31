@@ -1,0 +1,13 @@
+{
+  "elements": [
+    "ap_gizmo_mapping"
+  ],
+  "id": "ap_gizmo_mim",
+  "interface": [
+    "ap_gizmo_arm",
+    "gizmo_arm"
+  ],
+  "kind": "schema",
+  "source": "schemas/applications/ap_gizmo/ap_gizmo_mim.exp",
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_mim"
+}

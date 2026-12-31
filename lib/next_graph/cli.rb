@@ -4,6 +4,7 @@ require "thor"
 require "json"
 require "fileutils"
 require "stringio"
+require "time"
 
 module NextGraph
   # The command-line interface (Thor): validate, plan, build, preview,
@@ -27,6 +28,15 @@ module NextGraph
   #   bundle exec mxg mcp --manifest SCHEMAS_YAML [--urn BASE]
   #   bundle exec mxg conformance tick|daemon|status --kit KIT.yml --schedule SCHEDULES.yml
   #   bundle exec mxg init [DIR] [--id ID] [--force]
+  #   bundle exec mxg generate-schemas [--exclude-paths PATTERN] SITE_MANIFEST SCHEMA_MANIFEST
+  #   bundle exec mxg extract-terms [-u URN] [--language-code LANG] [--profile PROFILE] [--edition N] [--language-codes ...] SCHEMA_MANIFEST OUTPUT_DIR
+  #   bundle exec mxg generate-register [-u URN] --id ID --ref REF [--profile PROFILE] SCHEMA_MANIFEST OUTPUT_PATH
+  #   bundle exec mxg ingest-translations [-o OUT] CONCEPTS_DIR TRANSLATIONS_FILE
+  #   bundle exec mxg resolve URN|--all --manifest FILE [--concepts DIR] [--register FILE] -o OUT
+  #   bundle exec mxg serve DIRECTORY [--port N]
+  #   bundle exec mxg package-gcr CONCEPTS_DIR --register FILE --shortname NAME --version V --title T --description D -o OUT
+  #   bundle exec mxg dataset-gate PATH... [--repo-root DIR]
+  #   bundle exec mxg term-reference-gate LOG [--baseline N] [--max N]
   #
   # The default invocation (a config path is the first argument) is routed to
   # the hidden `execute` task (run is a Thor reserved word), so the original
@@ -38,7 +48,9 @@ module NextGraph
                   conformance init help execute resolve query diff evaluate agent
                   export corpus mcp compare generate-schemas generate_schemas
                   reformat convert-jsdai convert_jsdai check_svg_quality
-                  check-svg-quality expressir provenance].freeze
+                  check-svg-quality expressir provenance
+                  extract-terms generate-register ingest-translations serve
+                  package-gcr dataset-gate term-reference-gate].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -455,11 +467,30 @@ module NextGraph
       scaffold.write(force: options[:force]).each { |path| puts "create #{path}" }
     end
 
-    desc "resolve GRAPH TARGET",
-         "Resolve a node by address, id or alias (or a revision pin) in a graph snapshot"
+    desc "resolve GRAPH TARGET | URN",
+         "Resolve a node by address, id or alias in a graph snapshot, or a terminology URN to canonical JSON + HTML artifacts"
     option :pin, type: :string,
                  desc: "revision pin file (YAML/JSON) to resolve and check for drift"
-    def resolve(graph, target)
+    option :manifest, type: :string,
+                      desc: "schema manifest used for schema/entity URNs (terminology mode)"
+    option :urn, type: :string,
+                 desc: "corpus URN base (defaults to the register URN)"
+    option :concepts, type: :string,
+                      desc: "directory of Glossarist concept YAML files"
+    option :register, type: :string,
+                      desc: "Glossarist register.yaml (dataset URN)"
+    option :output, type: :string, aliases: "-o",
+                    desc: "artifact output directory (terminology mode)"
+    option :all, type: :boolean, default: false,
+                 desc: "emit artifacts for every known URN"
+    def resolve(*args)
+      return resolve_urn_artifacts(args) if urn_resolution?
+
+      graph, target = args
+      if graph.nil? || target.nil?
+        raise ArgumentError, "resolve: GRAPH and TARGET are required"
+      end
+
       run_agent("resolve") do
         snapshot = Agent::Loader.load_graph(File.expand_path(graph))
         pin = options[:pin] ? Agent::Loader.load_pin(File.expand_path(options[:pin])) : nil
@@ -468,6 +499,151 @@ module NextGraph
           operation: "resolve", target: target, graph: snapshot, pin: pin,
         ))
       end
+    end
+
+    desc "extract-terms SCHEMA_MANIFEST OUTPUT_PATH",
+         "Extract terms from SCHEMA_MANIFEST into Glossarist v3 format"
+    option :language_code, type: :string, default: "eng", aliases: "-l",
+                           desc: "language code for the Glossarist"
+    option :urn, type: :string, required: true, aliases: "-u",
+                 desc: "URN for the dataset source (used for section references)"
+    option :profile, type: :string, default: "iso10303",
+                     desc: "corpus profile (iso10303, generic, or ifc)"
+    option :edition, type: :numeric,
+                     desc: "owning edition recorded on each concept"
+    option :language_codes, type: :array,
+                            desc: "additional linked localization languages (the primary language is always included)"
+    def extract_terms(schema_manifest, output_path)
+      collections = Terminology::TermExtractor.new(
+        schema_manifest, output_path,
+        language_code: options[:language_code],
+        urn: options[:urn],
+        profile: options[:profile],
+        edition: options[:edition],
+        language_codes: options[:language_codes],
+      ).call
+      puts "Extracted #{collections.sum(&:size)} concepts from " \
+           "#{collections.size} schemas to #{File.expand_path(output_path)}"
+    end
+
+    desc "generate-register SCHEMA_MANIFEST OUTPUT_PATH",
+         "Generate a Glossarist register.yaml with hierarchical sections"
+    option :language_code, type: :string, default: "eng", aliases: "-l",
+                           desc: "language code for section names"
+    option :urn, type: :string, required: true, aliases: "-u",
+                 desc: "URN prefix for the dataset"
+    option :id, type: :string, required: true,
+                desc: "dataset identifier (e.g. iso10303-2-express)"
+    option :ref, type: :string, required: true,
+                 desc: "human-readable reference label"
+    option :owner, type: :string,
+                   desc: "owner of the dataset (default ISO/TC 184/SC 4)"
+    option :profile, type: :string, default: "iso10303",
+                     desc: "corpus profile (iso10303, generic, or ifc)"
+    option :year, type: :numeric,
+                  desc: "edition year for the register"
+    option :supersedes, type: :string,
+                        desc: "URN/ref of the superseded edition"
+    option :edition, type: :numeric,
+                     desc: "edition number (tagged as edition:N)"
+    def generate_register(schema_manifest, output_path)
+      register = Terminology::RegisterManifestGenerator.new(
+        schema_manifest, output_path,
+        urn: options[:urn],
+        id: options[:id],
+        ref: options[:ref],
+        language_code: options[:language_code],
+        owner: options[:owner] || Terminology::RegisterManifestGenerator::DEFAULT_OWNER,
+        profile: options[:profile],
+        year: options[:year],
+        supersedes: options[:supersedes],
+        edition: options[:edition],
+      ).generate
+      puts "Wrote #{File.join(File.expand_path(output_path), 'register.yaml')} " \
+           "(#{register.sections.size} categories)"
+    end
+
+    desc "ingest-translations CONCEPTS_DIR TRANSLATIONS_FILE",
+         "Overlay translated localized-concept content onto Glossarist concepts"
+    option :output, type: :string, aliases: "-o",
+                    desc: "write updated concepts here (default: update CONCEPTS_DIR in place)"
+    def ingest_translations(concepts_dir, translations_file)
+      raise Errno::ENOENT, translations_file unless File.file?(translations_file)
+
+      applied = Terminology::TranslationIngester.new(
+        concepts_dir: concepts_dir,
+        translations: translations_file,
+        output_dir: options[:output],
+      ).ingest
+      puts "Applied #{applied.values.sum(&:size)} translation(s) " \
+           "to #{applied.size} concept(s)."
+    end
+
+    desc "serve DIRECTORY",
+         "Serve resolved URN artifacts locally with Accept negotiation"
+    option :port, type: :numeric, default: Terminology::ArtifactServer::DEFAULT_PORT,
+                  desc: "TCP port to listen on"
+    def serve(directory)
+      server = Terminology::ArtifactServer.new(directory, port: options[:port])
+      puts "Serving #{File.expand_path(directory)} on port #{options[:port]} (Ctrl-C stops the server)."
+      server.start
+    end
+
+    desc "package-gcr CONCEPTS_DIR",
+         "Package extracted Glossarist concepts into a .gcr archive"
+    option :register, type: :string, required: true,
+                      desc: "register.yaml (dataset identity)"
+    option :shortname, type: :string, required: true,
+                       desc: "dataset id"
+    option :version, type: :string, required: true,
+                     desc: "semver of this dataset release"
+    option :title, type: :string, required: true,
+                   desc: "human-readable dataset title"
+    option :description, type: :string, required: true,
+                         desc: "dataset description"
+    option :created_at, type: :string,
+                        desc: "package timestamp (ISO 8601); pin for reproducible archives"
+    option :output, type: :string, aliases: "-o", required: true,
+                    desc: "output directory for the .gcr archives"
+    def package_gcr(concepts_dir)
+      paths = Terminology::GcrPackage.new(
+        concepts_dir: concepts_dir,
+        register_file: options[:register],
+        shortname: options[:shortname],
+        version: options[:version],
+        title: options[:title],
+        description: options[:description],
+        created_at: pinned_time,
+      ).write(options[:output])
+      paths.each { |path| puts "Wrote GCR package: #{path}" }
+    end
+
+    desc "dataset-gate PATH...",
+         "Fail when any derived dataset path is tracked by git (dataset never committed)"
+    option :repo_root, type: :string, default: ".",
+                       desc: "repository root"
+    option :json, type: :boolean, desc: "print the gate report JSON"
+    def dataset_gate(*paths)
+      report = Terminology::DatasetGate.new(
+        paths: paths, repo_root: options[:repo_root],
+      ).check
+      emit_gate(report)
+    end
+
+    desc "term-reference-gate LOG",
+         "STANDOC_27 term-reference integrity gate over a compile log (baseline 1, fail > 100)"
+    option :baseline, type: :numeric,
+                      desc: "baseline unresolved term references (default 1)"
+    option :max, type: :numeric,
+                 desc: "fail when unresolved references exceed this gate (default 100)"
+    option :json, type: :boolean, desc: "print the gate report JSON"
+    def term_reference_gate(log)
+      report = Terminology::TermReferenceGate.new(
+        log,
+        baseline: options[:baseline] || Terminology::TermReferenceGate::DEFAULT_BASELINE,
+        max: options[:max] || Terminology::TermReferenceGate::DEFAULT_MAX,
+      ).check
+      emit_gate(report)
     end
 
     desc "query GRAPH QUERY",
@@ -841,6 +1017,70 @@ module NextGraph
           SvgQuality::Formatters::TerminalFormatter.new(
             batch, output: output, sort: options[:sort].to_sym,
           )
+        end
+      end
+
+      # terminology resolve mode: selected by its own options, keeping the
+      # graph-agent `resolve GRAPH TARGET` interface intact.
+      def urn_resolution?
+        options[:manifest] || options[:all] || options[:concepts] ||
+          options[:register] || options[:output]
+      end
+
+      def resolve_urn_artifacts(args)
+        manifest = options[:manifest]
+        output = options[:output]
+        if manifest.to_s.empty?
+          raise ArgumentError, "resolve: --manifest is required for URN resolution"
+        end
+        if output.to_s.empty?
+          raise ArgumentError, "resolve: -o/--output is required for URN resolution"
+        end
+
+        resolver = Terminology::UrnResolver.new(
+          manifest_file: manifest,
+          urn: options[:urn],
+          concepts_dir: options[:concepts],
+          register_file: options[:register],
+        )
+        if options[:all]
+          count = resolver.write(output)
+          puts "Wrote #{count} URN artifacts to #{File.expand_path(output)}"
+        elsif args.first
+          resolver.write_urn(args.first, output)
+          puts "Resolved #{args.first}"
+        else
+          raise ArgumentError, "provide a URN or use --all"
+        end
+      end
+
+      def pinned_time
+        return nil if options[:created_at].nil?
+
+        require "time"
+        Time.iso8601(options[:created_at])
+      end
+
+      def emit_gate(report)
+        if options[:json]
+          puts report.render_json
+        elsif report.passed?
+          puts gate_summary(report)
+        end
+        return if report.passed?
+
+        raise Terminology::Error.new(
+          report.violations.join("; "),
+          code: "mxg:terminology/#{report.gate}-gate",
+        )
+      end
+
+      def gate_summary(report)
+        if report.gate == Terminology::TermReferenceGate::GATE_NAME
+          "term references: #{report.count} unresolved " \
+            "(baseline #{report.baseline}, gate > #{report.max})"
+        else
+          "dataset-gate: ok (#{Array(report.tracked).size} tracked files)"
         end
       end
 

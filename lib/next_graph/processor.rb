@@ -40,6 +40,7 @@ module NextGraph
           collection << MetanormaProcessor
           collection << OpenapiProcessor
           collection << PlantumlProcessor
+          collection << TerminologyProcessor
         end
       end
 

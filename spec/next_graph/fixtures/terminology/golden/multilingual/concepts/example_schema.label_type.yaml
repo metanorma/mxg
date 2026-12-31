@@ -1,0 +1,82 @@
+---
+data:
+  identifier: example_schema.label_type
+  localized_concepts:
+    eng: 78826dd1-8f5d-5772-90d9-052e21615cc3
+    fra: d52833a2-201f-5e68-a232-dff756bcf6d1
+    deu: 0b48f332-c2b1-5201-a1de-c7074a452858
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:t5:tech:example_schema
+    ref_type: section
+id: 00c32649-b26f-57f9-800e-80dea94d5ea3
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the label type.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.label_type
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: label_type
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: 78826dd1-8f5d-5772-90d9-052e21615cc3
+---
+data:
+  definition:
+  - content: Type that represents the label type.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.label_type
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: label_type
+  domain: 'resource: example_schema'
+  language_code: fra
+  annotations: []
+id: d52833a2-201f-5e68-a232-dff756bcf6d1
+---
+data:
+  definition:
+  - content: Type that represents the label type.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.label_type
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: label_type
+  domain: 'resource: example_schema'
+  language_code: deu
+  annotations: []
+id: 0b48f332-c2b1-5201-a1de-c7074a452858

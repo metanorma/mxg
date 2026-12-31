@@ -1,0 +1,35 @@
+---
+data:
+  identifier: ap_gizmo_arm.ap_gizmo
+  localized_concepts:
+    eng: 588bcf8d-bc48-5a10-a8d2-63510fb98dbd
+  domains:
+  - concept_id: section-ap_gizmo_arm
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm
+    ref_type: section
+id: 67dabebe-e9ac-5110-a973-de85f33e3cdf
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity
+      data type}} that represents the ap gizmo {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: ap_gizmo_arm
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm.ap_gizmo
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: ap_gizmo
+  domain: 'application protocol: ap_gizmo_arm'
+  language_code: eng
+  annotations: []
+id: 588bcf8d-bc48-5a10-a8d2-63510fb98dbd

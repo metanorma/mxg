@@ -1,0 +1,82 @@
+---
+data:
+  identifier: example_schema.status
+  localized_concepts:
+    eng: 1ed0e435-e5af-5fea-9951-2136b49ecea5
+    fra: b187767b-cc74-5f89-9911-92ef55c4ac5b
+    deu: 8d15dbd2-527b-5c07-af87-5f788f563af3
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:t5:tech:example_schema
+    ref_type: section
+id: a8b74678-0200-5930-bd46-2710adc2816f
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the status.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.status
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: status
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: 1ed0e435-e5af-5fea-9951-2136b49ecea5
+---
+data:
+  definition:
+  - content: Type that represents the status.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.status
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: status
+  domain: 'resource: example_schema'
+  language_code: fra
+  annotations: []
+id: b187767b-cc74-5f89-9911-92ef55c4ac5b
+---
+data:
+  definition:
+  - content: Type that represents the status.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.status
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: status
+  domain: 'resource: example_schema'
+  language_code: deu
+  annotations: []
+id: 8d15dbd2-527b-5c07-af87-5f788f563af3

@@ -1,0 +1,40 @@
+---
+data:
+  identifier: action_schema.action_method_relationship
+  localized_concepts:
+    eng: e0934958-eb65-52aa-aecf-f7eb8a884036
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: 61e0c97f-5bd8-508b-9769-4e8a4287d845
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity
+      data type}} that represents the action method relationship {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes:
+  - content: An **action_method_relationship** is a relationship between two instances
+      of the entity data type {{urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.action_method,action_method}}
+      and provides an identification and description of this relationship.
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.action_method_relationship
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: action_method_relationship
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: e0934958-eb65-52aa-aecf-f7eb8a884036

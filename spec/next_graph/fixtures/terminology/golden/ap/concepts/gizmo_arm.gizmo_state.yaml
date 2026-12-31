@@ -1,0 +1,34 @@
+---
+data:
+  identifier: gizmo_arm.gizmo_state
+  localized_concepts:
+    eng: 0e671e03-9189-5b48-95d9-1866d8cadb31
+  domains:
+  - concept_id: section-gizmo_arm
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm
+    ref_type: section
+id: 48aa67ad-e79a-5abf-b6dd-ae468c7bd240
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the gizmo state.
+  examples: []
+  notes: []
+  sources:
+  - id: gizmo_arm
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo_state
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: gizmo_state
+  domain: 'application module: gizmo_arm'
+  language_code: eng
+  annotations: []
+id: 0e671e03-9189-5b48-95d9-1866d8cadb31

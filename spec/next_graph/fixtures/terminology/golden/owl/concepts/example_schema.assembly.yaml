@@ -1,0 +1,35 @@
+---
+data:
+  identifier: example_schema.assembly
+  localized_concepts:
+    eng: f181e7ee-dd86-50ed-b544-7e764fb7a5e1
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:gcr:example:ed-1:en:tech:example_schema
+    ref_type: section
+id: e9ec3d17-2c2b-581b-aed9-ec4d0d75b809
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:example:gcr:example:ed-1:en:term:express-language.entity_data_type,entity
+      data type}} that represents the assembly {{urn:example:gcr:example:ed-1:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:gcr:example:ed-1:en:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:gcr:example:ed-1:en:tech:example_schema.assembly
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: assembly
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: f181e7ee-dd86-50ed-b544-7e764fb7a5e1

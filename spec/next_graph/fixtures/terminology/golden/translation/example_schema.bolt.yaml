@@ -1,0 +1,118 @@
+---
+data:
+  identifier: example_schema.bolt
+  localized_concepts:
+    eng: 56026072-fb99-56fc-bc9b-26f965bd79c4
+    fra: e94fffd9-d9a4-56c2-8d40-e862e584779d
+    deu: 94f6f850-c5b7-55e2-9c8c-dbef4f29b297
+    zho: 2538deac-e6a4-53c3-ad33-8add5bca95af
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:t5:tech:example_schema
+    ref_type: section
+id: 243147a0-9415-55a9-90a3-c2a59d17ff26
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the bolt {{urn:example:t5:term:express-language.entity,entity}}"
+    type: intensional
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.bolt
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: bolt
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: 56026072-fb99-56fc-bc9b-26f965bd79c4
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the bolt {{urn:example:t5:term:express-language.entity,entity}}"
+    type: intensional
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.bolt
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: bolt
+  domain: 'resource: example_schema'
+  language_code: fra
+  annotations: []
+id: e94fffd9-d9a4-56c2-8d40-e862e584779d
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the bolt {{urn:example:t5:term:express-language.entity,entity}}"
+    type: intensional
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.bolt
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: bolt
+  domain: 'resource: example_schema'
+  language_code: deu
+  annotations: []
+id: 94f6f850-c5b7-55e2-9c8c-dbef4f29b297
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the bolt {{urn:example:t5:term:express-language.entity,entity}}"
+    type: intensional
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.bolt
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: 螺栓
+  domain: 'resource: example_schema'
+  language_code: zho
+  annotations: []
+id: 2538deac-e6a4-53c3-ad33-8add5bca95af

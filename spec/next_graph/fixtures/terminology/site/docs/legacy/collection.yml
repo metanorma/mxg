@@ -1,0 +1,8 @@
+---
+manifest:
+  level: collection
+  docref:
+    - level: document
+      docref:
+        - fileref: document.adoc
+          identifier: legacy

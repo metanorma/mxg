@@ -1,0 +1,7 @@
+SCHEMA legacy_schema;
+
+ENTITY legacy_thing;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

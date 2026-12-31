@@ -1,0 +1,36 @@
+---
+data:
+  identifier: action_schema.as_id_attribute_select
+  localized_concepts:
+    eng: 4e876b8e-d7c6-568f-9f4c-1b502e09bc41
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: 819b92ac-93b5-57eb-83a4-6df8d51016d5
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the as id attribute select.
+  examples: []
+  notes: []
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.as_id_attribute_select
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: as_id_attribute_select
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: 4e876b8e-d7c6-568f-9f4c-1b502e09bc41

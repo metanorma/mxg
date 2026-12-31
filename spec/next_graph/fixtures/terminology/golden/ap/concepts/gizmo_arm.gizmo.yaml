@@ -1,0 +1,35 @@
+---
+data:
+  identifier: gizmo_arm.gizmo
+  localized_concepts:
+    eng: f58aea52-42be-5891-967f-65a19b0910c6
+  domains:
+  - concept_id: section-gizmo_arm
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm
+    ref_type: section
+id: 9832586e-32f4-55ed-8089-9acf0f4f3417
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:general.application_object,application
+      object}} that represents the gizmo {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: gizmo_arm
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: gizmo
+  domain: 'application module: gizmo_arm'
+  language_code: eng
+  annotations: []
+id: f58aea52-42be-5891-967f-65a19b0910c6

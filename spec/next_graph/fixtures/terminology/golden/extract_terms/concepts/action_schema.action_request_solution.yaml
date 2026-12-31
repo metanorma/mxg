@@ -1,0 +1,40 @@
+---
+data:
+  identifier: action_schema.action_request_solution
+  localized_concepts:
+    eng: 2462467e-606d-50ec-a84a-8cc0d78f9eeb
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: 77de6dfb-8cd3-5eca-8de2-500d03991a92
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity
+      data type}} that represents the action request solution {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes:
+  - content: An **action_request_solution** is an association between a {{urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.versioned_action_request,versioned_action_request}}
+      and an {{urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.action_method,action_method}}
+      that is a potential solution for the request.
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.action_request_solution
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: action_request_solution
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: 2462467e-606d-50ec-a84a-8cc0d78f9eeb

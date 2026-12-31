@@ -897,12 +897,256 @@
           the concept set.
         input:
           concepts:
-            kind: glossarist:managed-concept@3
+            kind: [glossarist:managed-concept@3, glossarist:concept-dataset@3]
             description: the Glossarist managed concepts
         output:
           concept-set:
             kind: glossarist:concept-set@1
             description: the Glossarist concept set
+
+  - name: terminology
+    description: >
+      The ISO 10303-2 terminology pipeline — schema manifest generation,
+      Glossarist v3 concept extraction, register generation, translation
+      overlay, URN artifact resolution, GCR archive packaging and the
+      dataset / term-reference gates (#78, #79).
+    methods:
+      generate-schemas:
+        description: >
+          Generate an EXPRESS schema manifest from a Metanorma site
+          manifest: collection manifests, their sibling schemas.yaml
+          files, paths relative to the output manifest, optional path
+          exclusions (e.g. '*_lf.exp').
+        input:
+          site_manifest:
+            kind: file:yaml
+            description: the Metanorma site manifest
+        output:
+          schema_manifest:
+            kind: express:schema-manifest@1
+            description: the generated EXPRESS schema manifest
+        args:
+          exclude_paths:
+            type: string
+            description: exclude schema paths matching this pattern ('*' wildcard)
+          out:
+            type: path
+            description: output schema manifest path (default <step_dir>/schemas.yaml)
+      extract-terms:
+        description: >
+          Extract every EXPRESS declaration into Glossarist v3 concept
+          documents (definitions with URN xrefs, notes from remarks,
+          domain/section classification, provenance, UUIDv5, edition and
+          linked language localizations).
+        input:
+          manifest:
+            kind: [express:schema-manifest@1, file:yaml]
+            description: the EXPRESS schema manifest
+        output:
+          concepts:
+            kind: glossarist:concept-dataset@3
+            description: the Glossarist v3 concept dataset directory
+        args:
+          urn:
+            type: string
+            description: dataset URN base (e.g. urn:iso:std:iso:10303:-2:ed-1:en)
+          language_code:
+            type: string
+            default: eng
+            description: primary language code
+          language_codes:
+            type: string
+            collection: true
+            description: additional linked localization languages
+          profile:
+            type: string
+            default: iso10303
+            description: schema profile (iso10303 | generic | ifc)
+          edition:
+            type: integer
+            description: owning edition recorded on each concept
+          out:
+            type: path
+            description: output concepts directory (default <step_dir>/concepts)
+      generate-register:
+        description: >
+          Generate the hierarchical register.yaml (Glossarist
+          DatasetRegister) from the schema manifest, in the profile's
+          category order (resources before modules).
+        input:
+          manifest:
+            kind: [express:schema-manifest@1, file:yaml]
+            description: the EXPRESS schema manifest
+        output:
+          register:
+            kind: glossarist:dataset-register@3
+            description: the generated dataset register
+        args:
+          urn:
+            type: string
+            description: URN prefix for the dataset (wildcard allowed)
+          id:
+            type: string
+            description: dataset identifier
+          ref:
+            type: string
+            description: human-readable reference label
+          language_code:
+            type: string
+            default: eng
+            description: language for section names
+          owner:
+            type: string
+            description: owner of the dataset
+          profile:
+            type: string
+            default: iso10303
+            description: schema profile (iso10303 | generic | ifc)
+          year:
+            type: integer
+            description: edition year for the register
+          supersedes:
+            type: string
+            description: URN/ref of the superseded edition
+          edition:
+            type: integer
+            description: edition number (tagged as edition:N)
+          out:
+            type: path
+            description: output directory for register.yaml (default <step_dir>)
+      ingest-translations:
+        description: >
+          Overlay translated localized-concept entries onto a concept
+          dataset keyed by concept_id or localized UUID: entry fields win,
+          omitted fields keep the source-language content, a new language
+          gets the UUIDv5 localization id.
+        input:
+          concepts:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3]
+            description: the concept dataset directory
+          translations:
+            kind: file:yaml
+            description: the translations YAML file
+        output:
+          concepts:
+            kind: glossarist:concept-dataset@3
+            description: the updated concept dataset directory
+        args:
+          out:
+            type: path
+            description: write updated concepts here (default update in place)
+      resolve:
+        description: >
+          Resolve tech: schema/element URNs, term: concept URNs and the
+          dataset URN to canonical JSON plus static HTML artifacts at
+          URN-derived paths.
+        input:
+          manifest:
+            kind: [express:schema-manifest@1, file:yaml]
+            description: the EXPRESS schema manifest
+          concepts:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3]
+            optional: true
+            description: the concept dataset directory
+          register:
+            kind: [glossarist:dataset-register@3, file:yaml]
+            optional: true
+            description: the dataset register.yaml
+        output:
+          artifacts:
+            kind: glossarist:urn-artifact-set@1
+            description: the resolved URN artifact tree
+        args:
+          urn:
+            type: string
+            description: corpus URN base (defaults to the register URN)
+          out:
+            type: path
+            description: artifact output directory (default <step_dir>)
+      package-gcr:
+        description: >
+          Package the concept dataset into a GCR archive (metadata.yaml,
+          register.yaml, concepts/ in the browser's canonical flat
+          format), byte-reproducible for a pinned created_at.
+        input:
+          concepts:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3]
+            description: the concept dataset directory
+          register:
+            kind: [glossarist:dataset-register@3, file:yaml]
+            description: the dataset register.yaml
+        output:
+          archive:
+            kind: glossarist:gcr-archive@1
+            description: the GCR archive files
+        args:
+          shortname:
+            type: string
+            description: dataset id
+          version:
+            type: string
+            description: semver of this dataset release
+          title:
+            type: string
+            description: human-readable dataset title
+          description:
+            type: string
+            description: dataset description
+          created_at:
+            type: string
+            description: package timestamp (ISO 8601); pin for reproducible archives
+          out:
+            type: path
+            description: output directory for the .gcr archives (default <step_dir>)
+      dataset-gate:
+        description: >
+          The derived dataset is never committed: fail when any dataset
+          path is tracked by git (staged or committed).
+        input:
+          dataset:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3, file:yaml]
+            optional: true
+            description: the dataset directory (or pass args paths)
+        output:
+          report:
+            kind: glossarist:terminology-gate@1
+            description: the dataset gate report
+        args:
+          paths:
+            type: path
+            collection: true
+            description: dataset paths to check (default the dataset model's root)
+          repo_root:
+            type: path
+            description: repository root (default the workspace sample)
+          out:
+            type: path
+            description: path of the gate report JSON (default <step_dir>/gate_report.json)
+      term-reference-gate:
+        description: >
+          STANDOC_27 term-reference integrity over the compile log:
+          unresolved term references counted from the log, baseline 1,
+          gate > 100 fails.
+        input:
+          log:
+            kind: [file:text]
+            description: the metanorma compile log
+        output:
+          report:
+            kind: glossarist:terminology-gate@1
+            description: the term-reference gate report
+        args:
+          baseline:
+            type: integer
+            default: 1
+            description: baseline unresolved term references (informational)
+          max:
+            type: integer
+            default: 100
+            description: fail when unresolved term references exceed this gate
+          out:
+            type: path
+            description: path of the gate report JSON (default <step_dir>/gate_report.json)
 
   - name: plantuml
     description: PlantUML diagram source → rendered diagram.
@@ -1009,11 +1253,11 @@
           Write the input file model's file at the destination as it is.
         input:
           model:
-            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1]
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
             description: "the file or directory model to write"
         output:
           artifact:
-            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1]
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
             description: the written file or directory model at the destination
         args:
           destination:

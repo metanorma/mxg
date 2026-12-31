@@ -1,0 +1,7 @@
+---
+metanorma:
+  source:
+    files:
+      - collection.yml
+  collection:
+    name: "Example site"

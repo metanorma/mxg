@@ -1,0 +1,13 @@
+---
+manifest:
+  level: collection
+  docref:
+    - level: document
+      docref:
+        - fileref: document.adoc
+          identifier: part41
+    - level: attachments
+      docref:
+        - fileref: ../../schemas/widgets/widget_schema.exp
+          identifier: widget_schema.exp
+          attachment: true

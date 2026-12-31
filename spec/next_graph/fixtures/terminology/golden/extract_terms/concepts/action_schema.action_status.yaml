@@ -1,0 +1,38 @@
+---
+data:
+  identifier: action_schema.action_status
+  localized_concepts:
+    eng: 04c1acea-f5ce-59d6-b7d8-fd21d1be821e
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: 7e542c2c-6b17-51ae-86d6-d80dafac669b
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity
+      data type}} that represents the action status {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes:
+  - content: An **action_status** is the association of a status with an {{urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.executed_action,executed_action}}.
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.action_status
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: action_status
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: 04c1acea-f5ce-59d6-b7d8-fd21d1be821e

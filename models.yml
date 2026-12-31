@@ -123,6 +123,13 @@ kinds:
   description: PNG image file model (.png)
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
   mime: image/png
+- kind: file:text
+  namespace: file
+  name: text
+  category: file-model
+  description: Plain text file model — a text file (.txt, compile log)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/plain
 - kind: file:metanorma+adoc
   namespace: file
   name: metanorma+adoc
@@ -1269,6 +1276,44 @@ kinds:
   category: glossarist-model
   description: Glossarist concept set (glossarist-load output)
   defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: glossarist:concept-dataset@3
+  namespace: glossarist
+  name: concept-dataset
+  version: '3'
+  category: glossarist-model
+  description: Glossarist v3 concept dataset directory — concept documents keyed by
+    identifier (TermExtractor output)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/term_extractor.rb'
+- kind: glossarist:dataset-register@3
+  namespace: glossarist
+  name: dataset-register
+  version: '3'
+  category: glossarist-model
+  description: Glossarist v3 dataset register (Glossarist::DatasetRegister — register.yaml)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/register_manifest_generator.rb'
+- kind: glossarist:gcr-archive@1
+  namespace: glossarist
+  name: gcr-archive
+  version: '1'
+  category: glossarist-model
+  description: GCR archive package (metadata.yaml, register.yaml, concepts/)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/gcr_package.rb'
+- kind: glossarist:urn-artifact-set@1
+  namespace: glossarist
+  name: urn-artifact-set
+  version: '1'
+  category: glossarist-model
+  description: Resolved URN artifact tree — canonical JSON plus static HTML at URN-derived
+    paths
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/urn_resolver.rb'
+- kind: glossarist:terminology-gate@1
+  namespace: glossarist
+  name: terminology-gate
+  version: '1'
+  category: glossarist-model
+  description: Terminology gate report (dataset-never-committed, STANDOC_27 term-reference
+    integrity)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/gate_report.rb'
 - kind: glossarist:managed-concept@2
   namespace: glossarist
   name: managed-concept

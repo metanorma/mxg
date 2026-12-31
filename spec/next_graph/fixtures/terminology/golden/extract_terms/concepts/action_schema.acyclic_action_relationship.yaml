@@ -1,0 +1,39 @@
+---
+data:
+  identifier: action_schema.acyclic_action_relationship
+  localized_concepts:
+    eng: 6cb25415-814e-5ea4-9469-7aec0164130c
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: 00a5df13-19bf-58f7-b573-a0b332b0b294
+schema_version: v3
+---
+data:
+  definition:
+  - content: Function that represents the acyclic action relationship.
+  examples: []
+  notes:
+  - content: The **acyclic_action_relationship** function determines whether the graph
+      of instances of the entity data type {{urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.action,action}}
+      that contains relation as one of its links contains a cycle.
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.acyclic_action_relationship
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: acyclic_action_relationship
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: 6cb25415-814e-5ea4-9469-7aec0164130c

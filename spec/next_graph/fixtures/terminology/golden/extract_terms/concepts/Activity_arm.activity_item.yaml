@@ -1,0 +1,36 @@
+---
+data:
+  identifier: Activity_arm.activity_item
+  localized_concepts:
+    eng: faf1a1d7-2dc2-58d8-abed-a79c9c301139
+  domains:
+  - concept_id: section-Activity_arm
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm
+    ref_type: section
+id: c85cb552-1d4f-5017-ba0d-3b497d441833
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the activity item.
+  examples: []
+  notes: []
+  sources:
+  - id: Activity_arm
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm
+        version: '3'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm.activity_item
+        version: '3'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: activity_item
+  domain: 'application module: Activity_arm'
+  language_code: eng
+  annotations: []
+id: faf1a1d7-2dc2-58d8-abed-a79c9c301139
