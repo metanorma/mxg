@@ -167,6 +167,27 @@ RSpec.describe NextGraph::MetanormaCompileDocuments::SourceSelection do
     expect(File.exist?(File.join(step_dir, "doc/main.adoc"))).to be(false)
   end
 
+  it "never serializes an in-tree include even when the model serialization would be lossy" do
+    main = write("doc/main.adoc", "= Demo\n\ninclude::parts/a.adoc[]\n")
+    write("doc/parts/a.adoc", "== Section A\n\nBody.\n")
+    document = Ceradoc::CoreModel::DocumentElement.new(
+      title: "Demo", attributes: nil,
+      children: [
+        Ceradoc::CoreModel::SectionElement.new(
+          id: "a", title: "Line\n== Injected", level: 1, children: [],
+          attributes: nil,
+        ),
+      ],
+    )
+    child = child_model(id: "doc", path: main, document: document)
+
+    selected = selection(child: child, base_dir: File.join(dir, "doc"))
+    expect(selected.fidelity_report).not_to be_lossless
+    expect(selected.prepare).to eq(main)
+    expect(selected.serialized?).to be(false)
+    expect(File.exist?(step_dir)).to be(false)
+  end
+
   it "compiles the original source when the path is not a ceradoc document model" do
     main = write("doc/main.adoc", "= Demo\n\ninclude::../shared/b.adoc[]\n")
     child = NextGraph::GraphModel.new(

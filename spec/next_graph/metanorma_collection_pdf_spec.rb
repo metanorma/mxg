@@ -70,6 +70,30 @@ RSpec.describe NextGraph::MetanormaCollectionPdf do
     )
   end
 
+  it "resolves a taste package pdf profile through its resolved PdfProfile path" do
+    configuration = write("pdfa.yaml", <<~YAML)
+      schema_version: "1"
+      collection: pdfa
+      edition: current
+      profiles:
+        - name: pdfa-pdf
+          kind: pdf
+          source: metanorma-taste
+          options:
+            taste: pdfa
+            file: data/pdfa/pdfa.xsl
+      outputs:
+        - name: pdf
+          kind: pdf
+          profile: pdfa-pdf
+          destination: build/pdf
+    YAML
+    expect { action(configuration: configuration).call }.to raise_error(
+      NextGraph::GraphActionError,
+      /metanorma\.collection-pdf: no presentation XML among the html sets/
+    )
+  end
+
   it "resolves a local pdf profile stylesheet, then reports missing presentation XML" do
     write("style.xsl", <<~XSL)
       <?xml version="1.0"?>
@@ -96,5 +120,52 @@ RSpec.describe NextGraph::MetanormaCollectionPdf do
       NextGraph::GraphActionError,
       /metanorma\.collection-pdf: no presentation XML among the html sets/
     )
+  end
+
+  it "selects per-document PDFs for a flat collection's per-entry layout and the envelope for opt-in layouts" do
+    configuration = Metanorma::Document::Collection::RenderingConfiguration.new(
+      layouts: [
+        Metanorma::Document::Collection::OutputLayout.new(
+          name: "per-document", strategy: "one-entry-per-file",
+          path_template: "{slug}.pdf"
+        ),
+        Metanorma::Document::Collection::OutputLayout.new(
+          name: "per-route", strategy: "one-entry-per-route",
+          path_template: "{slug}.pdf"
+        ),
+        Metanorma::Document::Collection::OutputLayout.new(
+          name: "envelope", strategy: "single-publication",
+          path_template: "{root}.pdf"
+        ),
+        Metanorma::Document::Collection::OutputLayout.new(
+          name: "grouped", strategy: "grouped", group_by: "part",
+          path_template: "{group}.pdf"
+        ),
+      ],
+      outputs: [
+        Metanorma::Document::Collection::OutputConfig.new(
+          name: "pdf-documents", kind: "pdf", view: "pages",
+          layout: "per-document", destination: "build/pdf"
+        ),
+        Metanorma::Document::Collection::OutputConfig.new(
+          name: "pdf-routes", kind: "pdf", view: "pages",
+          layout: "per-route", destination: "build/pdf"
+        ),
+        Metanorma::Document::Collection::OutputConfig.new(
+          name: "pdf-envelope", kind: "pdf", view: "pages",
+          layout: "envelope", destination: "build/pdf"
+        ),
+        Metanorma::Document::Collection::OutputConfig.new(
+          name: "pdf-grouped", kind: "pdf", view: "pages",
+          layout: "grouped", destination: "build/pdf"
+        ),
+      ],
+    )
+    policy = described_class
+    expect(policy.per_entry_layout?(configuration, "pdf-documents")).to eq(true)
+    expect(policy.per_entry_layout?(configuration, "pdf-routes")).to eq(true)
+    expect(policy.per_entry_layout?(configuration, "pdf-envelope")).to eq(false)
+    expect(policy.per_entry_layout?(configuration, "pdf-grouped")).to eq(false)
+    expect(policy.per_entry_layout?(configuration, "missing")).to be_nil
   end
 end

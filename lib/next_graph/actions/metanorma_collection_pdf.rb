@@ -108,10 +108,14 @@ module NextGraph
     # the output's layout strategy: per-entry layouts deliver one PDF per
     # document; single-publication and grouped layouts deliver the composed
     # whole-publication envelope.
-    def per_entry_layout?(configuration, name)
+    def self.per_entry_layout?(configuration, name)
       output = configuration.output(name)
       layout = output && configuration.layout(output.layout)
       layout && PER_ENTRY_STRATEGIES.include?(layout.strategy.to_s)
+    end
+
+    def per_entry_layout?(configuration, name)
+      self.class.per_entry_layout?(configuration, name)
     end
 
     def render_route(route:, model:, xmls:, flavors:, base_dirs:, bibdata:,

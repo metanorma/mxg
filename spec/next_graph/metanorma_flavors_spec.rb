@@ -144,4 +144,37 @@ RSpec.describe NextGraph::MetanormaFlavors do
     expect(described_class.find_package("standoc", loader: loader)).to be_nil
     expect(described_class.find_package("", loader: loader)).to be_nil
   end
+
+  it "resolves the PDFA taste profiles from the configuration without diagnostics" do
+    configuration = configuration_class.new(
+      profiles: [
+        profile_class.new(
+          name: "pdfa-site", kind: "site", source: "metanorma-taste",
+          options: { "taste" => "pdfa", "file" => "data/pdfa/site.yaml" }
+        ),
+        profile_class.new(
+          name: "pdfa-theme", kind: "theme", source: "metanorma-taste",
+          options: { "taste" => "pdfa", "file" => "data/pdfa/theme.yaml" }
+        ),
+        profile_class.new(
+          name: "pdfa-pdf", kind: "pdf", source: "metanorma-taste",
+          options: { "taste" => "pdfa", "file" => "data/pdfa/pdfa.xsl" }
+        ),
+      ],
+    )
+    described_class.load_profiles(configuration)
+    resolver = Metanorma::Document::Collection::ProfileResolver.new(
+      configuration: configuration, root: Dir.pwd
+    )
+    resolutions = configuration.profiles.to_h do |profile|
+      [profile.name, resolver.resolve(profile)]
+    end
+
+    expect(resolutions.values).to all(be_valid)
+    expect(resolutions.values.flat_map(&:errors)).to be_empty
+    expect(resolutions["pdfa-site"].site_profile).not_to be_nil
+    expect(resolutions["pdfa-theme"].theme_profile).not_to be_nil
+    expect(resolutions["pdfa-pdf"].pdf_profile.path)
+      .to end_with("/data/pdfa/pdfa.xsl")
+  end
 end
