@@ -177,7 +177,10 @@ module NextGraph
     # silently empty, so it is reported as a failing diagnostic subject.
     # Entries that are ancestors of other entries (aggregate/hub pages) are
     # excluded: they carry navigation, not a payload fragment.
-    def fragment_entries_without_content(model)
+    # +keys+ (a sliced build's payload keys, #70) restricts the check to the
+    # entries this shard owns: the other members' entries carry no content
+    # by design in a slice.
+    def fragment_entries_without_content(model, keys: nil)
       entries = Array(model&.view_entries)
       aggregates = entries.each_with_object({}) do |entry, set|
         Array(entry.ancestors).each { |id| set[id.to_s] = true }
@@ -185,6 +188,7 @@ module NextGraph
       entries.select do |entry|
         FRAGMENT_ENTRY_KINDS.include?(entry.node_type.to_s) &&
           entry.content.nil? &&
+          (keys.nil? || keys.include?(entry.payload_key.to_s)) &&
           !aggregates[entry.id.to_s]
       end
     end
@@ -241,16 +245,22 @@ module NextGraph
     # XML is read only as a fallback (a cache-rehydrated child, or a leaf
     # with no carried model), and the leaf's base directory is the asset root
     # when the XML is absent.
-    def leaf_payloads(payload: nil)
+    # +keys+ (a sliced build's payload keys, #70) selects only the leaf
+    # payloads this shard owns, so the other members' presentation models
+    # are neither read nor parsed by this shard.
+    def leaf_payloads(payload: nil, keys: nil)
       grain = payload.to_s
       payloads = {}
       roots = {}
       leaf_children.each do |child|
         ref = child.attributes["source_id"].to_s
+        next if keys && !keys.include?(ref)
+        next if ref.empty?
+
         xml = child.attributes["presentation_xml"].to_s
         xml_path = !xml.empty? && File.file?(xml) ? xml : nil
         model = compiled_model(child)
-        next if ref.empty? || (model.nil? && xml_path.nil?)
+        next if model.nil? && xml_path.nil?
 
         model ||= document_model(xml_path, flavor: child.attributes["flavor"].to_s)
         payloads[ref] = grain == "sections" ? sections_model(model) : model

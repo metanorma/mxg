@@ -173,6 +173,8 @@ module NextGraph
                                   desc: "stage only the single member whose id or target contains this slug (e.g. iso-10303-104) and skip reinflate (requires --staged)"
     option :staged_shard_exclude, type: :string,
                                   desc: "comma-separated member slugs dropped from this shard's selection (requires --staged-shard)"
+    option :staged_reinflate_shard, type: :string,
+                                    desc: "reinflate only this slice of the collection as INDEX/TOTAL (e.g. 2/4): stages everything (warm store = skips) and writes this shard's slice of the site so parallel reinflate jobs assemble one site (requires --staged)"
     def build(*configs)
       paths = expand_paths(configs)
       format = report_format(options[:format])
@@ -561,6 +563,7 @@ module NextGraph
           shard: options[:staged_shard],
           isolate: options[:staged_shard_isolate],
           exclude: options[:staged_shard_exclude],
+          reinflate_shard: options[:staged_reinflate_shard],
         )
       end
 

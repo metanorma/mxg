@@ -212,7 +212,7 @@ module NextGraph
       inputs = process.input.map do |port, refs|
         ref_list(refs).map { |ref| [port.to_s, ref.to_s, @node_keys[ref.to_s]] }
       end
-      GraphCanonical.digest(
+      data = {
         "cache" => GraphCache::SCHEMA_VERSION,
         "engine" => engine_key,
         "kind" => node.kind.to_s,
@@ -222,7 +222,18 @@ module NextGraph
         "args" => GraphCanonical.value(process.args),
         "output" => process.output.to_s,
         "inputs" => inputs,
-      )
+      }
+      variant = variant_key(process)
+      data["variant"] = GraphCanonical.value(variant) unless variant.nil?
+      GraphCanonical.digest(data)
+    end
+
+    # the action's build-invocation cache variant: nil for the default key;
+    # a sliced site build carries its [index, total] slice so a shard's
+    # output never aliases the full site's cache entry (#70)
+    def variant_key(process)
+      action = process.method.action
+      action ? action.cache_variant(@workspace) : nil
     end
 
     def ref_list(refs)

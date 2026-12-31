@@ -12,6 +12,12 @@ module NextGraph
 
     method_name "collection-site"
 
+    # a sliced (reinflate-shard) build writes one shard of the site, not the
+    # whole site: the cache key carries the [index, total] slice
+    def self.cache_variant(workspace)
+      workspace&.reinflate_slice
+    end
+
     def call
       require_metanorma!
 
@@ -19,12 +25,31 @@ module NextGraph
       load_profile_flavors!(configuration)
       apply_alias_redirects!(inputs["graph"], configuration)
       name = process.args.fetch("output")
-      payloads, roots = leaf_payloads(payload: process.args["payload"])
-      raise GraphActionError, "metanorma.collection-site: no leaf document among the html sets" if payloads.empty?
+      slice = workspace.reinflate_slice
+      kind = configuration.outputs.find { |item| item.name.to_s == name.to_s }&.kind.to_s
+      if !slice.nil? && kind != "site-static"
+        raise GraphActionError,
+              "metanorma.collection-site: a staged reinflate shard renders " \
+              "site-static outputs only (output #{name.inspect} is #{kind})"
+      end
+      keys = slice_payload_keys(slice)
+      payloads, roots = leaf_payloads(payload: process.args["payload"], keys: keys)
+      if slice.nil? && payloads.empty?
+        raise GraphActionError, "metanorma.collection-site: no leaf document among the html sets"
+      end
 
       nav = process.args["nav"]
+      builder_options = { payloads: payloads, payload_roots: roots }
+      serializer_options = {}
+      unless slice.nil?
+        builder_options[:slice_payloads] = keys
+        serializer_options[:slice] = {
+          index: slice[0], total: slice[1], payload_keys: keys,
+        }
+      end
       result = pipeline(inputs.fetch("graph"), configuration,
-                        builder_options: { payloads: payloads, payload_roots: roots })
+                        builder_options: builder_options,
+                        serializer_options: serializer_options)
                        .build(output: name, destination_root: step_dir,
                               write: nav.nil?)
       report_unresolved_links(result)
@@ -37,7 +62,7 @@ module NextGraph
       end
 
       root = File.expand_path(output_destination(configuration, name), step_dir)
-      missing = fragment_entries_without_content(model)
+      missing = fragment_entries_without_content(model, keys: keys)
       unless missing.empty?
         raise GraphActionError, "metanorma.collection-site #{name.inspect}: " \
                                 "#{missing.size} clause/section page(s) have no content " \
@@ -82,6 +107,23 @@ module NextGraph
       GraphModel.new(id: result_id, kind: result_kind,
                      path: root, root: root, emission: emission,
                      provenance: provenance)
+    end
+
+    private
+
+    # The payload keys this reinflate shard owns: every total-th leaf
+    # payload from the slice index, in collection leaf order (the same
+    # positional split the staged reinflate selection uses).
+    def slice_payload_keys(slice)
+      return nil if slice.nil?
+
+      index, total = slice
+      leaf_children.each_with_index.filter_map do |child, position|
+        next unless (position % total) == index
+
+        ref = child.attributes["source_id"].to_s
+        ref unless ref.empty?
+      end
     end
   end
 end

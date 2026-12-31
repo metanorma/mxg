@@ -24,6 +24,15 @@ module NextGraph
         @cache_content_omission = omit unless omit.nil?
         @cache_content_omission == true
       end
+
+      # A build-invocation variant the action's output depends on outside
+      # the process args and inputs (a sliced site build writes one shard
+      # of the site, not the whole site): the executor folds the variant
+      # into the process cache key so a sliced output never aliases the
+      # full output. nil means the default key.
+      def cache_variant(_workspace)
+        nil
+      end
     end
 
     attr_reader :process, :inputs, :workspace

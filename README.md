@@ -1164,7 +1164,8 @@ alone).
 
 **Staged collection build (#70)** (`staged_build.rb`; `mxg build CONFIG
 --staged [--staged-workers N] [--staged-batch-size N] [--staged-shard
-I/T] [--staged-shard-isolate SLUG] [--staged-shard-exclude S1,S2]`). A
+I/T] [--staged-shard-isolate SLUG] [--staged-shard-exclude S1,S2]
+[--staged-reinflate-shard I/T]`). A
 memory-bounded build for large collections: the collection members of the
 requested site target (the expansion's html port, mapped back to the
 configured member ids) render in child processes — one batch of members
@@ -1178,7 +1179,16 @@ stages one LPT-balanced bin of the members (sorted heaviest source document
 first, dealt onto the lightest bin) and skips reinflation, so disjoint
 shards render concurrently into the shared cache; `--staged-shard-isolate
 SLUG` stages only the matching member for a run of its own, and
-`--staged-shard-exclude S1,S2` drops slugs from a shard's bin. Child step
+`--staged-shard-exclude S1,S2` drops slugs from a shard's bin.
+`--staged-reinflate-shard I/T` stages everything (warm skips) and reinflates
+only this positional slice of the collection: the collection-site action
+loads just the slice's leaf payloads, builds the site model for the slice
+(`slice_payloads`) and streams only the slice's routes and per-member
+assets plus the shard-identical global files into the destination
+(`serializer_options[:slice]`), so several reinflate jobs assemble one
+static site; the sliced step's cache key carries the slice (`cache_variant`)
+so a shard's output never aliases the full site, and the stale-output GC
+leaves the shared destination alone. Child step
 records (real compile duration and memory) replace the parent's cache-hit
 rows in `build/report.json`, so per-step memory/time stays reported. The
 child worker (`StagedBuild::Worker`) runs the executor only: the parent

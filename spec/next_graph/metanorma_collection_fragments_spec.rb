@@ -159,7 +159,7 @@ RSpec.describe "collection site fragment payload pages" do
     )
   end
 
-  def run_site(output:, configuration:, graph:, children:)
+  def run_site(output:, configuration:, graph:, children:, slice: nil)
     inputs = NextGraph::GraphPortValues.new([
       ["configuration",
        NextGraph::GraphModel.new(id: "config", path: configuration)],
@@ -171,6 +171,7 @@ RSpec.describe "collection site fragment payload pages" do
     workspace = NextGraph::GraphWorkspace.new(
       sample: dir, source_root: dir, out_root: dir
     )
+    workspace.reinflate_slice = slice unless slice.nil?
     NextGraph::MetanormaCollectionSite.new(
       site_process(output), inputs, workspace
     ).call
@@ -699,6 +700,57 @@ RSpec.describe "collection site fragment payload pages" do
       expect(File.read(part_page)).to include('id="ext_ref"')
       expect(static_page_files(static_root))
         .to eq(bundle["routes"].map { |route| route["path"].delete_prefix("/") }.sort)
+    end
+
+    it "renders one reinflate shard slice of the static site and the slices union to the full site" do
+      leaves = [[41, xml_41], [42, xml_42]].map do |number, xml|
+        compiled_leaf(source_id: "part-#{number}/document", xml_path: xml,
+                      model: parsed_presentation(xml))
+      end
+      full = run_site(output: "site_static", configuration: configuration,
+                      graph: graph, children: leaves)
+      routes = full.emission["routes"]
+      page41 = routes.find { |route| route["entry_ids"].include?("part-41-en-clause-s1") }["file_path"]
+      page42 = routes.find { |route| route["entry_ids"].include?("part-42-en-clause-s1") }["file_path"]
+      full_files = static_page_files(full.path)
+      expect(File.file?(File.join(full.path, "assets/site.css"))).to be(true)
+      FileUtils.rm_rf(File.join(dir, "build", "targets", "site"))
+
+      shard0 = run_site(output: "site_static", configuration: configuration,
+                        graph: graph, children: leaves, slice: [0, 2])
+      root = shard0.path
+      expect(File.file?(File.join(root, page41))).to be(true)
+      expect(File.file?(File.join(root, page42))).to be(false)
+      expect(File.file?(File.join(root, "assets/site.css"))).to be(true)
+      expect(File.read(File.join(root, page41))).to include("Part 42")
+
+      shard1 = run_site(output: "site_static", configuration: configuration,
+                        graph: graph, children: leaves, slice: [1, 2])
+      expect(shard1.path).to eq(root)
+      expect(File.file?(File.join(root, page42))).to be(true)
+      expect(File.file?(File.join(root, page41))).to be(true)
+      expect(static_page_files(root)).to eq(full_files)
+    end
+
+    it "keys a sliced build apart from the full build and rejects slicing the SPA output" do
+      full_workspace = NextGraph::GraphWorkspace.new(
+        sample: dir, source_root: dir, out_root: dir
+      )
+      sliced_workspace = NextGraph::GraphWorkspace.new(
+        sample: dir, source_root: dir, out_root: dir
+      )
+      sliced_workspace.reinflate_slice = [0, 2]
+      expect(NextGraph::MetanormaCollectionSite.cache_variant(full_workspace)).to be_nil
+      expect(NextGraph::MetanormaCollectionSite.cache_variant(sliced_workspace)).to eq([0, 2])
+
+      leaves = [[41, xml_41], [42, xml_42]].map do |number, xml|
+        compiled_leaf(source_id: "part-#{number}/document", xml_path: xml,
+                      model: parsed_presentation(xml))
+      end
+      expect do
+        run_site(output: "site_spa", configuration: configuration, graph: graph,
+                 children: leaves, slice: [0, 2])
+      end.to raise_error(NextGraph::GraphActionError, /site-static outputs only/)
     end
   end
 

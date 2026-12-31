@@ -131,6 +131,14 @@ RSpec.describe NextGraph::StagedBuild do
       expect { staged.selection(members("m1" => 1, "m2" => 2)) }
         .to raise_error(NextGraph::GraphConfigError, /matched no member/)
     end
+
+    it "parses the reinflate shard ratio without skipping reinflation" do
+      staged = described_class.new(reinflate_shard: "1/4")
+      expect(staged.reinflate_shard).to eq([1, 4])
+      expect(staged.skip_reinflate?).to be(false)
+      expect { described_class.new(reinflate_shard: "4/4") }
+        .to raise_error(NextGraph::GraphConfigError, /INDEX\/TOTAL/)
+    end
   end
 
   describe "#selection" do

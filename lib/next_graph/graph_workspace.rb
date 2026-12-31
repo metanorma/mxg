@@ -10,11 +10,18 @@ module NextGraph
   class GraphWorkspace
     attr_reader :sample, :source_root, :out_root, :work
 
+    # a staged reinflate shard ([index, total]) for the site steps of this
+    # build: the collection-site action renders only this shard's member
+    # payloads and writes only its slice of the site, so disjoint shards
+    # can assemble one site concurrently (#70). nil for a full build.
+    attr_accessor :reinflate_slice
+
     def initialize(sample:, source_root:, out_root:)
       @sample = sample
       @source_root = source_root
       @out_root = out_root
       @work = File.join(sample, "build")
+      @reinflate_slice = nil
     end
 
     # the work directory of a produced target (created on demand)
