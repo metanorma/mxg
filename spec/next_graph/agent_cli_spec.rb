@@ -386,6 +386,42 @@ RSpec.describe "agent CLI operations (#46)" do
       end
     end
 
+    it "runs validate and formula evaluate structured requests" do
+      Dir.mktmpdir("mxg-agent") do |dir|
+        validate_path = write(dir, "validate.json", JSON.generate(
+          "schema_version" => "1",
+          "operation" => "validate",
+          "graph" => snapshot.to_hash,
+        ))
+        validated, validate_error = run_json("agent", validate_path)
+        expect(validate_error).to be_nil
+        expect(validated["operation"]).to eq("validate")
+        expect(validated["status"]).to eq("ok")
+
+        formula_path = write(dir, "formula.json", JSON.generate(
+          "schema_version" => "1",
+          "operation" => "evaluate",
+          "formula" => {
+            "id" => "sum",
+            "target" => "s",
+            "type" => "number",
+            "semantic" => {
+              "kind" => "binary", "operator" => "+",
+              "left" => { "kind" => "variable", "name" => "a" },
+              "right" => { "kind" => "variable", "name" => "b" },
+            },
+          },
+          "environment" => { "a" => "1", "b" => "2" },
+        ))
+        evaluated, formula_error = run_json("agent", formula_path)
+        expect(formula_error).to be_nil
+        expect(evaluated["status"]).to eq("ok")
+        expect(evaluated["formula"]["status"]).to eq("evaluated")
+        expect(evaluated["formula"]["value"]["value"]).to eq("3")
+        expect(evaluated["formula"]["value"]["exact"]).to eq(true)
+      end
+    end
+
     it "reports an unknown operation and an invalid request as JSON errors" do
       Dir.mktmpdir("mxg-agent") do |dir|
         graph_path = write(dir, "graph.json", snapshot.to_json)

@@ -51,13 +51,14 @@ module NextGraph
       private
 
       def build_response(status:, nodes: [], changes: [], output_model: nil,
-                         pin: nil, diagnostics: [])
+                         formula: nil, pin: nil, diagnostics: [])
         Response.build(
           operation: self.class::OPERATION,
           status: status,
           nodes: nodes,
           changes: changes,
           output_model: output_model,
+          formula: formula,
           pin: pin,
           diagnostics: Array(diagnostics).map do |diagnostic|
             DiagnosticRecord.from_diagnostic(diagnostic)
@@ -456,7 +457,8 @@ module NextGraph
     # evaluate — evaluate a projection Definition over a snapshot with the
     # shared Projection::Evaluator and return the OutputModel summary (typed
     # entries, emissions, parameters, stages, bindings and lineage) plus the
-    # evaluator diagnostics.
+    # evaluator diagnostics; or evaluate a formula node with instance
+    # bindings through the shared Projection::Formula::Evaluate operation.
     class EvaluateOperation
       include OperationSupport
 
@@ -466,7 +468,10 @@ module NextGraph
         @snapshot = snapshot
       end
 
-      def call(definition:, parameters: {}, profiles: {})
+      def call(definition: nil, parameters: {}, profiles: {},
+               formula: nil, environment: nil, contract: nil)
+        return evaluate_formula(formula, environment, contract) if formula
+
         if @snapshot.nil?
           return build_response(
             status: "error",
@@ -494,6 +499,118 @@ module NextGraph
           output_model: summary,
           diagnostics: result.diagnostics,
         )
+      end
+
+      private
+
+      def evaluate_formula(formula, environment, contract)
+        result = Projection::Formula::Evaluate.call(
+          formula: formula, environment: environment || {},
+          contract: contract,
+        )
+        build_response(
+          status: result.valid? ? "ok" : "error",
+          formula: FormulaEvaluationSummary.from_result(result),
+          diagnostics: result.diagnostics,
+        )
+      end
+    end
+
+    # validate — validate a graph snapshot: required node fields, node
+    # identities unique per address + variant, relations that resolve to
+    # nodes in the snapshot, and node kinds that resolve to registered node
+    # families. Reports typed diagnostics; no nodes are returned.
+    class ValidateOperation
+      include OperationSupport
+
+      OPERATION = "validate"
+
+      def initialize(snapshot)
+        @snapshot = snapshot
+      end
+
+      def call
+        if @snapshot.nil?
+          return build_response(
+            status: "error",
+            diagnostics: [agent_error("validate requires a graph snapshot")],
+          )
+        end
+
+        node_set = NodeSet.new(@snapshot)
+        diagnostics = node_set.diagnostics.dup
+        diagnostics.concat(field_diagnostics)
+        diagnostics.concat(identity_diagnostics)
+        diagnostics.concat(relation_diagnostics)
+        build_response(
+          status: diagnostics.any?(&:error?) ? "error" : "ok",
+          diagnostics: diagnostics,
+        )
+      end
+
+      private
+
+      REQUIRED_FIELDS = %w[id kind address].freeze
+
+      def field_diagnostics
+        Array(@snapshot.nodes).flat_map do |record|
+          REQUIRED_FIELDS.filter_map do |field|
+            next unless record.public_send(field).to_s.strip.empty?
+
+            agent_error(
+              "node #{record.id.inspect} is missing #{field}",
+              code: "mxg:agent/invalid-node",
+              params: { "node" => record.id.to_s, "field" => field },
+              remediation: "each snapshot node needs an id, kind and address",
+            )
+          end
+        end
+      end
+
+      def identity_diagnostics
+        groups = Hash.new { |hash, key| hash[key] = [] }
+        Array(@snapshot.nodes).each do |record|
+          next if record.address.to_s.strip.empty?
+
+          groups[[record.address.to_s, *record.variant_key]] << record
+        end
+        groups.filter_map do |key, records|
+          next if records.size < 2
+
+          address, *variant = key
+          agent_error(
+            "duplicate node identity #{address.inspect} in snapshot",
+            code: "mxg:agent/duplicate-identity",
+            params: {
+              "address" => address,
+              "variant" => variant.reject(&:empty?),
+              "ids" => records.map(&:id),
+            },
+            remediation: "each node address must be unique per variant",
+          )
+        end
+      end
+
+      def relation_diagnostics
+        ids = Array(@snapshot.nodes).each_with_object({}) do |record, map|
+          map[record.id.to_s] = true unless record.id.to_s.empty?
+        end
+        Array(@snapshot.relations).flat_map do |relation|
+          %w[from to].filter_map do |endpoint|
+            target = relation.public_send(endpoint).to_s
+            next if ids.key?(target)
+
+            agent_error(
+              "relation #{relation.type.inspect} references missing node #{target.inspect}",
+              code: "mxg:agent/dangling-relation",
+              params: {
+                "relation" => relation.type.to_s,
+                endpoint => target,
+              },
+              remediation: "relation endpoints must name nodes in the snapshot",
+            )
+          end
+        end
       end
     end
   end

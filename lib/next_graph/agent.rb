@@ -7,7 +7,10 @@ module NextGraph
   #   resolve  — resolve a node by address, id, alias or revision pin
   #   query    — select nodes with a typed projection Query/Predicate
   #   diff     — compare two graph snapshots by stable address + variant
-  #   evaluate — evaluate a projection Definition → OutputModel summary
+  #   evaluate — evaluate a projection Definition → OutputModel summary,
+  #              or a formula node with instance bindings
+  #   validate — validate a graph snapshot's node families, identities,
+  #              required fields and relations
   module Agent
     autoload :GraphSnapshot,       "next_graph/agent/graph_snapshot"
     autoload :NodeRecord,          "next_graph/agent/graph_snapshot"
@@ -22,6 +25,7 @@ module NextGraph
     autoload :OutputModelSummary,  "next_graph/agent/output_model_summary"
     autoload :EmissionSummary,     "next_graph/agent/output_model_summary"
     autoload :RouteSummary,        "next_graph/agent/output_model_summary"
+    autoload :FormulaEvaluationSummary, "next_graph/agent/output_model_summary"
 
     autoload :Request,             "next_graph/agent/protocol"
     autoload :Response,            "next_graph/agent/protocol"
@@ -35,6 +39,7 @@ module NextGraph
     autoload :QueryOperation,      "next_graph/agent/operations"
     autoload :DiffOperation,       "next_graph/agent/operations"
     autoload :EvaluateOperation,   "next_graph/agent/operations"
+    autoload :ValidateOperation,   "next_graph/agent/operations"
 
     autoload :Loader,              "next_graph/agent/loader"
 
@@ -59,7 +64,12 @@ module NextGraph
           definition: request.definition,
           parameters: request.parameters || {},
           profiles: request.profiles || {},
+          formula: request.formula,
+          environment: request.environment,
+          contract: request.contract,
         )
+      when "validate"
+        ValidateOperation.new(request.graph).call
       else
         error_response(
           request.operation.to_s,

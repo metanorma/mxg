@@ -561,6 +561,187 @@ RSpec.describe "agent graph operations (#46)" do
     end
   end
 
+  describe "evaluate formula bindings" do
+    def formula_node(attributes)
+      NextGraph::Projection::Formula::FormulaNode.from_hash(attributes)
+    end
+
+    let(:sum_ratio) do
+      formula_node(
+        "id" => "sum-ratio",
+        "target" => "r",
+        "semantic" => {
+          "kind" => "binary", "operator" => "/",
+          "left" => {
+            "kind" => "binary", "operator" => "+",
+            "left" => { "kind" => "variable", "name" => "a" },
+            "right" => { "kind" => "variable", "name" => "b" },
+          },
+          "right" => { "kind" => "variable", "name" => "c" },
+        },
+        "type" => "number",
+      )
+    end
+
+    it "evaluates a formula node for instance bindings deterministically" do
+      response = execute(
+        operation: "evaluate", formula: sum_ratio,
+        environment: { "a" => "1", "b" => "2", "c" => "3" },
+      )
+      expect(response.status).to eq("ok")
+      expect(response).to be_valid
+      expect(response.formula.status).to eq("evaluated")
+      expect(response.formula.target).to eq("r")
+      expect(response.formula.value.type).to eq("number")
+      expect(response.formula.value.kind).to eq("integer")
+      expect(response.formula.value.value).to eq("1")
+      expect(response.formula.value.exact).to eq(true)
+      expect(response.formula.semantic["kind"]).to eq("binary")
+
+      json = JSON.parse(response.to_json)
+      expect(json["formula"]["value"]["value"]).to eq("1")
+      expect(json["formula"]["status"]).to eq("evaluated")
+      restored = NextGraph::Agent::Response.from_hash(json)
+      expect(restored.formula.value.value).to eq("1")
+      expect(restored.to_hash).to eq(response.to_hash)
+
+      repeated = execute(
+        operation: "evaluate", formula: sum_ratio,
+        environment: { "a" => "1", "b" => "2", "c" => "3" },
+      )
+      expect(repeated.to_json).to eq(response.to_json)
+    end
+
+    it "reports formula diagnostics as an error response" do
+      response = execute(
+        operation: "evaluate",
+        formula: formula_node(
+          "id" => "unbound",
+          "semantic" => { "kind" => "variable", "name" => "missing" },
+        ),
+        environment: {},
+      )
+      expect(response.status).to eq("error")
+      expect(response).not_to be_valid
+      expect(response.formula.status).to eq("error")
+      expect(response.diagnostics.map(&:code))
+        .to include("mxg:formula/unbound-symbol")
+    end
+  end
+
+  describe "validate" do
+    it "validates a well-formed graph snapshot" do
+      response = execute(operation: "validate", graph: snapshot)
+      expect(response.status).to eq("ok")
+      expect(response).to be_valid
+      expect(response.diagnostics).to be_empty
+      expect(response.nodes).to be_empty
+    end
+
+    it "reports duplicates, dangling relations, invalid nodes and unknown families" do
+      original = snapshot.nodes.find { |record| record.id == "part-a-section-100-en" }
+      duplicate = NextGraph::Agent::NodeRecord.from_hash(
+        original.to_hash.merge("id" => "duplicate-section")
+      )
+      invalid = NextGraph::Agent::NodeRecord.new(
+        id: "invalid-node", kind: "", title: "Invalid", address: ""
+      )
+      unknown = NextGraph::Agent::NodeRecord.new(
+        id: "unknown-node", kind: "bogus:thing", title: "Unknown",
+        address: "bogus:thing/unknown-node",
+      )
+      relation = NextGraph::Agent::RelationRecord.new(
+        type: "cites", from: "part-a-section-100-en", to: "ghost"
+      )
+      bad = NextGraph::Agent::GraphSnapshot.new(
+        schema_version: "1", name: "bad",
+        nodes: [original, duplicate, invalid, unknown],
+        relations: [relation],
+      )
+
+      response = execute(operation: "validate", graph: bad)
+      expect(response.status).to eq("error")
+      expect(response).not_to be_valid
+      codes = response.diagnostics.map(&:code)
+      expect(codes).to include(
+        "mxg:agent/duplicate-identity",
+        "mxg:agent/dangling-relation",
+        "mxg:agent/invalid-node",
+      )
+      duplicate_diagnostic = response.diagnostics.find do |diagnostic|
+        diagnostic.code == "mxg:agent/duplicate-identity"
+      end
+      expect(duplicate_diagnostic.params["ids"])
+        .to contain_exactly("part-a-section-100-en", "duplicate-section")
+    end
+
+    it "requires a graph snapshot" do
+      response = execute(operation: "validate")
+      expect(response.status).to eq("error")
+      expect(response.diagnostics.map(&:code))
+        .to include("mxg:agent/invalid-request")
+    end
+  end
+
+  describe "pilot corpus operations" do
+    def pilot_graph
+      NextGraph::Agent::Loader.load_graph(
+        File.join(__dir__, "fixtures", "ts_bindings", "pilot-graph.json")
+      )
+    end
+
+    def pilot_definition
+      NextGraph::Projection::Definition.from_yaml(
+        File.read(File.join(__dir__, "fixtures", "ts_bindings",
+                            "pilot-projection.yml"))
+      )
+    end
+
+    it "runs resolve, query, evaluate and validate over the pilot graph" do
+      graph_snapshot = pilot_graph
+      resolved = execute(operation: "resolve", target: "s4",
+                         graph: graph_snapshot)
+      expect(resolved.status).to eq("resolved")
+      expect(resolved.nodes.first.id).to eq("s4-en-4.10.0")
+      expect(resolved.nodes.first.address).to eq("urn:collection:s4")
+
+      queried = execute(
+        operation: "query",
+        query: NextGraph::Projection::Query.from_hash(
+          "kind" => "section", "edition" => "4.10.0", "locale" => "en"
+        ),
+        graph: graph_snapshot,
+      )
+      expect(queried.status).to eq("ok")
+      expect(queried).to be_valid
+      expect(queried.nodes.map(&:id)).to include("section-100-en")
+
+      evaluated = execute(
+        operation: "evaluate", definition: pilot_definition,
+        graph: graph_snapshot,
+        profiles: {
+          "web" => { "version" => "1", "kind" => "site" },
+          "pdf-profile" => { "version" => "1", "kind" => "pdf" },
+        },
+      )
+      expect(evaluated.status).to eq("ok")
+      expect(evaluated).to be_valid
+      expect(evaluated.output_model.name).to eq("s4-pages")
+      expect(evaluated.output_model.entries.map(&:id))
+        .to eq(["section-100-en"])
+      expect(evaluated.output_model.emissions.map(&:kind))
+        .to eq(%w[site-spa site-static pdf])
+
+      validated = execute(operation: "validate", graph: graph_snapshot)
+      expect(validated.status).to eq("ok")
+      expect(validated).to be_valid
+      document = JSON.parse(validated.to_json)
+      expect(document["operation"]).to eq("validate")
+      expect(document["status"]).to eq("ok")
+      expect(document["diagnostics"] || []).to eq([])
+    end
+  end
+
   describe "the JSON request/response protocol" do
     it "round-trips a Request through its key_value mapping" do
       request = NextGraph::Agent::Request.new(

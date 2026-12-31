@@ -95,11 +95,12 @@ module NextGraph
 
     # The structured request of an agent operation: resolve (target or
     # revision pin), query (typed projection query), diff (before/after
-    # graph snapshots) or evaluate (projection definition + parameter
-    # bindings + profiles over a graph snapshot).
+    # graph snapshots), evaluate (projection definition + parameter
+    # bindings + profiles over a graph snapshot, or a formula node with
+    # instance bindings) or validate (a graph snapshot).
     class Request < Lutaml::Model::Serializable
       SCHEMA_VERSION = "1"
-      OPERATIONS = %w[resolve query diff evaluate].freeze
+      OPERATIONS = %w[resolve query diff evaluate validate].freeze
 
       attribute :schema_version, :string, default: SCHEMA_VERSION
       attribute :operation, :string
@@ -109,6 +110,9 @@ module NextGraph
       attribute :definition, Projection::Definition
       attribute :parameters, :hash
       attribute :profiles, :hash
+      attribute :formula, Projection::Formula::FormulaNode
+      attribute :environment, :hash
+      attribute :contract, Projection::Formula::EvaluationContract
       attribute :graph, GraphSnapshot
       attribute :before_graph, GraphSnapshot
       attribute :after_graph, GraphSnapshot
@@ -122,6 +126,9 @@ module NextGraph
         map "definition", to: :definition
         map "parameters", to: :parameters
         map "profiles", to: :profiles
+        map "formula", to: :formula
+        map "environment", to: :environment
+        map "contract", to: :contract
         map "graph", to: :graph
         map "before", to: :before_graph
         map "after", to: :after_graph
@@ -141,6 +148,7 @@ module NextGraph
       attribute :nodes, NodeView, collection: true, default: -> { [] }
       attribute :changes, Change, collection: true, default: -> { [] }
       attribute :output_model, OutputModelSummary
+      attribute :formula, FormulaEvaluationSummary
       attribute :pin, Projection::RevisionPin
       attribute :diagnostics, DiagnosticRecord, collection: true, default: -> { [] }
 
@@ -151,12 +159,14 @@ module NextGraph
         map "nodes", to: :nodes
         map "changes", to: :changes
         map "output_model", to: :output_model
+        map "formula", to: :formula
         map "pin", to: :pin
         map "diagnostics", to: :diagnostics
       end
 
       def self.build(operation:, status:, nodes: [], changes: [],
-                     output_model: nil, pin: nil, diagnostics: [])
+                     output_model: nil, formula: nil, pin: nil,
+                     diagnostics: [])
         new(
           schema_version: SCHEMA_VERSION,
           operation: operation,
@@ -164,6 +174,7 @@ module NextGraph
           nodes: nodes,
           changes: changes,
           output_model: output_model,
+          formula: formula,
           pin: pin,
           diagnostics: diagnostics,
         )

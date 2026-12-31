@@ -100,5 +100,40 @@ module NextGraph
         )
       end
     end
+    # The typed summary of a formula evaluation result: the evaluation
+    # status, target, canonical FormulaValue and the formula's presentation,
+    # semantic tree and numeric semantics.
+    class FormulaEvaluationSummary < Lutaml::Model::Serializable
+      attribute :status, :string
+      attribute :target, :string
+      attribute :value, Projection::Formula::FormulaValue
+      attribute :formula, :hash
+      attribute :presentation, :hash
+      attribute :semantic, :hash
+      attribute :numeric_semantics, :hash
+
+      key_value do
+        map "status", to: :status
+        map "target", to: :target
+        map "value", to: :value
+        map "formula", to: :formula
+        map "presentation", to: :presentation
+        map "semantic", to: :semantic
+        map "numeric_semantics", to: :numeric_semantics
+      end
+
+      def self.from_result(result)
+        report = result.to_report
+        new(
+          status: report["status"],
+          target: report["target"],
+          value: result.value,
+          formula: report["formula"],
+          presentation: report["presentation"],
+          semantic: report["semantic"],
+          numeric_semantics: report["numeric_semantics"],
+        )
+      end
+    end
   end
 end
