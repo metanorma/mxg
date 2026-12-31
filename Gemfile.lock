@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/metanorma/metanorma-bipm.git
-  revision: 84aba14172d2ee1aef8244bfd0aeb705cee9340d
+  revision: 91d0c314c749588b47920f95d15b7d257efc5394
   branch: feat/mxg-stack
   specs:
     metanorma-bipm (2.9.20)
@@ -16,7 +16,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-bsh.git
-  revision: e6e55d6abc0cb44b9f4d024ba420a163380b2654
+  revision: ae7551a28bb62bea42a29ffe2a7a05597ba4f997
   branch: feat/mxg-stack
   specs:
     metanorma-bsh (0.0.12)
@@ -27,7 +27,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-bsi.git
-  revision: 5ed3740c2fdb30b0f211735d5d84537b64c0cd07
+  revision: f0eb68aeb257cf2d6e9bc6d64cefc5ec7e026538
   branch: feat/mxg-stack
   specs:
     metanorma-bsi (1.8.7)
@@ -37,7 +37,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-cc.git
-  revision: 885d42f205e8a9c281e7b29344f7bc6f1b59a756
+  revision: a6348d157f4e5f163ff9f87107432c6cdee49c88
   branch: feat/mxg-stack
   specs:
     metanorma-cc (2.9.14)
@@ -51,7 +51,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-cie.git
-  revision: 6788f3b336c0c9a2dcdb8b43f9474973a615fa4f
+  revision: 4c85e24816d3d2e32550336d100a31b0bc388ee3
   branch: feat/mxg-stack
   specs:
     metanorma-cie (0.1.7)
@@ -105,7 +105,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-en.git
-  revision: e1d6e6c8a2443c74e4f35501c75d174085b2cb2e
+  revision: 559d22e09cacd0705fc70c662d9ea2fbe774fb19
   branch: feat/mxg-stack
   specs:
     metanorma-en (0.1.2)
@@ -113,7 +113,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-evs.git
-  revision: c261c8bba4fb4ac17c2abf076e294311702a43cc
+  revision: 950f24a1374f7882fa3756b76a36b5a24e3d0f4d
   branch: feat/mxg-stack
   specs:
     metanorma-evs (0.1.15)
@@ -132,7 +132,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-gb.git
-  revision: 23bfb22238e8d227f4a52d82fdece9b8e9efea17
+  revision: b1d309cec55307d7330416f5e42f956a2763a5c4
   branch: feat/mxg-stack
   specs:
     metanorma-gb (1.5.39)
@@ -160,7 +160,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iec.git
-  revision: e738c6ba91766f5799c14374ab30798084ab191a
+  revision: 70ef7c8f08d8f2916f2b1f6d93688ca3df628108
   branch: feat/mxg-stack
   specs:
     metanorma-iec (2.9.17)
@@ -174,7 +174,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ieee.git
-  revision: 8aa366555d32babc5b7b87bf749b0ab414cdb837
+  revision: 2a2b5afadd4734ab52ad4fb7a37eebb053828bb3
   branch: feat/mxg-stack
   specs:
     metanorma-ieee (1.7.19)
@@ -193,7 +193,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ietf.git
-  revision: 9d95c9453bdefeb68cb623d06e5dd7d32cce1319
+  revision: d17a5d2c111673c7b0a27e3453849d26a1467563
   branch: feat/mxg-stack
   specs:
     metanorma-ietf (3.7.36)
@@ -215,7 +215,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iho.git
-  revision: 37c834ca94417ffbaabbf56f77f33f9f80fd0980
+  revision: aa6e3593a20a69189955e05deea0577be37f1f6f
   branch: feat/mxg-stack
   specs:
     metanorma-iho (1.4.24)
@@ -226,7 +226,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iso.git
-  revision: 2d14e6cbdc79f1d5ad3e569de4ffd7350cd4ac85
+  revision: 445d0927684105f6ef98b0fa97908bf708aa1d84
   branch: feat/mxg-stack
   specs:
     metanorma-iso (3.5.76)
@@ -254,7 +254,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-itu.git
-  revision: 96ee2fd69acba932160fc8f3fa61fbd37f4d2d86
+  revision: 9c0466627ec32a41e1b93935cccb7b7abdae466d
   branch: feat/mxg-stack
   specs:
     metanorma-itu (2.9.23)
@@ -284,7 +284,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-jis.git
-  revision: eda359a1fd5aab307e9f86e9810e71830c5f4738
+  revision: aae663a9e64391c5c9d58a5f90f37a47d1333afa
   branch: feat/mxg-stack
   specs:
     metanorma-jis (1.2.19)
@@ -303,7 +303,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-m3aawg.git
-  revision: e3954f869b84dbe9952851abe7016c19a95b44e4
+  revision: 4e1a6881a2cf9422aa9bb92be8d9106bb0eb3deb
   branch: feat/mxg-stack
   specs:
     metanorma-m3aawg (2.2.17)
@@ -319,7 +319,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-nist.git
-  revision: 48d17ddede6f3a6c78417149f08119c272724e1d
+  revision: 9964fa90cb9152ad37b3083193acf2a424997acc
   branch: feat/mxg-stack
   specs:
     metanorma-nist (2.9.17)
@@ -336,17 +336,17 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ogc.git
-  revision: 9b40f8a695c689e673726e167cd8fa5650d20d30
+  revision: 45266b1aee831697897cb0e07e265b2e0765ddfd
   branch: feat/mxg-stack
   specs:
-    metanorma-ogc (2.10.14)
+    metanorma-ogc (2.10.15)
       asciidoctor
       iso-639
       lutaml (~> 0.12.48)
       metanorma (~> 3.6.0)
-      metanorma-iso (>= 3.5.73)
+      metanorma-iso (>= 3.5.75)
       metanorma-plugin-glossarist (~> 0.5)
-      metanorma-plugin-lutaml (~> 0.7, >= 0.7.74)
+      metanorma-plugin-lutaml (~> 0.7, >= 0.7.121)
       metanorma-plugin-openapi (~> 0.1.5)
       metanorma-plugin-plantuml (~> 1.0.0)
       relaton (~> 3.1.30)
@@ -380,7 +380,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-plateau.git
-  revision: c7c26033cbda216659808f8193d98620132251da
+  revision: 9fe7971550b408a46473499e79f5ab59f071707d
   branch: feat/mxg-stack
   specs:
     metanorma-plateau (1.3.16)
@@ -389,7 +389,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ribose.git
-  revision: a52e1e574c6be030d7e203b0d3bfb5cce52f676b
+  revision: f3706f2f7d72a9658e0aa126ef38c6fa6807edcf
   branch: feat/mxg-stack
   specs:
     metanorma-ribose (2.9.11)
@@ -407,7 +407,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-un.git
-  revision: 10ac07d4ecee33f12ba9c8c2104d6f4cd5b93cc6
+  revision: 12b738a7fc1be001046a8259dffcdaf1e2f76199
   branch: feat/mxg-stack
   specs:
     metanorma-un (0.12.36)
@@ -424,7 +424,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: cb6c69410dfcb7e44a23fbf1a6a8ad5052f0ab87
+  revision: 350fac381cbb4f47340c08aef5891aa96c9f1d71
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
@@ -1650,7 +1650,7 @@ CHECKSUMS
   metanorma-jis (1.2.19)
   metanorma-m3aawg (2.2.17)
   metanorma-nist (2.9.17)
-  metanorma-ogc (2.10.14)
+  metanorma-ogc (2.10.15)
   metanorma-oiml (0.1.18)
   metanorma-pdfa (0.1.7)
   metanorma-plateau (1.3.16)
