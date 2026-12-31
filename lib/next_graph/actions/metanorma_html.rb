@@ -2,9 +2,15 @@
 
 module NextGraph
   # metanorma.html — the document model compiled into the Metanorma HTML
-  # document.
+  # document through the ceradoc model front end.
   class MetanormaHtml < GraphProcessAction
     method_name "html"
+
+    # the model front end is the compile identity: a legacy Asciidoctor
+    # cache entry (no variant) can never be reused for a model compile
+    def self.cache_variant(_workspace)
+      "model"
+    end
 
     def call
       load_metanorma!
@@ -28,15 +34,7 @@ module NextGraph
                               provenance: provenance)
       end
       compiler = Metanorma::Compile.new
-      compiler.compile(src,
-                        extension_keys: [:html],
-                        output_dir: dir,
-                        base_dir: base_dir,
-                        novalid: !process.args.fetch("validate") ||
-                          workspace.build_options.no_valid?,
-                        agree_to_terms: true,
-                        continue_without_fonts: true,
-                        **marker_options)
+      compiler.compile(src, **compile_options(out_dir: dir, base_dir: base_dir))
       raise GraphActionError, "metanorma.html failed: #{compiler.errors.inspect}" unless compiler.errors.empty?
 
       raise GraphActionError, "metanorma.html: missing #{html}" unless File.exist?(html)
@@ -44,6 +42,24 @@ module NextGraph
       GraphModel.new(id: result_id, kind: result_kind, path: html,
                      provenance: provenance)
     end
+
+    # Options handed to Metanorma::Compile for the HTML document — always
+    # the model front end. Public so the build-flag contract is spec-able
+    # without compiling.
+    def compile_options(out_dir:, base_dir:)
+      {
+        extension_keys: [:html],
+        frontend: "model",
+        output_dir: out_dir,
+        base_dir: base_dir,
+        novalid: !process.args.fetch("validate") ||
+          workspace.build_options.no_valid?,
+        agree_to_terms: true,
+        continue_without_fonts: true,
+        **marker_options,
+      }
+    end
+    public :compile_options
 
     private
 

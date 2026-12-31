@@ -103,6 +103,23 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
     )
   end
 
+  def html_action(ws, args = {})
+    input = File.join(dir, "html-input.yml")
+    File.write(input, "schema_version: \"1\"\nid: html-flags\ndata_sources: []\n")
+    loader = NextGraph::GraphConfigLoader.new([input])
+    processor = loader.processors["metanorma"]
+    method = processor.method("html")
+    process = NextGraph::GraphProcess.new(
+      id: "html", processor: processor, method: method,
+      input: NextGraph::GraphRecord.from("document" => "document"),
+      args: method.resolve_args(NextGraph::GraphRecord.from(args)),
+      output: "html",
+    )
+    NextGraph::MetanormaHtml.new(
+      process, NextGraph::GraphPortValues.new, ws,
+    )
+  end
+
   def document_child(schema_source: nil, render_required: nil)
     pairs = [["schema_id", "demo"], ["relative_path", "demo/doc_demo.adoc"]]
     pairs << ["schema_source", schema_source] if schema_source
@@ -158,6 +175,52 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
       )
       expect(options[:novalid]).to be(true)
     end
+
+    it "compiles through the ceradoc model front end unconditionally" do
+      options = action(workspace).compile_options(out_dir: dir, base_dir: dir)
+      expect(options[:frontend]).to eq("model")
+      expect(options).not_to have_key(:legacy)
+      expect(NextGraph::BuildOptions.new.respond_to?(:frontend)).to be(false)
+    end
+  end
+
+  describe ".cache_variant" do
+    it "identifies the model front end for compile-documents and metanorma.html" do
+      expect(NextGraph::MetanormaCompileDocuments.cache_variant(nil))
+        .to eq("model")
+      expect(NextGraph::MetanormaCompileDocuments.cache_variant(workspace))
+        .to eq("model")
+      expect(NextGraph::MetanormaCompileDocuments.cache_variant(workspace(compile: false)))
+        .to eq("model")
+      expect(NextGraph::MetanormaHtml.cache_variant(workspace)).to eq("model")
+      expect(NextGraph::MetanormaHtml.cache_variant(nil)).to eq("model")
+    end
+  end
+
+  describe "MetanormaHtml compile flags" do
+    it "compiles html through the model front end with validation on" do
+      options = html_action(workspace).compile_options(
+        out_dir: dir, base_dir: dir,
+      )
+      expect(options[:extension_keys]).to eq([:html])
+      expect(options[:frontend]).to eq("model")
+      expect(options[:novalid]).to be(false)
+      expect(options).not_to have_key(:unresolved_eref_markers)
+    end
+
+    it "honors --no-valid, validate: false and --unresolved-eref-markers" do
+      invalid = html_action(workspace(no_valid: true))
+                .compile_options(out_dir: dir, base_dir: dir)
+      expect(invalid[:novalid]).to be(true)
+
+      markers = html_action(workspace(unresolved_eref_markers: true))
+                .compile_options(out_dir: dir, base_dir: dir)
+      expect(markers[:unresolved_eref_markers]).to be(true)
+
+      unflagged = html_action(workspace, "validate" => false)
+                  .compile_options(out_dir: dir, base_dir: dir)
+      expect(unflagged[:novalid]).to be(true)
+    end
   end
 
   describe "#render_key" do
@@ -196,6 +259,37 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
         .not_to eq(base)
       expect(key_for(workspace(no_valid: true), child, documents, adoc))
         .not_to eq(base)
+    end
+
+    it "embeds the model front end in the render key" do
+      adoc = File.join(dir, "doc_demo.adoc")
+      File.write(adoc, "= Demo\n")
+      schema = File.join(dir, "demo.exp")
+      File.write(schema, "SCHEMA demo; END_SCHEMA;\n")
+      child = document_child(schema_source: schema)
+      documents = document_set
+
+      config = lambda do |frontend|
+        NextGraph::GraphCanonical.json(
+          "extensions" => %w[html xml],
+          "frontend" => frontend,
+          "validate" => true,
+          "base_dir" => dir,
+          "no_valid" => false,
+          "unresolved_eref_markers" => false,
+          "template" => nil,
+        )
+      end
+      digest = lambda do |frontend|
+        NextGraph::SchemaRenderKey.digest(
+          adoc: File.binread(adoc), config: config.call(frontend),
+          source: NextGraph::SchemaRenderKey.source_digest(schema),
+        )
+      end
+
+      key = key_for(workspace, child, documents, adoc)
+      expect(key).to eq(digest.call("model"))
+      expect(key).not_to eq(digest.call("legacy"))
     end
   end
 

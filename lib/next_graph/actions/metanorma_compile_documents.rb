@@ -40,13 +40,14 @@ module NextGraph
                      provenance: provenance)
     end
 
-    # The include tree of an AsciiDoc source, resolved with Asciidoctor's
-    # rule: a target is relative to the directory of the file that carries
-    # the directive (not the top-level document), and globs expand to their
-    # matches. The tree stays inside the compile's include jail when every
-    # target resolves inside the jail directory (the document directory);
-    # a target with a document attribute reference or a remote URI cannot
-    # be resolved here and counts as outside.
+    # The include tree of an AsciiDoc source, resolved with the AsciiDoc
+    # include rule the ceradoc model front end uses: a target is relative
+    # to the directory of the file that carries the directive (not the
+    # top-level document), and globs expand to their matches. The tree
+    # stays inside the compile's include jail when every target resolves
+    # inside the jail directory (the document directory); a target with a
+    # document attribute reference or a remote URI cannot be resolved here
+    # and counts as outside.
     class IncludeTree
       INCLUDE_DIRECTIVE = /\Ainclude::([^\[]*)\[/.freeze
 
@@ -105,8 +106,8 @@ module NextGraph
 
     # The source a compile step reads for one document. A source whose
     # include:: tree stays inside the compile's include jail (the document
-    # directory) compiles as the ORIGINAL source file — Asciidoctor resolves
-    # those includes itself, what the production
+    # directory) compiles as the ORIGINAL source file — the ceradoc model
+    # front end resolves those includes itself, what the production
     # Metanorma::Document::Collection::SourceCompiler does. Only an include
     # that leaves the jail is resolved through the parsed document model and
     # compiled from its AsciiDoc serialization written beside the outputs,

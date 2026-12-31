@@ -755,13 +755,16 @@ print design); the PDF profile's `stylesheet` option names the XSL
 view + layout + profile + destination (`site_spa`, `site_static`,
 `complete_edition`); `site` carries the base URL and start route.
 
-**Compiling the leaves** (`metanorma.compile-documents`). A source whose
-include tree stays inside the document directory compiles as the original
-file — Asciidoctor resolves those includes itself, as the production
-`SourceCompiler` does — so compile errors of the original are reported as
-such. Only a source whose include tree leaves the document directory (the
-compile's include jail) compiles from the ceradoc-resolved document model
-serialized beside the outputs — and only after the **fidelity gate**:
+**Compiling the leaves** (`metanorma.compile-documents`, `metanorma.html`).
+Both compile exclusively through the ceradoc model front end
+(`Metanorma::Compile` `frontend: "model"`): there is no legacy Asciidoctor
+front end. A source whose include tree stays inside the document directory
+compiles as the original file — the model front end resolves those includes
+itself, as the production `SourceCompiler` does — so compile errors of the
+original are reported as such. Only a source whose include tree leaves the
+document directory (the compile's include jail) compiles from the
+ceradoc-resolved document model serialized beside the outputs — and only
+after the **fidelity gate**:
 parse → serialize → parse must give the same ceradoc document model
 (`Ceradoc::Fidelity`), so the ceradoc#727 losses (tables, block titles,
 bibliography anchor punctuation, inline markup, slug ids) cannot reach

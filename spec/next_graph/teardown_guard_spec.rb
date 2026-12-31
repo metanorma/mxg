@@ -43,4 +43,26 @@ RSpec.describe "mxg teardown guards" do
     end
     expect(offenders).to eq([])
   end
+
+  # the compile front end is always the ceradoc model front end: every
+  # Metanorma::Compile invocation passes frontend: "model" and no code
+  # selects a legacy front end
+  it "compiles only through the ceradoc model front end" do
+    offenders = lib_files.flat_map do |path|
+      lines = code_lines(path)
+      found = []
+      if lines.any? { |_line, text| text.include?("Metanorma::Compile.new") } &&
+          lines.none? { |_line, text| text.match?(/frontend:\s*["']model["']/) }
+        found << "#{path}: Metanorma::Compile without frontend: \"model\""
+      end
+      lines.each do |line, text|
+        next unless text.match?(/frontend\s*(?:=>|:)\s*["']legacy["']/) ||
+                    text.match?(/--frontend/)
+
+        found << "#{path}:#{line}: #{text.strip}"
+      end
+      found
+    end
+    expect(offenders).to eq([])
+  end
 end
