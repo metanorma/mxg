@@ -4,17 +4,19 @@
 # relative root-absolute URLs resolved against the site root).
 #
 # Measured 2026-12-31 on the SMOL all-parts static site — the ten part
-# documents 41–47, 49, 50, 51 of collection-smol-all.yml, built staged and
-# assembled from the four 4-way reinflate shards (`--staged-reinflate-shard
-# I/4`) of the iso-10303 feat/mxg-stack-mn-main corpus (194 HTML pages):
-# 55,640 links with 0 broken; 34,306 fragments with 4,664 broken (9,146
-# intra-file fragments all resolved); 6,588 svgmap hotspots with 966
-# broken; 1 build-directory path occurrence; 0 asciidoc leaks; 0 keyed
-# remarks; 0 missing-express pages; 0 incomplete listings; 0 unpublished
-# schema remarks. The earlier three-part sample baseline (parts 41–43:
-# 4,284 hotspots / 644 broken) is superseded by this all-parts
-# measurement. Trend down only: the caps ratchet as each family lands (the
-# same policy as the SRL and part2 manifests).
+# documents 41–47, 49, 50, 51 of collection-smol-all.yml, built from the
+# iso-10303 feat/mxg-stack-mn-main corpus (194 HTML pages): 55,640 links
+# with 0 broken; 34,284 fragments with 4,664 broken (9,146 intra-file
+# fragments all resolved); 6,588 svgmap hotspots with 966 broken; 1
+# build-directory path occurrence; 0 asciidoc leaks; 0 keyed remarks; 0
+# missing-express pages; 0 incomplete listings; 0 unpublished schema
+# remarks. The four --staged-reinflate-shard I/4 slices over the warm
+# store carry the same page set (325 files / 194 HTML pages; the 57 shared
+# global and redirect files byte-identical across shards, the page files
+# disjoint). The earlier three-part sample baseline
+# (parts 41–43: 4,284 hotspots / 644 broken) is superseded by this
+# all-parts measurement. Trend down only: the caps ratchet as each family
+# lands (the same policy as the SRL and part2 manifests).
 missing_express_max: 0
 broken_links_max: 0
 build_dir_references_max: 1
