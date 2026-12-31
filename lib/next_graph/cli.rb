@@ -3,15 +3,17 @@
 require "thor"
 require "json"
 require "fileutils"
+require "stringio"
 
 module NextGraph
-  # The command-line interface (Thor): validate, plan, build, parity, show
-  # the resolved configuration, and scaffold a new config.
+  # The command-line interface (Thor): validate, plan, build, preview,
+  # parity, show the resolved configuration, and scaffold a new config.
   #
   #   bundle exec mxg CONFIG... [--out-root DIR] [--target NAME...] [--check]
   #   bundle exec mxg validate CONFIG... [--format text|json|sarif|html] [--report FILE]
   #   bundle exec mxg plan CONFIG... [--json] [--target NAME...]
   #   bundle exec mxg build CONFIG... [--target NAME...] [--out-root DIR] [--parity]
+#   bundle exec mxg preview CONFIG... [--watch] [--budget FILE] [--json]
   #   bundle exec mxg parity CONFIG... [--json] [--report FILE]
   #   bundle exec mxg resolve GRAPH TARGET [--pin FILE]
   #   bundle exec mxg query GRAPH QUERY
@@ -27,7 +29,7 @@ module NextGraph
   # file (e.g. output1.yml) or an input.yml; its `include:` list composes
   # other config files relative to it.
   class CLI < Thor
-    COMMANDS = %w[validate plan build parity config registry init help execute
+    COMMANDS = %w[validate plan build preview parity config registry init help execute
                   resolve query diff evaluate agent].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
@@ -188,6 +190,47 @@ module NextGraph
       return if options[:check] || machine_format?(format)
 
       diagnostics.each { |diagnostic| puts diagnostic.to_s }
+    end
+
+    desc "preview CONFIG...",
+         "Incrementally rebuild changed inputs and write the diagnostic overlay (--watch polls and reloads)"
+    option :out_root, type: :string,
+                      desc: "output root directory (default: the config directory)"
+    option :target, type: :array,
+                    desc: "targets to build: artifact id or target name (default: all artifacts)"
+    option :cache, type: :boolean, default: true,
+                   desc: "use the content-addressed target cache (--no-cache runs clean)"
+    option :watch, type: :boolean, default: false,
+                   desc: "poll the watched inputs and rebuild when they settle after a change"
+    option :interval, type: :numeric,
+                      desc: "watch poll interval in seconds (default: 1.0)"
+    option :settle_polls, type: :numeric,
+                          desc: "consecutive identical polls required before a rebuild (default: 1)"
+    option :max_builds, type: :numeric,
+                        desc: "stop watching after this many builds"
+    option :budget, type: :string,
+                    desc: "performance budget policy file (YAML)"
+    option :json, type: :boolean,
+                  desc: "output the preview result as a machine-readable JSON document"
+    def preview(*configs)
+      paths = expand_paths(configs)
+      preview = GraphPreview.new(
+        paths, out_root: options[:out_root], targets: options[:target],
+        cache: options[:cache], budget: options[:budget],
+        options: preview_options,
+      )
+      io = $stdout
+      if options[:json]
+        $stdout = StringIO.new
+        begin
+          result = run_preview(preview, io)
+        ensure
+          $stdout = io
+        end
+      else
+        result = run_preview(preview, io)
+      end
+      fail_preview(result) if result&.failed?
     end
 
     desc "parity CONFIG...", "Run the cross-artifact parity harness over built outputs"
@@ -394,6 +437,59 @@ module NextGraph
           end
           params[name] = value
         end
+      end
+
+      def preview_options
+        GraphPreviewOptions.new(
+          watch: options[:watch] == true,
+          interval: options[:interval].nil? ? 1.0 : options[:interval].to_f,
+          settle_polls: options[:settle_polls].nil? ? 1 : options[:settle_polls].to_i,
+          max_builds: options[:max_builds]&.to_i,
+        )
+      end
+
+      def run_preview(preview, io)
+        if options[:watch]
+          preview.watch(
+            after_build: lambda do |item|
+              report_preview(item, preview, io: io, compact: true)
+            end
+          )
+        else
+          result = preview.build
+          report_preview(result, preview, io: io)
+          result
+        end
+      end
+
+      def report_preview(result, preview, io: $stdout, compact: false)
+        if options[:json]
+          io.puts(compact ? JSON.generate(result.report) : JSON.pretty_generate(result.report))
+          return
+        end
+        state = result.rebuilt? ? "rebuilt" : "unchanged"
+        io.puts "preview: revision #{result.revision}: #{state}, status #{result.status}"
+        result.changed.each do |change|
+          io.puts "preview: #{change.change} #{change.path}"
+        end
+        io.puts "preview: overlay #{preview.overlay_path}"
+        result.artifacts.each do |artifact|
+          io.puts "preview: artifact #{artifact.id} (#{artifact.kind}) -> #{artifact.destination}"
+        end
+        result.diagnostics.each { |diagnostic| io.puts diagnostic.to_s }
+      end
+
+      def fail_preview(result)
+        error = result.error
+        unless error.is_a?(GraphError)
+          error = GraphExecutionError.new(
+            "preview failed: #{result.diagnostics.count(&:error?)} error(s)"
+          )
+        end
+        if error.diagnostics.nil? || error.diagnostics.empty?
+          error.diagnostics = result.diagnostics
+        end
+        raise error
       end
 
       def resolve_config(config_paths, json: false)
