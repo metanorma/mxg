@@ -401,6 +401,12 @@
           collection:
             kind: express:collection@1
             description: the Expressir repository collection
+        args:
+          cache_dir:
+            type: path
+            description: >
+              content-addressed schema cache directory (default:
+              $SUMA_SCHEMA_CACHE_DIR; unset disables caching)
       schema:
         description: >
           Select one schema by id from the Expressir collection.
@@ -442,9 +448,10 @@
             description: the Metanorma clauses for the collection's schemas
       export:
         description: >
-          Export every schema in an Expressir collection as a plain EXPRESS
+          Export every schema in an Expressir collection as an EXPRESS
           schema file under a plain_schemas set laid out by the schema
-          profile's category directories.
+          profile's category directories (plain by default, annotated with
+          --annotations; optional ZIP archive; parallel export workers).
         input:
           collection:
             kind: express:collection@1
@@ -462,6 +469,22 @@
             values: [iso10303, generic, ifc]
             default: iso10303
             description: schema profile driving classification and the export directory layout
+          annotations:
+            type: boolean
+            default: false
+            description: include annotations (remarks/comments) in the exported schemas
+          zip:
+            type: boolean
+            default: false
+            description: create a ZIP archive of the exported schema set
+          jobs:
+            type: integer
+            description: bounded per-schema export worker pool size (default 1)
+          cache_dir:
+            type: path
+            description: >
+              content-addressed schema cache directory (default:
+              $SUMA_SCHEMA_CACHE_DIR; unset disables caching)
       schema-documents:
         description: >
           Render one Metanorma AsciiDoc schema document per Expressir schema.

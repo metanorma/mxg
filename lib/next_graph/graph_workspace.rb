@@ -16,12 +16,47 @@ module NextGraph
     # can assemble one site concurrently (#70). nil for a full build.
     attr_accessor :reinflate_slice
 
+    # the build invocation flags (BuildOptions): compile/skip-compile,
+    # schema-doc output formats, all-schemas manifest, no-valid,
+    # unresolved-eref markers, jobs, incremental plan, provenance.
+    attr_writer :build_options
+
+    # the schema ids an incremental build selected for re-render (lowercase
+    # id => true); nil when the build is not incremental (every schema doc
+    # renders). Set by Build from the BuildPlan.
+    attr_accessor :incremental_rebuild
+
     def initialize(sample:, source_root:, out_root:)
       @sample = sample
       @source_root = source_root
       @out_root = out_root
       @work = File.join(sample, "build")
       @reinflate_slice = nil
+      @build_options = nil
+      @incremental_rebuild = nil
+    end
+
+    def build_options
+      @build_options ||= BuildOptions.new
+    end
+
+    # whether documents compile (--no-compile skips the Metanorma compile
+    # and reuses the existing outputs)
+    def compile_enabled?
+      build_options.compile?
+    end
+
+    # the schema-doc compile output formats (--ext override or html+xml)
+    def compile_extensions
+      build_options.compile_extensions
+    end
+
+    # whether an incremental rebuild re-renders the schema doc +schema_id+
+    # (always true when the build carries no incremental selection)
+    def incremental_rebuild?(schema_id)
+      return true if @incremental_rebuild.nil?
+
+      @incremental_rebuild[schema_id.to_s.downcase] == true
     end
 
     # the work directory of a produced target (created on demand)

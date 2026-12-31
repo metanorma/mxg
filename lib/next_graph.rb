@@ -89,6 +89,7 @@ module NextGraph
   autoload :DeliveryProcessor,   "next_graph/processors/delivery_processor"
   autoload :RegistryCommand,     "next_graph/cli/registry_command"
   autoload :ConformanceCommand,  "next_graph/cli/conformance_command"
+  autoload :ProvenanceCommand,   "next_graph/cli/provenance_command"
   autoload :ConformanceDaemon,   "next_graph/conformance_daemon"
   autoload :CeradocAttach,       "next_graph/actions/ceradoc_attach"
   autoload :CeradocDocumentAction, "next_graph/actions/ceradoc_document_action"
@@ -306,4 +307,24 @@ module NextGraph
   autoload :LmlSchemaVersionPolicy, "next_graph/lml_schema_version_policy"
   autoload :LmlSchemaValidator,  "next_graph/lml_schema_validator"
   autoload :AgentInterface,      "next_graph/agent_interface"
+
+  # Build engine (metanorma/mxg#107, #108) and schema export / corpus
+  # utilities (metanorma/mxg#109).
+  autoload :BuildOptions,        "next_graph/build_options"
+  autoload :BuildPlan,           "next_graph/build_plan"
+  autoload :ExpressReformatter,  "next_graph/express_reformatter"
+  autoload :ExpressSchema,       "next_graph/express_schema"
+  autoload :Jsdai,               "next_graph/jsdai"
+  autoload :NullSchemaCache,     "next_graph/schema_cache"
+  autoload :OutputCanonicalizer, "next_graph/output_canonicalizer"
+  autoload :Provenance,          "next_graph/provenance"
+  autoload :Publication,         "next_graph/publication"
+  autoload :SchemaBatchLoader,   "next_graph/schema_batch_loader"
+  autoload :SchemaCache,         "next_graph/schema_cache"
+  autoload :SchemaExporter,      "next_graph/schema_exporter"
+  autoload :SchemaManifestGenerator, "next_graph/schema_manifest_generator"
+  autoload :SchemaRenderKey,     "next_graph/schema_render_key"
+  autoload :SiteBuild,           "next_graph/site_build"
+  autoload :SvgQuality,          "next_graph/svg_quality"
+  autoload :WorkerPool,          "next_graph/worker_pool"
 end

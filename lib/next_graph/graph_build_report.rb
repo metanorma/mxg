@@ -12,12 +12,13 @@ module NextGraph
   class GraphBuildReport
     attr_reader :config_paths, :strict, :status, :steps, :artifacts, :cache,
                 :diagnostic_report, :duration_ms, :memory_kb, :error,
-                :selection, :budget, :projections, :slice
+                :selection, :budget, :projections, :slice, :incremental
 
     def initialize(config_paths:, strict: false, status: "ok", steps: [],
                    artifacts: [], cache: {}, diagnostic_report: nil,
                    duration_ms: nil, memory_kb: nil, error: nil,
-                   selection: nil, budget: nil, projections: [], slice: nil)
+                   selection: nil, budget: nil, projections: [], slice: nil,
+                   incremental: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @strict = strict == true
       @status = status
@@ -33,6 +34,7 @@ module NextGraph
       @budget = budget
       @projections = Array(projections)
       @slice = slice
+      @incremental = incremental
     end
 
     def report
@@ -49,6 +51,7 @@ module NextGraph
         "selection" => report_value(@selection),
         "budget" => report_value(@budget),
         "projections" => projection_reports,
+        "incremental" => report_value(@incremental),
         "steps" => @steps.map(&:report),
         "artifacts" => @artifacts.map(&:report),
         "diagnostics" => @diagnostic_report.report,

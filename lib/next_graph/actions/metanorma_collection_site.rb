@@ -32,6 +32,26 @@ module NextGraph
               "metanorma.collection-site: a staged reinflate shard renders " \
               "site-static outputs only (output #{name.inspect} is #{kind})"
       end
+      root = File.expand_path(output_destination(configuration, name), step_dir)
+      site_build = slice.nil? ? site_build_for(root) : nil
+      unless workspace.compile_enabled?
+        unless File.directory?(root)
+          raise GraphActionError,
+                "metanorma.collection-site: --no-compile has no existing " \
+                "site under #{root}"
+        end
+        return GraphModel.new(id: result_id, kind: result_kind,
+                              path: root, root: root,
+                              emission: site_build&.state_emission,
+                              provenance: provenance)
+      end
+      if site_build&.current?
+        puts "collection-site #{name}: site is up to date; render skipped"
+        return GraphModel.new(id: result_id, kind: result_kind,
+                              path: root, root: root,
+                              emission: site_build.state_emission,
+                              provenance: provenance)
+      end
       keys = slice_payload_keys(slice)
       payloads, roots = leaf_payloads(payload: process.args["payload"], keys: keys)
       if slice.nil? && payloads.empty?
@@ -66,7 +86,6 @@ module NextGraph
                                 "#{failures.map(&:message).join('; ')}"
       end
 
-      root = File.expand_path(output_destination(configuration, name), step_dir)
       missing = fragment_entries_without_content(model, keys: keys)
       unless missing.empty?
         raise GraphActionError, "metanorma.collection-site #{name.inspect}: " \
@@ -109,12 +128,27 @@ module NextGraph
                                 "#{summary&.route_count.inspect} routes, #{summary&.file_count.inspect} files)#{detail}"
       end
 
+      site_build&.record(
+        emission: emission ? GraphCanonical.value(emission) : nil,
+      )
+
       GraphModel.new(id: result_id, kind: result_kind,
                      path: root, root: root, emission: emission,
                      provenance: provenance)
     end
 
     private
+
+    # The site freshness gate: the source tree under the sample root (the
+    # work tree excluded) plus the render toolchain, recorded beside the
+    # site in <site>/.suma-site-build.json.
+    def site_build_for(root)
+      SiteBuild.new(
+        root: workspace.sample,
+        output_directory: root,
+        exclude: [workspace.work],
+      )
+    end
 
     # The payload keys this reinflate shard owns: the leaf payloads of the
     # slice's members (a member id prefixes its leaf payload refs, e.g.

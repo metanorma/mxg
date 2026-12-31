@@ -18,17 +18,27 @@ module NextGraph
                  else
                    File.dirname(src)
                  end
+      html = File.join(dir, File.basename(src, File.extname(src)) + ".html")
+      unless workspace.compile_enabled?
+        unless File.file?(html)
+          raise GraphActionError,
+                "metanorma.html: --no-compile has no existing output for #{document.id}"
+        end
+        return GraphModel.new(id: result_id, kind: result_kind, path: html,
+                              provenance: provenance)
+      end
       compiler = Metanorma::Compile.new
       compiler.compile(src,
                         extension_keys: [:html],
                         output_dir: dir,
                         base_dir: base_dir,
-                        novalid: !process.args.fetch("validate"),
+                        novalid: !process.args.fetch("validate") ||
+                          workspace.build_options.no_valid?,
                         agree_to_terms: true,
-                        continue_without_fonts: true)
+                        continue_without_fonts: true,
+                        **marker_options)
       raise GraphActionError, "metanorma.html failed: #{compiler.errors.inspect}" unless compiler.errors.empty?
 
-      html = File.join(dir, File.basename(src, File.extname(src)) + ".html")
       raise GraphActionError, "metanorma.html: missing #{html}" unless File.exist?(html)
 
       GraphModel.new(id: result_id, kind: result_kind, path: html,
@@ -36,6 +46,12 @@ module NextGraph
     end
 
     private
+
+    def marker_options
+      return {} unless workspace.build_options.unresolved_eref_markers?
+
+      { unresolved_eref_markers: true }
+    end
 
     def load_metanorma!
       return if defined?(Metanorma::Compile)

@@ -1555,6 +1555,62 @@ offending `schema_version`, the supported versions, the compatibility and
 migration policy and the YAML line. CI runs both `--check` scripts and
 `mxg validate` over the pilot configurations.
 
+## Build engine and corpus utilities (#107–#109)
+
+`mxg build` carries the build-engine flags: `--compile/--no-compile` skips
+the Metanorma compile and reuses the existing outputs, `--ext html,xml`
+overrides the schema-doc output formats, `-s/--schemas-all-path FILE`
+writes the merged all-schemas manifest, `--no-valid` disables Metanorma
+document validation, `--unresolved-eref-markers` emits unresolved-eref
+spans, `--jobs N` bounds the per-schema export worker pool,
+`--incremental [--state-file FILE]` re-renders only changed schemas and
+their transitive USE-FROM/REFERENCE dependents (state default
+`plain_schemas/.suma-build-state.json`), and
+`--provenance FILE [--sign minisign|sigstore [--sign-key KEY]]` writes
+(and signs) the sha256 provenance manifest.
+
+- **Schema cache** (`SchemaCache`, `NullSchemaCache`, `SchemaBatchLoader`):
+  content-addressed `.exp` and parsed-Expressir entries keyed by the source
+  bytes and the Expressir/engine versions, enabled by
+  `SUMA_SCHEMA_CACHE_DIR` (unset = disabled null cache); hit/miss counters
+  and batch parse warm-up.
+- **Incremental plan** (`CorpusGraph`, `BuildPlan`): schema source digests
+  diffed against the state; changed schemas expanded to their transitive
+  dependents; only selected schema docs re-render.
+- **Render reuse key** (`SchemaRenderKey`): per-schema key over the
+  generated adoc, compile configuration, schema source and rendering
+  toolchain, stored beside outputs as `.mxg-render-key`; an unchanged key
+  with outputs present skips compilation.
+- **Site freshness** (`SiteBuild`): key over the site source tree
+  (generated trees/render copies/Relaton cache excluded) and the render
+  toolchain, recorded with produced files in `_site/.suma-site-build.json`;
+  an unchanged site skips the collection render.
+- **Determinism** (`OutputCanonicalizer`): generated manifest-node UUIDs
+  become position-derived UUIDv5s and the random root type marker the fixed
+  `MXGMXGMX`, preserving source UUIDs.
+- **Provenance** (`Provenance`, `mxg provenance verify|sign`): canonical
+  JSON sha256 manifest of inputs/outputs plus toolchain; verify recomputes
+  digests and reports unrecorded files under recorded output roots (build
+  metadata excluded); minisign and keyless sigstore signing; the
+  `release-provenance` workflow signs a release manifest with cosign.
+
+Corpus utilities:
+
+- `mxg export FILES... -o DIR [--annotations] [--zip] [--profile iso10303|generic|ifc] [--jobs N]`
+  exports manifest entries under their profile category directories or
+  standalone `.exp` files; `--publication SCHEMA_ID MANIFEST` writes the
+  lead schema's transitive USE-FROM/REFERENCE closure flat under
+  `<output>/<lead_id>/`. `--format owl|jsonschema` keeps the corpus
+  projection export over one schema manifest.
+- `mxg generate-schemas SITE_MANIFEST SCHEMA_MANIFEST [-e PATTERN]` builds
+  a schema manifest from a Metanorma site manifest (path exclusion like
+  `*_lf.exp`).
+- `mxg reformat PATH [-r]` reformats EXPRESS files.
+- `mxg convert-jsdai XML IMAGE OUT` converts a JSDAI figure to SVG + EXP.
+- `mxg check_svg_quality [PATH] [--format terminal|json|yaml]` scans SVGs
+  with the svg_conform profile and reports by error count/format.
+- `mxg expressir SUBCOMMAND ...` passes through to the Expressir CLI.
+
 ## Open points
 
 - Whether a per-document descriptor is also unified to the `data_sources`

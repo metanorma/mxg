@@ -109,16 +109,23 @@ module NextGraph
       relative = relative_path(schema)
       out = File.join(root, relative)
       FileUtils.mkdir_p(File.dirname(out))
+      required = workspace.incremental_rebuild?(schema.id)
       template = if parsed
                    nil
                  else
                    SchemaTemplate.for(template_type).new(schema.id)
                  end
-      text = render_text(schema, template, resolver, anchors, parsed, profile)
-      validate_anchors!(text, schema)
-      File.write(out, text)
-      write_schema_config(schema, out)
+      if !required && File.file?(out)
+        text = File.read(out, encoding: "UTF-8")
+      else
+        text = render_text(schema, template, resolver, anchors, parsed, profile)
+        validate_anchors!(text, schema)
+        File.write(out, text) unless File.file?(out) && File.read(out) == text
+        write_schema_config(schema, out)
+      end
       attributes = document_attributes(schema, relative, template, template_type, profile)
+      attributes += [["schema_source", schema.file.to_s],
+                     ["render_required", required]]
       GraphModel.new(id: "#{result_id}/#{schema.id}",
                      kind: "file:metanorma+adoc", path: out, content: text,
                      attributes: GraphRecord.new(attributes),

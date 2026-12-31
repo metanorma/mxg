@@ -34,6 +34,17 @@ module NextGraph
       configuration = configuration(inputs.fetch("configuration").path)
       load_profile_flavors!(configuration)
       name = process.args.fetch("output")
+      unless workspace.compile_enabled?
+        root = File.expand_path(output_destination(configuration, name), step_dir)
+        paths = Dir.glob(File.join(root, "**", "*.pdf"))
+                   .select { |path| File.file?(path) }.sort
+        if paths.empty?
+          raise GraphActionError,
+                "metanorma.collection-pdf: --no-compile has no existing PDF " \
+                "under #{root}"
+        end
+        return pdf_model(paths, root, nil)
+      end
       stylesheet = stylesheet_for(configuration, name)
       xmls = presentation_xmls
       raise GraphActionError, "metanorma.collection-pdf: no presentation XML among the html sets" if xmls.empty?
@@ -68,6 +79,14 @@ module NextGraph
 
       model = result.model(name)
       emission = model ? emission_record(model, configuration, name) : nil
+      pdf_model(paths, root, emission)
+    end
+
+    private
+
+    # The produced model wrapping the PDF files: the single file itself, or
+    # a directory model with one child per PDF.
+    def pdf_model(paths, root, emission)
       if paths.size == 1
         GraphModel.new(id: result_id, kind: result_kind,
                        path: paths.first, emission: emission,
@@ -85,8 +104,6 @@ module NextGraph
                        emission: emission, provenance: provenance)
       end
     end
-
-    private
 
     # the output's layout strategy: per-entry layouts deliver one PDF per
     # document; single-publication and grouped layouts deliver the composed

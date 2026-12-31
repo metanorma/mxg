@@ -32,17 +32,32 @@ module NextGraph
     attr_reader :resolver, :workspace, :executor, :model_graph, :resolution,
                 :diagnostic_report, :build_report, :artifacts, :lineage_records,
                 :diagnostics, :strict, :config_paths, :projection_plan,
-                :projection_results, :projection_cache, :retain, :history
+                :projection_results, :projection_cache, :retain, :history,
+                :build_options, :incremental_plan, :provenance_manifest
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil,
-                   staged: nil, retain: :live)
+                   staged: nil, retain: :live,
+                   compile: true, ext: nil, schemas_all_path: nil,
+                   no_valid: false, unresolved_eref_markers: false,
+                   jobs: nil, incremental: false, state_file: nil,
+                   provenance: nil, sign: nil, sign_key: nil,
+                   options: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @staged = staged
       @staged_steps = []
       @sample = File.dirname(@config_paths.first)
       @out_root = out_root ? File.expand_path(out_root) : @sample
       @targets = targets
+      @build_options = options || BuildOptions.new(
+        compile: compile, ext: ext, schemas_all_path: schemas_all_path,
+        no_valid: no_valid,
+        unresolved_eref_markers: unresolved_eref_markers,
+        jobs: jobs, incremental: incremental, state_file: state_file,
+        provenance: provenance, sign: sign, sign_key: sign_key,
+      )
+      @incremental_plan = nil
+      @provenance_manifest = nil
       policy = (retain || :live).to_sym
       unless %i[all live].include?(policy)
         raise ArgumentError,
@@ -54,6 +69,7 @@ module NextGraph
       source_root = File.expand_path(@resolver.source_root || @sample, @sample)
       @workspace = GraphWorkspace.new(sample: @sample, source_root: source_root,
                                       out_root: @out_root)
+      @workspace.build_options = @build_options
       @executor = GraphExecutor.new(@resolver, @workspace, retain: @retain)
       @projection_plan = Projection::Plan.new(resolver: @resolver,
                                                workspace: @workspace)
@@ -96,6 +112,7 @@ module NextGraph
 
       cache = GraphCache.new(@workspace.cache_dir, enabled: @cache_enabled)
       @executor = executor_for(cache)
+      prepare_incremental_plan if @build_options.incremental?
       if @staged
         stage_collection(dag)
         # a shard/isolate leg stages its slice and skips reinflation; the
@@ -122,13 +139,17 @@ module NextGraph
       end
       write_emission_sidecars
       write_artifacts(started)
+      canonicalize_artifacts
       run_parity
       write_lineage
       write_projection_sidecars
       gc_stale_outputs
+      write_schemas_all
       @diagnostics.concat(handle_lock)
 
       finish(started)
+      write_incremental_state
+      write_provenance
     end
 
     private
@@ -347,6 +368,215 @@ module NextGraph
       record_error_diagnostic(e)
       write_failed_report(started, e)
       raise
+    end
+
+    # --- incremental plan (metanorma/mxg#107) ----------------------------
+
+    # Compute the dependency-aware incremental plan over the config's schema
+    # manifests: diff every schema source digest against the persisted
+    # state, expand the changed schemas to their transitive dependents
+    # through the corpus graph, and hand the rebuild selection to the
+    # schema-document actions (only the selected schemas re-render).
+    def prepare_incremental_plan
+      return if schema_manifest_paths.empty?
+
+      require "expressir"
+
+      manifests = schema_manifest_paths
+      entries = manifests.flat_map do |path|
+        Expressir::SchemaManifest.from_file(path).schemas
+      end
+      cache = SchemaCache.build
+      SchemaBatchLoader.new(entries, cache).warm
+      graph = CorpusGraph.from_entries(entries, cache: cache)
+      plan = BuildPlan.new(
+        entries: entries, graph: graph,
+        previous_state: BuildPlan.read_state(incremental_state_path),
+      )
+      @incremental_plan = plan
+      @workspace.incremental_rebuild = plan.rebuild.each_with_object({}) do |id, map|
+        map[id.downcase] = true
+      end
+    end
+
+    def write_incremental_state
+      return unless @build_options.incremental?
+      return if @incremental_plan.nil?
+
+      BuildPlan.write_state(incremental_state_path,
+                            @incremental_plan.current_state)
+    end
+
+    # The incremental state file: --state-file, or
+    # <out-root>/plain_schemas/.suma-build-state.json.
+    def incremental_state_path
+      @incremental_state_path ||= begin
+        given = @build_options.state_file
+        if given.nil? || given.to_s.empty?
+          File.join(@workspace.out_root, BuildPlan::DEFAULT_STATE_FILE)
+        else
+          File.expand_path(given, @sample)
+        end
+      end
+    end
+
+    def incremental_report
+      return nil unless @build_options.incremental?
+
+      report = { "enabled" => true, "state_file" => incremental_state_path }
+      if @incremental_plan
+        report["changed"] = @incremental_plan.changed
+        report["rebuild"] = @incremental_plan.rebuild
+      end
+      report
+    end
+
+    # The config's EXPRESS schema manifests (data sources of kind
+    # express:schema-manifest@1).
+    def schema_manifest_paths
+      @schema_manifest_paths ||= @resolver.inputs.filter_map do |input|
+        next unless input.kind.to_s == "express:schema-manifest@1"
+        next unless input.file
+
+        path = @workspace.resolve_data_path(input.file, input.base_dir,
+                                            input.config_dir)
+        File.file?(path) ? path : nil
+      end.uniq
+    end
+
+    # --- canonicalization (metanorma/mxg#108) ----------------------------
+
+    # Replace generated manifest UUIDs and the random root type marker in
+    # the written artifacts' root XML documents, so two identical builds
+    # are byte-identical.
+    def canonicalize_artifacts
+      roots = @artifacts.map(&:root).compact.uniq
+      roots.each do |root|
+        next unless File.directory?(root)
+
+        OutputCanonicalizer.new(
+          output_directory: root, sources: yaml_sources,
+        ).canonicalize_documents
+      end
+    end
+
+    def yaml_sources
+      @config_paths.select { |path| File.file?(path) && path.match?(/\.ya?ml\z/i) }
+    end
+
+    # --- all-schemas manifest (metanorma/mxg#108) ------------------------
+
+    # --schemas-all-path: generate the file holding every schema in the
+    # collection, merged from the config's schema manifests.
+    def write_schemas_all
+      path = @build_options.schemas_all_path
+      return if path.nil? || path.to_s.empty?
+
+      manifests = schema_manifest_paths
+      return if manifests.empty?
+
+      SchemaManifestGenerator.write_merged(
+        File.expand_path(path, @sample), manifests,
+      )
+    end
+
+    # --- provenance (metanorma/mxg#108) ----------------------------------
+
+    # Write (and optionally sign) the build provenance manifest when
+    # --provenance was given, and verify it before returning.
+    def write_provenance
+      path = provenance_path
+      return if path.nil?
+
+      Provenance.write(
+        path,
+        inputs: provenance_inputs,
+        outputs: provenance_outputs,
+        exclude: provenance_excludes(path),
+        base: @sample,
+      )
+      problems = Provenance.verify(path, base: @sample)
+      unless problems.empty?
+        raise Provenance::Error,
+              "provenance verification failed: #{problems.join('; ')}"
+      end
+      if @build_options.sign && !@build_options.sign.to_s.empty?
+        signature = Provenance.sign(
+          path, method: @build_options.sign, key: @build_options.sign_key,
+        )
+        puts "provenance: signed (#{@build_options.sign}): #{signature}"
+      end
+      @provenance_manifest = path
+      puts "provenance: #{path}"
+    end
+
+    def provenance_path
+      given = @build_options.provenance
+      return nil if given.nil? || given.to_s.empty?
+
+      File.expand_path(given, @sample)
+    end
+
+    def provenance_inputs
+      paths = @config_paths + @resolver.config_document_paths
+      paths << @resolver.catalogue_path
+      paths << @resolver.kinds_path
+      @resolver.inputs.each do |input|
+        paths << provenance_input_path(input)
+      end
+      paths.compact.map { |path| File.expand_path(path) }
+           .select { |path| File.exist?(path) }.uniq
+    end
+
+    def provenance_input_path(input)
+      if input.file
+        @workspace.resolve_data_path(input.file, input.base_dir,
+                                     input.config_dir)
+      elsif input.root
+        @workspace.resolve_data_path(input.root, input.base_dir)
+      end
+    end
+
+    def provenance_outputs
+      outputs = @artifacts.map(&:root).compact.uniq
+      schemas_all = @build_options.schemas_all_path
+      unless schemas_all.nil? || schemas_all.to_s.empty?
+        path = File.expand_path(schemas_all, @sample)
+        outputs << path if File.exist?(path)
+      end
+      outputs.select { |path| File.exist?(path) }
+    end
+
+    # Build metadata that is not output content: the work/cache trees, the
+    # site freshness state, the incremental state, the provenance file and
+    # its signatures, and the schema cache directory.
+    def provenance_excludes(provenance_file)
+      excludes = [
+        @workspace.cache_dir,
+        File.join(@workspace.work, "targets"),
+        File.join(@workspace.work, "lineage"),
+        File.join(@workspace.work, "collection"),
+        @workspace.report_path,
+        @workspace.lock_path,
+        @workspace.registry_path,
+        provenance_file,
+        "#{provenance_file}.minisig",
+        "#{provenance_file}.bundle",
+      ]
+      unless @incremental_plan.nil? && !@build_options.incremental?
+        excludes << incremental_state_path
+      end
+      @artifacts.each do |artifact|
+        next if artifact.root.nil?
+
+        excludes << File.join(artifact.root, SiteBuild::STATE_FILE)
+        excludes << File.join(artifact.root, ".metanorma-collection-cache")
+      end
+      cache_dir = ENV.fetch(SchemaCache::ENV_VAR, nil)
+      unless cache_dir.nil? || cache_dir.empty?
+        excludes << File.expand_path(cache_dir)
+      end
+      excludes.uniq
     end
 
     def record_error_diagnostic(error)
@@ -660,6 +890,7 @@ module NextGraph
         duration_ms: GraphMetrics.ms_since(started),
         memory_kb: GraphMetrics.sample_rss!, error: error,
         projections: @projection_results, slice: reinflate_slice,
+        incremental: incremental_report,
       )
     end
 

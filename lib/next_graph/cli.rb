@@ -36,7 +36,9 @@ module NextGraph
   class CLI < Thor
     COMMANDS = %w[validate plan build preview parity config registry delivery
                   conformance init help execute resolve query diff evaluate agent
-                  export corpus mcp compare].freeze
+                  export corpus mcp compare generate-schemas generate_schemas
+                  reformat convert-jsdai convert_jsdai check_svg_quality
+                  check-svg-quality expressir provenance].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -137,6 +139,28 @@ module NextGraph
                                   desc: "comma-separated member slugs dropped from this shard's selection (requires --staged-shard)"
     option :staged_reinflate_shard, type: :string,
                                     desc: "reinflate only this slice of the collection as INDEX/TOTAL (e.g. 2/4): stages everything (warm store = skips) and writes this shard's slice of the site so parallel reinflate jobs assemble one site (requires --staged)"
+    option :compile, type: :boolean, default: true,
+                     desc: "compile or skip compile of the collection documents (--no-compile reuses existing outputs)"
+    option :ext, type: :string, aliases: "-x",
+                 desc: "comma-separated schema-doc output formats (e.g. html) — overrides the template defaults"
+    option :schemas_all_path, type: :string, aliases: "-s",
+                              desc: "generate a file that contains all schemas in the collection"
+    option :no_valid, type: :boolean, default: false,
+                      desc: "skip Metanorma document validation (metanorma --no-valid)"
+    option :unresolved_eref_markers, type: :boolean, default: false,
+                                     desc: "emit unresolved-eref span markers for cross-document erefs"
+    option :jobs, type: :numeric,
+                  desc: "concurrent per-schema export workers"
+    option :incremental, type: :boolean, default: false,
+                         desc: "re-render only changed schemas and their transitive dependents (state file defaults to plain_schemas/.suma-build-state.json)"
+    option :state_file, type: :string,
+                        desc: "path to the incremental build state file"
+    option :provenance, type: :string,
+                        desc: "write a provenance manifest (sha256 of inputs and outputs + toolchain versions) to this path"
+    option :sign, type: :string, banner: "METHOD",
+                  desc: "sign the provenance manifest: minisign or sigstore"
+    option :sign_key, type: :string,
+                      desc: "signing key (minisign requires it; sigstore signs keylessly when omitted)"
     def build(*configs)
       paths = expand_paths(configs)
       format = report_format(options[:format])
@@ -145,6 +169,13 @@ module NextGraph
         cache: options[:cache], strict: options[:strict] ? true : nil,
         lock: options[:lock], parity: options[:parity],
         staged: staged_build,
+        compile: options[:compile], ext: options[:ext],
+        schemas_all_path: options[:schemas_all_path],
+        no_valid: options[:no_valid],
+        unresolved_eref_markers: options[:unresolved_eref_markers],
+        jobs: options[:jobs], incremental: options[:incremental],
+        state_file: options[:state_file], provenance: options[:provenance],
+        sign: options[:sign], sign_key: options[:sign_key],
       )
       error = nil
       begin
@@ -249,52 +280,48 @@ module NextGraph
       raise error
     end
 
-    desc "export MANIFEST",
-         "Export an EXPRESS schema manifest to OWL/Turtle or JSON Schema 2020-12"
-    option :format, type: :string, banner: "FORMAT",
-                    desc: "output format: owl | jsonschema"
+    desc "export FILES...",
+         "Export EXPRESS schemas: manifests (.yml/.yaml) or standalone .exp " \
+         "files as plain/annotated EXPRESS (default --format express, " \
+         "optional ZIP, profile, AP publication bundle), or an EXPRESS " \
+         "schema manifest to OWL/Turtle or JSON Schema 2020-12 " \
+         "(--format owl|jsonschema)"
+    option :format, type: :string, default: "express", banner: "FORMAT",
+                    desc: "output format: express (default: plain/annotated " \
+                          "EXPRESS) | owl | jsonschema"
     option :output, type: :string, aliases: "-o",
                     desc: "output directory path"
+    option :annotations, type: :boolean, default: false,
+                         desc: "express format: include annotations (remarks/comments)"
+    option :zip, type: :boolean, default: false,
+                 desc: "express format: create a ZIP archive of the exported schemas"
+    option :publication, type: :string, banner: "SCHEMA_ID",
+                         desc: "express format: export an AP publication bundle: the lead schema plus its transitive USE-FROM/REFERENCE closure under <output>/<lead_id>/"
+    option :profile, type: :string, default: "iso10303",
+                     desc: "schema profile (iso10303, generic, or ifc)"
+    option :jobs, type: :numeric,
+                  desc: "express format: concurrent schema export workers"
+    option :cache_dir, type: :string,
+                       desc: "express format: content-addressed schema cache directory (default: $SUMA_SCHEMA_CACHE_DIR)"
     option :urn, type: :string, banner: "URN",
                  desc: "corpus URN base before the :tech component (required " \
                        "for owl; defaults to urn:suma for jsonschema)"
     option :corpus, type: :boolean, default: false,
-                    desc: "emit the combined corpus document instead of one " \
-                          "per schema (OWL also emits the schema ontologies " \
-                          "it imports)"
-    option :profile, type: :string, default: "iso10303",
-                     desc: "schema profile (iso10303, generic, or ifc)"
-    def export(manifest)
+                    desc: "owl/jsonschema: emit the combined corpus document " \
+                          "instead of one per schema (OWL also emits the " \
+                          "schema ontologies it imports)"
+    def export(*files)
       format = options[:format].to_s.downcase
-      unless %w[owl jsonschema].include?(format)
+      case format
+      when "owl", "jsonschema"
+        export_format_projection(files, format)
+      when "express"
+        export_express(files)
+      else
         raise GraphConfigError,
               "export: unsupported format #{options[:format].inspect} " \
-              "(use owl or jsonschema)"
+              "(use express, owl or jsonschema)"
       end
-      path = export_manifest!(manifest, format)
-      output = options[:output].to_s
-      raise GraphConfigError, "export: -o OUT is required" if output.empty?
-
-      urn = options[:urn].to_s
-      if format == "owl" && urn.empty?
-        raise GraphConfigError, "export: --format owl requires --urn BASE_URN"
-      end
-
-      exporter = ExpressCorpus::Export.new(
-        corpus: ExpressCorpus::Corpus.from_manifest(path),
-        output_dir: File.expand_path(output),
-        profile: options[:profile],
-      )
-      files = if format == "owl"
-                exporter.write_owl(urn: urn,
-                                   corpus: options[:corpus] == true)
-              else
-                exporter.write_jsonschema(
-                  urn: urn.empty? ? nil : urn,
-                  corpus: options[:corpus] == true
-                )
-              end
-      puts "export: wrote #{files.length} file(s) to #{File.expand_path(output)}"
     end
 
     desc "mcp",
@@ -326,6 +353,99 @@ module NextGraph
     desc "corpus SUBCOMMAND",
          "Query the EXPRESS corpus (corpus entity/usages/schema/path/search)"
     subcommand "corpus", CorpusCommand
+
+    desc "generate-schemas METANORMA_MANIFEST_FILE SCHEMA_MANIFEST_FILE",
+         "Generate an EXPRESS schema manifest from a Metanorma site manifest"
+    option :exclude_paths, type: :string, aliases: "-e",
+                           desc: "exclude schema paths matching this pattern (e.g. `*_lf.exp`)"
+    def generate_schemas(metanorma_manifest_file, schema_manifest_file)
+      path = SchemaManifestGenerator.new(
+        metanorma_manifest_file, schema_manifest_file,
+        exclude_paths: options[:exclude_paths],
+      ).generate
+      puts "generate-schemas: #{path}"
+    end
+
+    desc "reformat EXPRESS_FILE_PATH", "Reformat EXPRESS files"
+    option :recursive, type: :boolean, default: false, aliases: "-r",
+                       desc: "reformat EXPRESS files under the specified path recursively"
+    def reformat(express_file_path)
+      path = File.expand_path(express_file_path)
+      files = reformat_files(path)
+      if files.empty? && !File.file?(path) && !File.exist?(path)
+        raise Errno::ENOENT, "Specified EXPRESS file `#{express_file_path}` not found."
+      end
+      if File.file?(path) && File.extname(path).downcase != ".exp"
+        raise ArgumentError, "Specified file `#{express_file_path}` is not an EXPRESS file."
+      end
+      raise Errno::ENOENT, "No EXPRESS files found in `#{express_file_path}`." if files.empty?
+
+      files.each { |file| reformat_one(file) }
+    end
+
+    desc "convert-jsdai XML_FILE IMAGE_FILE OUTPUT_DIR",
+         "Convert a JSDAI XML figure and its image to SVG and EXP files"
+    def convert_jsdai(xml_file, image_file, output_dir)
+      xml = File.expand_path(xml_file)
+      image = File.expand_path(image_file)
+      out = File.expand_path(output_dir)
+      raise Errno::ENOENT, "XML file not found: #{xml_file}" unless File.exist?(xml)
+      raise Errno::ENOENT, "Image file not found: #{image_file}" unless File.exist?(image)
+      raise ArgumentError, "Specified path is not a file: #{xml_file}" unless File.file?(xml)
+      raise ArgumentError, "Specified path is not a file: #{image_file}" unless File.file?(image)
+
+      FileUtils.mkdir_p(out)
+      figure = Jsdai::Figure.new(xml, image)
+      basename = File.basename(xml, ".xml")
+      svg_output = File.join(out, "#{basename}.svg")
+      exp_output = File.join(out, "#{basename}.exp")
+      File.write(svg_output, figure.to_svg)
+      File.write(exp_output, figure.to_exp)
+      puts "convert-jsdai: #{svg_output}"
+      puts "convert-jsdai: #{exp_output}"
+    end
+
+    desc "check_svg_quality [PATH]",
+         "Scan SVG files against an svg_conform profile and report by error count/format"
+    option :pattern, type: :string, default: "**/*.svg",
+                     desc: "glob pattern for finding SVG files under a directory"
+    option :profile, type: :string,
+                     desc: "svg_conform profile name or profile file path"
+    option :format, type: :string, default: "terminal",
+                    desc: "output format: terminal, json, or yaml"
+    option :output, type: :string, aliases: "-o",
+                    desc: "write the report to this file"
+    option :min_errors, type: :numeric,
+                        desc: "only report files with at least this many errors"
+    option :limit, type: :numeric,
+                   desc: "maximum number of files to report"
+    option :sort, type: :string, default: "errors",
+                  desc: "sort by: errors (most errors first) or quality (lowest scores first)"
+    def check_svg_quality(path = "schemas")
+      files = svg_quality_files(File.expand_path(path))
+      if files.empty?
+        puts "check_svg_quality: no SVG files found under #{path}"
+        return
+      end
+      scanner = SvgQuality::Scanner.new(profile: options[:profile])
+      batch = if files.size == 1
+                SvgQuality::BatchReport.new([scanner.scan_file(files.first)])
+              else
+                scanner.scan(files)
+              end
+      batch = options[:sort].to_s == "quality" ? batch.sort_by_quality : batch.sort_by_errors
+      batch = batch.filter_by_min_errors(options[:min_errors])
+      batch = batch.limit(options[:limit])
+      puts svg_quality_formatter(batch).format
+    end
+
+    desc "expressir SUBCOMMAND ...ARGS",
+         "Expressir CLI passthrough for operations not wrapped elsewhere"
+    def expressir(*args)
+      require "expressir/cli"
+
+      Expressir::Cli.start(args)
+    end
 
     desc "init [DIR]", "Scaffold a minimal valid configuration"
     option :force, type: :boolean, desc: "overwrite existing files"
@@ -511,6 +631,10 @@ module NextGraph
          "Run the standing conformance service (conformance run/daemon/status)"
     subcommand "conformance", ConformanceCommand
 
+    desc "provenance SUBCOMMAND",
+         "Verify or sign build provenance manifests (provenance verify/sign)"
+    subcommand "provenance", ProvenanceCommand
+
     no_commands do
       def expand_paths(configs)
         Array(configs).map { |path| File.expand_path(path) }
@@ -560,6 +684,164 @@ module NextGraph
                                         profile: options[:profile])
         changed = manifest.schema || File.basename(trial_schema, ".exp")
         puts impact.report(changed).to_yaml
+      end
+
+      # The ExpressSchema instances an `export` invocation writes: the
+      # manifest's entries laid out under the profile's category
+      # directories, standalone .exp files at the output root, or a
+      # publication bundle's transitive closure under <output>/<lead_id>/.
+      def export_schemas(paths, output_root, profile, cache)
+        if options[:publication]
+          lead = options[:publication]
+          return publication_schemas(paths, output_root, lead, profile, cache)
+        end
+
+        paths.flat_map do |file|
+          export_schemas_for_file(file, output_root, profile, cache)
+        end
+      end
+
+      def publication_schemas(paths, output_root, lead, profile, cache)
+        unless paths.size == 1 &&
+               %w[.yml .yaml].include?(File.extname(paths.first).downcase)
+          raise ArgumentError,
+                "--publication requires exactly one schema manifest file " \
+                "(.yml/.yaml) as input"
+        end
+        Publication.new(
+          lead_id: lead, schema_manifest_file: paths.first,
+          profile: profile, cache: cache,
+        ).schemas(output_path: File.join(output_root, lead))
+      end
+
+      def export_schemas_for_file(file, output_root, profile, cache)
+        case File.extname(file).downcase
+        when ".yml", ".yaml"
+          manifest = Expressir::SchemaManifest.from_file(file)
+          manifest.schemas.map do |entry|
+            directory = SchemaCategory.for_schema(
+              id: entry.id, path: entry.path, profile: profile,
+            ).directory
+            ExpressSchema.new(
+              id: entry.id, path: entry.path.to_s,
+              output_path: File.join(output_root, directory),
+              is_standalone_file: false, profile: profile, cache: cache,
+            )
+          end
+        when ".exp"
+          [ExpressSchema.new(
+            id: nil, path: file, output_path: output_root,
+            is_standalone_file: true, profile: profile, cache: cache,
+          )]
+        else
+          raise ArgumentError,
+                "Unsupported file type: #{file}. Only .yml, .yaml, and .exp " \
+                "files are supported."
+        end
+      end
+
+      def export_express(files)
+        require "expressir"
+
+        raise GraphConfigError, "export: at least one file must be specified" if files.empty?
+
+        output = options[:output].to_s
+        raise GraphConfigError, "export: -o OUT is required" if output.empty?
+
+        paths = files.map { |file| File.expand_path(file) }
+        paths.each do |path|
+          raise Errno::ENOENT, "Specified file `#{path}` not found." unless File.exist?(path)
+        end
+        profile = SchemaProfile.fetch(options[:profile])
+        output_root = File.expand_path(output)
+        cache = SchemaCache.build(options[:cache_dir] ? { cache_dir: options[:cache_dir] } : {})
+        schemas = export_schemas(paths, output_root, profile, cache)
+        exporter_options = { annotations: options[:annotations], create_zip: options[:zip] }
+        exporter_options[:jobs] = options[:jobs] unless options[:jobs].nil?
+        exporter_options[:cache_dir] = options[:cache_dir] unless options[:cache_dir].nil?
+        SchemaExporter.new(
+          schemas: schemas, output_path: output_root, options: exporter_options,
+        ).export
+        puts "export: #{schemas.size} schema(s) -> #{output_root}"
+      end
+
+      # `mxg export --format owl|jsonschema`: the EXPRESS corpus projection
+      # export over one schema manifest.
+      def export_format_projection(files, format)
+        if files.empty?
+          raise GraphConfigError, "export: at least one file must be specified"
+        end
+        path = export_manifest!(files.first, format)
+        output = options[:output].to_s
+        raise GraphConfigError, "export: -o OUT is required" if output.empty?
+
+        urn = options[:urn].to_s
+        if format == "owl" && urn.empty?
+          raise GraphConfigError, "export: --format owl requires --urn BASE_URN"
+        end
+
+        exporter = ExpressCorpus::Export.new(
+          corpus: ExpressCorpus::Corpus.from_manifest(path),
+          output_dir: File.expand_path(output),
+          profile: options[:profile],
+        )
+        written = if format == "owl"
+                    exporter.write_owl(urn: urn,
+                                       corpus: options[:corpus] == true)
+                  else
+                    exporter.write_jsonschema(
+                      urn: urn.empty? ? nil : urn,
+                      corpus: options[:corpus] == true,
+                    )
+                  end
+        puts "export: wrote #{written.length} file(s) to #{File.expand_path(output)}"
+      end
+
+      def reformat_files(path)
+        return [path] if File.file?(path)
+
+        if File.directory?(path)
+          pattern = options[:recursive] ? "**/*.exp" : "*.exp"
+          Dir.glob(File.join(path, pattern))
+             .select { |file| File.file?(file) }.sort
+        else
+          []
+        end
+      end
+
+      def reformat_one(file)
+        result = ExpressReformatter.call(File.read(file))
+        if result.changed?
+          File.write(file, result.content)
+          puts "Reformatted EXPRESS file and saved to #{file}"
+        else
+          puts "No changes made to #{file}"
+        end
+      end
+
+      def svg_quality_files(path)
+        if File.directory?(path)
+          Dir.glob(File.join(path, options[:pattern]))
+             .select { |file| File.file?(file) }.sort
+        elsif File.file?(path) && File.extname(path).downcase == ".svg"
+          [path]
+        else
+          []
+        end
+      end
+
+      def svg_quality_formatter(batch)
+        output = options[:output]
+        case options[:format].to_s.downcase
+        when "json"
+          SvgQuality::Formatters::JsonFormatter.new(batch, output: output)
+        when "yaml", "yml"
+          SvgQuality::Formatters::YamlFormatter.new(batch, output: output)
+        else
+          SvgQuality::Formatters::TerminalFormatter.new(
+            batch, output: output, sort: options[:sort].to_sym,
+          )
+        end
       end
 
       # Run one agent operation: print the JSON response on stdout and fail

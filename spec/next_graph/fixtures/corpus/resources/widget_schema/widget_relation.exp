@@ -1,0 +1,9 @@
+SCHEMA widget_relation;
+
+REFERENCE FROM widget_schema;
+
+ENTITY widget_link;
+  target : widget;
+END_ENTITY;
+
+END_SCHEMA;
