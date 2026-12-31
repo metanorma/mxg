@@ -20,7 +20,7 @@ module NextGraph
       destination = process.args["destination"] or
         raise GraphActionError, "files.write: #{process.id} passes no destination arg"
       dest = workspace.destination(destination)
-      FileUtils.mkdir_p(dest)
+      FileUtils.mkdir_p(dest) unless File.directory?(dest)
 
       @written = []
       models = Array(model)
@@ -57,7 +57,8 @@ module NextGraph
     end
 
     def write_file(src, path)
-      FileUtils.mkdir_p(File.dirname(path))
+      directory = File.dirname(path)
+      FileUtils.mkdir_p(directory) unless File.directory?(directory)
       @written << path
       # an unchanged output already carrying the source bytes needs no
       # rewrite: incremental builds leave untouched artifacts intact
@@ -86,8 +87,14 @@ module NextGraph
     end
 
     def relative_to(path, dest)
-      Pathname.new(File.expand_path(path))
-              .relative_path_from(Pathname.new(File.expand_path(dest))).to_s
+      expanded = File.expand_path(path)
+      expanded_dest = File.expand_path(dest)
+      prefix = "#{expanded_dest}#{File::SEPARATOR}"
+      return expanded.delete_prefix(prefix) if expanded.start_with?(prefix)
+      return "." if expanded == expanded_dest
+
+      Pathname.new(expanded)
+              .relative_path_from(Pathname.new(expanded_dest)).to_s
     rescue ArgumentError
       nil
     end

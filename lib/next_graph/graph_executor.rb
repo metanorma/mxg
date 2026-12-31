@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+
 module NextGraph
   # The executor — runs a resolved GraphDag against the target store: for
   # each node in dependency order, binds the process's input ports to the
@@ -167,6 +169,7 @@ module NextGraph
     def source_key(target)
       input = target.input
       path = input ? source_path(input) : nil
+      content_digest, profiles = source_content_and_profiles(path, target.kind, input)
       GraphCanonical.digest(
         "cache" => GraphCache::SCHEMA_VERSION,
         "engine" => VERSION,
@@ -176,9 +179,28 @@ module NextGraph
         "attributes" => GraphCanonical.value(input&.attributes || {}),
         "aliases" => Array(input&.aliases).map(&:to_s),
         "attach_to" => input&.attach_to,
-        "content" => source_content_digest(path, target.kind),
-        "profiles" => source_profile_pins(input, path),
+        "content" => content_digest,
+        "profiles" => profiles,
       )
+    end
+
+    # read a plain yaml source once for both its content digest and its
+    # profile pins; other sources use the generic digest path
+    def source_content_and_profiles(path, kind, input)
+      if plain_yaml_source?(path, kind, input)
+        bytes = File.binread(path)
+        digest = Digest::SHA256.hexdigest(bytes)
+        [digest, GraphLock.profile_pins_text(bytes, path)]
+      else
+        [source_content_digest(path, kind), source_profile_pins(input, path)]
+      end
+    rescue SystemCallError
+      [source_content_digest(path, kind), source_profile_pins(input, path)]
+    end
+
+    def plain_yaml_source?(path, kind, input)
+      !input.nil? && input.kind.to_s == "file:yaml" && !path.nil? &&
+        File.file?(path) && !adoc_source?(kind, path)
     end
 
     def source_content_digest(path, kind)
@@ -336,19 +358,15 @@ module NextGraph
         true
       end
 
-      needed = {}
-      queue = []
-      add = lambda do |name|
+      seed = {}
+      add_seed = lambda do |name|
         name = name.to_s
-        return if needed[name]
-
-        needed[name] = true
-        queue << name
+        seed[name] = true unless seed[name]
       end
       @resolver.outputs.each do |output|
-        output.required_targets.each { |ref| add.call(ref) }
+        output.required_targets.each { |ref| add_seed.call(ref) }
       end
-      @retain_targets.each_key { |name| add.call(name) }
+      @retain_targets.each_key { |name| add_seed.call(name) }
       consumed = {}
       dag.each do |node|
         next unless node.process
@@ -357,7 +375,22 @@ module NextGraph
       end
       dag.each do |node|
         name = node.id.to_s
-        add.call(name) unless consumed[name]
+        add_seed.call(name) unless consumed[name]
+      end
+      # when every process node is already required by an output, retain
+      # target or as an unconsumed leaf, no node can be lazily skipped
+      return {} if dag.all? do |node|
+        node.process.nil? || seed[node.id.to_s]
+      end
+
+      needed = seed.dup
+      queue = seed.keys
+      add = lambda do |name|
+        name = name.to_s
+        return if needed[name]
+
+        needed[name] = true
+        queue << name
       end
       until queue.empty?
         name = queue.shift

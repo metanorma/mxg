@@ -184,12 +184,19 @@ module NextGraph
       def profile_pins(config_path)
         return [] unless config_path && File.file?(config_path)
 
-        text = File.read(config_path)
+        profile_pins_text(File.binread(config_path), config_path)
+      end
+
+      # the same profile pins from already-read bytes (source key
+      # derivation reads the yaml source once for both content digest and
+      # profile discovery)
+      def profile_pins_text(text, config_path)
         # most yaml data sources (page inputs) declare no profiles; avoid
         # parsing every one of them just to discover an empty profile list
         return [] unless text.include?("profiles")
 
-        data = Psych.safe_load(text,
+        utf8 = text.dup.force_encoding(Encoding::UTF_8)
+        data = Psych.safe_load(utf8,
                                permitted_classes: [Date, Time], aliases: false)
         return [] unless data.is_a?(Hash)
 
