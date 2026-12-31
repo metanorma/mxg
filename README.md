@@ -1162,6 +1162,28 @@ registry `build/registry.json` lets a build remove files a previous build
 wrote that the current artifacts no longer own (foreign files are left
 alone).
 
+**Staged collection build (#70)** (`staged_build.rb`; `mxg build CONFIG
+--staged [--staged-workers N] [--staged-batch-size N] [--staged-shard
+I/T] [--staged-shard-isolate SLUG] [--staged-shard-exclude S1,S2]`). A
+memory-bounded build for large collections: the collection members of the
+requested site target (the expansion's html port, mapped back to the
+configured member ids) render in child processes — one batch of members
+per process over a worker pool, each process exit handing its heap back to
+the OS — into the shared content-addressed cache, and the parent then
+reinflates the requested site targets over the warm cache. A member whose
+leaf target key already reads back a valid cache entry under the current
+toolchain (the key carries the engine/catalogue digest and the source
+digests) is warm-skipped without spawning a child. `--staged-shard I/T`
+stages one LPT-balanced bin of the members (sorted heaviest source document
+first, dealt onto the lightest bin) and skips reinflation, so disjoint
+shards render concurrently into the shared cache; `--staged-shard-isolate
+SLUG` stages only the matching member for a run of its own, and
+`--staged-shard-exclude S1,S2` drops slugs from a shard's bin. Child step
+records (real compile duration and memory) replace the parent's cache-hit
+rows in `build/report.json`, so per-step memory/time stays reported. The
+child worker (`StagedBuild::Worker`) runs the executor only: the parent
+owns the report, lineage, lock and artifact writes.
+
 **Preview, watch and performance budgets (#36)** (`preview.rb`,
 `graph_budget.rb`; `mxg preview CONFIG...`). `GraphPreview` runs the cached
 build over the watched inputs (the composed config documents, every data

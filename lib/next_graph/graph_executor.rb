@@ -79,6 +79,15 @@ module NextGraph
       }
     end
 
+    # the content-addressed key of every node of +dag+ (a pure computation
+    # over the dag's sources and steps: no action runs). The staged build
+    # reads it to warm-skip members whose leaf target is already cached
+    # under the current toolchain.
+    def keys(dag)
+      compute_keys(dag)
+      @node_keys.dup
+    end
+
     private
 
     def cache_entry_count

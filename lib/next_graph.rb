@@ -147,6 +147,7 @@ module NextGraph
   autoload :GraphMetrics,        "next_graph/graph_metrics"
   autoload :GraphParity,         "next_graph/graph_parity"
   autoload :GraphStep,           "next_graph/graph_step"
+  autoload :StagedBuild,         "next_graph/staged_build"
   autoload :GraphSchemaGenerator, "next_graph/graph_schema_generator"
   autoload :Agent,              "next_graph/agent"
   autoload :AgentError,         "next_graph/agent"

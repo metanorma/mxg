@@ -35,8 +35,11 @@ module NextGraph
                 :projection_results, :projection_cache
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
-                   strict: nil, lock: nil, parity: false, lockfile: nil)
+                   strict: nil, lock: nil, parity: false, lockfile: nil,
+                   staged: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
+      @staged = staged
+      @staged_steps = []
       @sample = File.dirname(@config_paths.first)
       @out_root = out_root ? File.expand_path(out_root) : @sample
       @targets = targets
@@ -86,6 +89,16 @@ module NextGraph
 
       cache = GraphCache.new(@workspace.cache_dir, enabled: @cache_enabled)
       @executor = GraphExecutor.new(@resolver, @workspace, cache: cache)
+      if @staged
+        stage_collection(dag)
+        # a shard/isolate leg stages its slice and skips reinflation; the
+        # reinflate leg (no shard/isolate) assembles the site over the warm
+        # cache next
+        if @staged.skip_reinflate?
+          finish(started)
+          return
+        end
+      end
       run_resolved(dag)
       link_records(started)
       evaluate_projections(started)
@@ -119,6 +132,46 @@ module NextGraph
       error.diagnostics = @diagnostics
       write_failed_report(started, error)
       raise error
+    end
+
+    # The staged build (metanorma/mxg#70): render the selected collection
+    # members in child processes into the shared content-addressed cache;
+    # the child step records replace the parent's cache-hit rows in the
+    # report (#36 per-step memory/time)
+    def stage_collection(dag)
+      @staged.stage(resolver: @resolver, workspace: @workspace,
+                    config_paths: @config_paths, dag: dag,
+                    cache_enabled: @cache_enabled, out: $stdout)
+      @staged_steps = @staged.staged_steps
+    end
+
+    # The report steps: each staged render's own build record stands for
+    # the parent's cache-hit row of the same target (the child compiled
+    # it), and when the parent did not visit the staged targets (a shard or
+    # isolate leg) the staged records are the report's steps; no target is
+    # counted twice
+    def report_steps
+      steps = @executor.steps
+      return steps if @staged_steps.empty?
+
+      staged_by_target = @staged_steps.group_by(&:target)
+      replaced = []
+      merged = steps.flat_map do |step|
+        staged = staged_by_target[step.target]
+        next [step] unless staged && step.cached?
+
+        replaced << step.target
+        staged
+      end
+      parent_targets = steps.map(&:target)
+      extras = []
+      @staged_steps.each do |step|
+        next if parent_targets.include?(step.target) || replaced.include?(step.target)
+        next if extras.any? { |extra| extra.target == step.target }
+
+        extras << step
+      end
+      merged + extras
     end
 
     def run_resolved(dag)
@@ -507,7 +560,7 @@ module NextGraph
       GraphBuildReport.new(
         config_paths: @config_paths, strict: @strict,
         status: status || (report.passed? ? "ok" : "failed"),
-        steps: @executor.steps, artifacts: @artifacts,
+        steps: report_steps, artifacts: @artifacts,
         cache: @executor.cache_stats.merge(
           "projections" => @projection_cache.stats,
         ), diagnostic_report: report,

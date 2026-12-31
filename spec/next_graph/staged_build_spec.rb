@@ -1,0 +1,271 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "fileutils"
+require "json"
+require "stringio"
+require "tmpdir"
+
+RSpec.describe NextGraph::StagedBuild do
+  let(:dir) { Dir.mktmpdir("mxg-staged") }
+  after { FileUtils.remove_entry(dir) }
+
+  def write(relative, content)
+    path = File.join(dir, relative)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+    path
+  end
+
+  # A two-member collection: each member is a nested descriptor whose
+  # `document` source is rendered by the lightweight datastruct.data2text
+  # step (no metanorma boot); the collection-site step consumes the
+  # expansion's html port. The fixture is resolved, not validated — the
+  # staged build only compiles member targets, the site step never runs.
+  def write_collection(member_sizes: { "m1" => 200, "m2" => 100 })
+    member_sizes.each do |id, size|
+      write("documents/#{id}/input.yml", <<~YAML)
+        schema_version: "1"
+        id: #{id}
+        data_sources:
+          - {id: document, file: document.yaml, kind: file:yaml}
+      YAML
+      write("documents/#{id}/document.yaml",
+            "title: #{id}\nbody: #{'x' * size}\n")
+    end
+    write("graph.yaml", "collection: staged\n")
+    write("views.yaml", "views: []\n")
+    write("input.yml", <<~YAML)
+      schema_version: "1"
+      id: staged-demo
+      data_sources:
+    #{member_sizes.keys.map { |id| "    - {id: #{id}, file: documents/#{id}/input.yml, kind: metanorma:collection@1}" }.join("\n")}
+        - {id: views, file: views.yaml, kind: file:yaml}
+        - {id: graph-source, file: graph.yaml, kind: file:yaml}
+    YAML
+    write("processes.yml", <<~YAML)
+      schema_version: "1"
+      id: staged-demo-processes
+      components:
+        - id: member
+          inputs:
+            document:
+              kind: file:yaml
+          outputs:
+            html: rendered
+          models:
+            - {id: rendered, kind: file:metanorma+adoc}
+          processes:
+            - id: render
+              processor: datastruct
+              method: data2text
+              input:
+                data: $in.document
+              output: rendered
+      models:
+        - {id: site, kind: metanorma:site-static@1}
+      processes:
+        - id: render-site
+          processor: metanorma
+          method: collection-site
+          args:
+            output: site_static
+          input:
+            graph: graph-source
+            configuration: views
+            html: "$expansion.parts.html"
+          output: site
+      expansions:
+        - id: parts
+          component: member
+          members:
+    #{member_sizes.keys.map { |id| "        - #{id}" }.join("\n")}
+    YAML
+    File.join(dir, "input.yml")
+  end
+
+  def context_for(member_sizes: { "m1" => 200, "m2" => 100 })
+    config = write_collection(member_sizes: member_sizes)
+    resolver = NextGraph::GraphResolver.new([config])
+    workspace = NextGraph::GraphWorkspace.new(
+      sample: dir, source_root: resolver.source_root || dir, out_root: dir,
+    )
+    dag = resolver.dag(["site"])
+    [resolver, workspace, config, dag]
+  end
+
+  def stage(staged, resolver, workspace, config, dag)
+    out = StringIO.new
+    selected = staged.stage(resolver: resolver, workspace: workspace,
+                            config_paths: [config], dag: dag, out: out)
+    [selected, out.string]
+  end
+
+  def members(weights)
+    weights.map do |id, weight|
+      described_class::Member.new(id: id, target: "parts/#{id}/rendered",
+                                  weight: weight)
+    end
+  end
+
+  describe "option validation" do
+    it "rejects isolate and exclude together" do
+      expect { described_class.new(isolate: "m1", exclude: "m2") }
+        .to raise_error(NextGraph::GraphConfigError, /alternatives/)
+    end
+
+    it "requires a shard for exclude" do
+      expect { described_class.new(exclude: "m2") }
+        .to raise_error(NextGraph::GraphConfigError, /requires --staged-shard/)
+    end
+
+    it "rejects malformed shard ratios" do
+      expect { described_class.new(shard: "8/8") }
+        .to raise_error(NextGraph::GraphConfigError, /INDEX\/TOTAL/)
+      expect { described_class.new(shard: "nope") }
+        .to raise_error(NextGraph::GraphConfigError, /INDEX\/TOTAL/)
+    end
+
+    it "rejects an isolate slug that matches no member" do
+      staged = described_class.new(isolate: "iso-10303-999")
+      expect { staged.selection(members("m1" => 1, "m2" => 2)) }
+        .to raise_error(NextGraph::GraphConfigError, /matched no member/)
+    end
+  end
+
+  describe "#selection" do
+    it "LPT-packs shards heaviest-first and keeps collection order in a bin" do
+      rows = members("a" => 5000, "b" => 10, "c" => 10, "d" => 10)
+      shard0 = described_class.new(shard: "0/2")
+      shard1 = described_class.new(shard: "1/2")
+      expect(shard0.selection(rows).map(&:id)).to eq(["a"])
+      expect(shard1.selection(rows).map(&:id)).to eq(["b", "c", "d"])
+    end
+
+    it "drops excluded slugs from the shard's bin and isolates the slug leg" do
+      rows = members("m1" => 200, "m2" => 100, "m3" => 50)
+      # bins: m1 -> 0, m2 -> 1, m3 -> 1 (so shard 0 holds m1, shard 1 m2+m3)
+      staged = described_class.new(shard: "1/2", exclude: "m2")
+      expect(staged.selection(rows).map(&:id)).to eq(["m3"])
+      isolate = described_class.new(isolate: "m2")
+      expect(isolate.selection(rows).map(&:id)).to eq(["m2"])
+    end
+
+    it "stages the whole collection with no shard or isolate" do
+      rows = members("m1" => 200, "m2" => 100)
+      staged = described_class.new
+      expect(staged.selection(rows).map(&:id)).to eq(["m1", "m2"])
+      expect(staged.skip_reinflate?).to be(false)
+      expect(described_class.new(shard: "0/2").skip_reinflate?).to be(true)
+    end
+  end
+
+  describe "#members" do
+    it "discovers the expansion members in collection order with source weights" do
+      resolver, workspace, _config, dag = context_for
+      staged = described_class.new
+      rows = staged.members(resolver, workspace, dag)
+      expect(rows.map(&:id)).to eq(["m1", "m2"])
+      expect(rows.map(&:target))
+        .to eq(["parts/m1/rendered", "parts/m2/rendered"])
+      expect(rows.map(&:weight))
+        .to eq([File.size(File.join(dir, "documents/m1/document.yaml")),
+                File.size(File.join(dir, "documents/m2/document.yaml"))])
+    end
+  end
+
+  describe ".stage" do
+    it "renders each member in its own child process and warm-skips the next run" do
+      resolver, workspace, config, dag = context_for
+      selected, output = stage(described_class.new, resolver, workspace, config, dag)
+      expect(selected.map(&:id)).to eq(["m1", "m2"])
+      expect(output).to include("[staged] 2 members; workers: 1; batch size: 25")
+      expect(output).to include("[staged] m1: rendering")
+      expect(output).to include("[staged] m2: rendering")
+      expect(output).to include("[staged] 1 batches over 1 workers")
+      expect(File.directory?(File.join(dir, "build/cache"))).to be(true)
+      expect(Dir.children(File.join(dir, "build/cache")).count { |n| n.end_with?(".json") })
+        .to be >= 2
+      expect(File).not_to exist(File.join(dir, "build/staged/batch-0.json"))
+
+      warmed = described_class.new
+      _selected, second = stage(warmed, resolver, workspace, config, dag)
+      expect(second).to include("m1: restored from store")
+      expect(second).to include("m2: restored from store")
+      expect(second).not_to include("rendering")
+      expect(second).not_to include("batches over")
+      expect(warmed.staged_steps).to be_empty
+    end
+
+    it "records the child's steps and stages only the shard's bin" do
+      resolver, workspace, config, dag = context_for(
+        member_sizes: { "m1" => 5000, "m2" => 10 },
+      )
+      staged = described_class.new(shard: "0/2")
+      selected, output = stage(staged, resolver, workspace, config, dag)
+      expect(selected.map(&:id)).to eq(["m1"])
+      expect(output).to include("shard 0/2: staging 1, skipping reinflate")
+      expect(output).to include("[staged] m1: rendering")
+      expect(output).not_to include("[staged] m2")
+      built = staged.staged_steps.select { |step| step.target == "parts/m1/rendered" }
+      expect(built.map(&:status)).to eq(["built"])
+      expect(built.first.duration_ms).to be_a(Numeric)
+    end
+
+    it "fails on a worker batch that exits nonzero" do
+      resolver, workspace, config, dag = context_for(
+        member_sizes: { "m1" => 50 },
+      )
+      File.delete(File.join(dir, "documents/m1/document.yaml"))
+      expect do
+        stage(described_class.new, resolver, workspace, config, dag)
+      end.to raise_error(NextGraph::GraphExecutionError, /\[staged\] 1 batch render/)
+    end
+  end
+
+  describe "Build integration" do
+    it "raises when the requested targets carry no collection members" do
+      write("input.yml", <<~YAML)
+        schema_version: "1"
+        id: no-members
+        data_sources:
+          - {id: data-a, file: a.yaml, kind: file:yaml}
+      YAML
+      write("processes.yml", <<~YAML)
+        schema_version: "1"
+        id: no-members-processes
+        models:
+          - {id: out-a, kind: file:metanorma+adoc}
+        processes:
+          - id: render-a
+            processor: datastruct
+            method: data2text
+            input:
+              data: data-a
+            output: out-a
+      YAML
+      write("output.yml", <<~YAML)
+        schema_version: "1"
+        id: no-members-output
+        outputs:
+          - id: out-a
+            processor: files
+            method: write
+            input:
+              model: out-a
+            args:
+              destination: out-a
+      YAML
+      write("a.yaml", "title: A\n")
+      config = File.join(dir, "input.yml")
+      build = NextGraph::Build.new([config], staged: described_class.new)
+      original = $stdout
+      $stdout = StringIO.new
+      begin
+        expect { build.run }.to raise_error(NextGraph::GraphConfigError, /no collection members/)
+      ensure
+        $stdout = original
+      end
+    end
+  end
+end

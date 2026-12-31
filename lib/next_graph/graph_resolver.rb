@@ -100,6 +100,13 @@ module NextGraph
       @config.site
     end
 
+    # the configured expansions (component instances: id, component,
+    # members, bind) — the staged build maps collection leaf targets back
+    # to their member ids through them
+    def expansions
+      @config.expansions
+    end
+
     # --- lookups ---------------------------------------------------------
 
     def input(id)

@@ -161,6 +161,18 @@ module NextGraph
                   desc: "verify the build against a lock file (write it when absent)"
     option :parity, type: :boolean, default: false,
                     desc: "run the cross-artifact parity harness after building"
+    option :staged, type: :boolean, default: false,
+                    desc: "memory-bounded staged build: render each collection member in its own process and reinflate from the content-addressed cache"
+    option :staged_workers, type: :numeric, default: 1,
+                            desc: "concurrent staged render processes (requires --staged)"
+    option :staged_batch_size, type: :numeric,
+                               desc: "members per staged render process (default: 25)"
+    option :staged_shard, type: :string,
+                          desc: "render only this shard of the collection as INDEX/TOTAL (e.g. 2/8): stages a balanced bin of the members and skips reinflate (requires --staged)"
+    option :staged_shard_isolate, type: :string,
+                                  desc: "stage only the single member whose id or target contains this slug (e.g. iso-10303-104) and skip reinflate (requires --staged)"
+    option :staged_shard_exclude, type: :string,
+                                  desc: "comma-separated member slugs dropped from this shard's selection (requires --staged-shard)"
     def build(*configs)
       paths = expand_paths(configs)
       format = report_format(options[:format])
@@ -168,6 +180,7 @@ module NextGraph
         paths, out_root: options[:out_root], targets: options[:target],
         cache: options[:cache], strict: options[:strict] ? true : nil,
         lock: options[:lock], parity: options[:parity],
+        staged: staged_build,
       )
       error = nil
       begin
@@ -536,6 +549,19 @@ module NextGraph
 
         raise GraphConfigError,
               "unknown diagnostics format #{value.inspect} (choose from #{REPORT_FORMATS.join(', ')})"
+      end
+
+      # the staged build selection (metanorma/mxg#70): nil unless --staged
+      def staged_build
+        return nil unless options[:staged]
+
+        StagedBuild.new(
+          workers: options[:staged_workers],
+          batch_size: options[:staged_batch_size],
+          shard: options[:staged_shard],
+          isolate: options[:staged_shard_isolate],
+          exclude: options[:staged_shard_exclude],
+        )
       end
 
       def machine_format?(format)
