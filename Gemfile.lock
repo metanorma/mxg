@@ -535,7 +535,7 @@ GEM
       thor (~> 1.4)
       unicode-name
       yeptris (~> 0.6.114)
-    ceradoc (3.0.52)
+    ceradoc (3.0.53)
       leptris (~> 1.10.3)
       lutaml (~> 0.12.55)
       marcel (~> 2.1.0)
@@ -544,7 +544,7 @@ GEM
       rb_sys (~> 0.9.39)
       thor (~> 1.5)
       uniword (~> 1.7)
-    ceradoc (3.0.52-arm64-darwin)
+    ceradoc (3.0.53-arm64-darwin)
       leptris (~> 1.10.3)
       lutaml (~> 0.12.55)
       marcel (~> 2.1.0)
@@ -552,7 +552,7 @@ GEM
       plurimath (~> 0.12.18)
       thor (~> 1.5)
       uniword (~> 1.7)
-    ceradoc (3.0.52-x86_64-linux-gnu)
+    ceradoc (3.0.53-x86_64-linux-gnu)
       leptris (~> 1.10.3)
       lutaml (~> 0.12.55)
       marcel (~> 2.1.0)
@@ -1522,9 +1522,9 @@ CHECKSUMS
   builder (3.3.0) sha256=497918d2f9dca528fdca4b88d84e4ef4387256d984b8154e9d5d3fe5a9c8835f
   bundler (4.1.1) sha256=7a76aebebc2e476cbc1e11314200d7fe83c7398d6930f1d048e4d3dd2d0e93e3
   canon (0.3.145) sha256=9348bcc9476907f3cdb01650388f00fe7e3e3d1b5c6a93d759ce53e1acb3bf00
-  ceradoc (3.0.52) sha256=acc82b71c4b17829e3d9f436197cf952740d9f1cb87c6b0a7ea281bca333f159
-  ceradoc (3.0.52-arm64-darwin) sha256=4eb0c713fe820785f419edfdbd477b50f77736b74dd7c7e54e5eba2d05a37200
-  ceradoc (3.0.52-x86_64-linux-gnu) sha256=4079ea09c47e26a995ab89da9fdc6a8e6e663238fff22ae8601ba8fc6d897124
+  ceradoc (3.0.53) sha256=9baaa7d631e707b8682226baa09d2a4e17483c5266289e90c80be4c812847de5
+  ceradoc (3.0.53-arm64-darwin) sha256=8d6b2ff06bfc6d739c7a0a6dd9037b41d85a01cbaaf93d054395d671fd7f4a8d
+  ceradoc (3.0.53-x86_64-linux-gnu) sha256=714e860e7a7f720362111da87a219836219723d77f3bc9b0e8180e811abfc5ae
   ceradoc-adoc (2.0.57) sha256=f149b1cafd323cf8281c2907c33d285cf5ef0a9335abfd85422d6ed58716723a
   ceradoc-html (1.1.35) sha256=226de12c7527a88c85b75f572f1bf0b85a893b3080a80ff07b67c3662043aa76
   claricle-qr (0.1.3) sha256=8b259a322bc025fca84340d4fe2d641fb4f78694a047421c102867d0884b10cc
