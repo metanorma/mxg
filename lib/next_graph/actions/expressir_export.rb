@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
-require "pathname"
-
 module NextGraph
   # expressir.export — export the plain EXPRESS source of every schema in
   # an Expressir collection into a schema set rooted at
-  # <step_dir>/plain_schemas, preserving the schema source layout below the
-  # configured source root.
+  # <step_dir>/plain_schemas. The export directory layout is driven by the
+  # schema profile and its category table (SchemaCategory): each schema
+  # lands in <category directory>/<source parent directory>/<source
+  # basename>, e.g. resources/topology_schema/topology_schema.exp or
+  # applications/ap_gizmo/ap_gizmo_arm.exp. Standalone schemas (the
+  # generic and IFC profiles) keep the export root.
   class ExpressirExport < GraphProcessAction
     method_name "export"
 
@@ -18,14 +20,18 @@ module NextGraph
       repository = collection.content or
         raise GraphActionError, "expressir.export: collection has no content"
       source_root = export_source_root(repository)
+      profile = SchemaProfile.fetch(process.args["profile"])
       root = File.join(step_dir, "plain_schemas")
       children = repository.schemas.map do |schema|
-        export_schema(schema, repository, source_root, root)
+        export_schema(schema, repository, source_root, root, profile)
       end
 
       GraphModel.new(id: result_id, kind: result_kind,
                      root: root, content: children, children: children,
-                     attributes: GraphRecord.new([["attachment_root", "plain_schemas"]]),
+                     attributes: GraphRecord.new([
+                                                   ["attachment_root", "plain_schemas"],
+                                                   ["profile", profile.id]
+                                                 ]),
                      provenance: provenance)
     end
 
@@ -41,9 +47,11 @@ module NextGraph
       workspace.resolve_data_path(arg)
     end
 
-    def export_schema(schema, repository, source_root, root)
+    def export_schema(schema, repository, source_root, root, profile)
       source = schema.file || source_path_for(repository, schema)
-      relative = relative_export_path(schema, source, source_root)
+      category = SchemaCategory.for_schema(id: schema.id, path: source,
+                                           profile: profile)
+      relative = relative_export_path(schema, source, category)
       out = File.join(root, relative)
       FileUtils.mkdir_p(File.dirname(out))
       content = "#{schema.format(no_remarks: true, keep_untagged_remarks: true)}\n"
@@ -53,7 +61,10 @@ module NextGraph
                      kind: "file:exp", path: out, content: content,
                      attributes: GraphRecord.new([
                                                    ["schema_id", schema.id],
-                                                   ["relative_path", relative]
+                                                   ["relative_path", relative],
+                                                   ["category", category.id],
+                                                   ["display_name",
+                                                    SchemaNaming.display_name(schema.id, profile: profile)]
                                                  ]),
                      provenance: provenance)
     end
@@ -63,20 +74,14 @@ module NextGraph
       file&.path
     end
 
-    def relative_export_path(schema, source, source_root)
-      if source_root && source
-        absolute = File.expand_path(source)
-        root = File.expand_path(source_root)
-        if absolute.start_with?("#{root}#{File::SEPARATOR}")
-          return absolute.delete_prefix("#{root}#{File::SEPARATOR}")
-        end
-      end
-
-      if source
-        Pathname.new(source).relative_path_from(Pathname.new(File.dirname(source))).to_s
-      else
-        "#{schema.id}/#{schema.id}.exp"
-      end
+    def relative_export_path(schema, source, category)
+      basename = source ? File.basename(source) : "#{schema.id}.exp"
+      parent = source ? File.basename(File.dirname(source)) : schema.id
+      parts = []
+      parts << category.directory unless category.directory == "."
+      parts << parent if parent && !parent.empty? && parent != "." && parent != File::SEPARATOR
+      parts << basename
+      File.join(*parts)
     end
   end
 end

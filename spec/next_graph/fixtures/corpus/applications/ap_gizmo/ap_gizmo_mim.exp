@@ -1,0 +1,10 @@
+SCHEMA ap_gizmo_mim;
+
+USE FROM ap_gizmo_arm;
+USE FROM gizmo_arm;
+
+ENTITY ap_gizmo_mapping;
+  mapped : gizmo;
+END_ENTITY;
+
+END_SCHEMA;

@@ -1,0 +1,11 @@
+SCHEMA gizmo_arm;
+
+TYPE gizmo_state = ENUMERATION OF (idle, spinning);
+END_TYPE;
+
+ENTITY gizmo;
+  designation : STRING;
+  state : gizmo_state;
+END_ENTITY;
+
+END_SCHEMA;

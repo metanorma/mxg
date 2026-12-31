@@ -1,0 +1,12 @@
+---
+schemas:
+  ap_gizmo_arm:
+    path: applications/ap_gizmo/ap_gizmo_arm.exp
+  ap_gizmo_mim:
+    path: applications/ap_gizmo/ap_gizmo_mim.exp
+  gizmo_arm:
+    path: modules/gizmo/arm.exp
+  widget_schema:
+    path: resources/widget_schema/widget_schema.exp
+  leaf_schema:
+    path: resources/leaf_schema/leaf_schema.exp

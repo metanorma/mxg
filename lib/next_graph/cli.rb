@@ -18,6 +18,7 @@ module NextGraph
   #   bundle exec mxg resolve GRAPH TARGET [--pin FILE]
   #   bundle exec mxg query GRAPH QUERY
   #   bundle exec mxg diff BEFORE AFTER
+  #   bundle exec mxg compare TRIAL_SCHEMA REFERENCE_SCHEMA --version N [--engine auto|eengine|native] [--typed-output FILE] [--changelog] [--impact --manifest SCHEMAS_YAML]
   #   bundle exec mxg evaluate GRAPH DEFINITION [--param NAME=VALUE]... [--profile NAME]... [--profiles FILE]
   #   bundle exec mxg agent REQUEST
   #   bundle exec mxg config show --resolved CONFIG... [--json]
@@ -35,7 +36,7 @@ module NextGraph
   class CLI < Thor
     COMMANDS = %w[validate plan build preview parity config registry delivery
                   conformance init help execute resolve query diff evaluate agent
-                  export corpus mcp].freeze
+                  export corpus mcp compare].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -419,6 +420,47 @@ module NextGraph
       end
     end
 
+    desc "compare TRIAL_SCHEMA REFERENCE_SCHEMA",
+         "Compare two EXPRESS schema versions: write .changes.yaml, the typed " \
+         "change manifest, a markdown changelog and corpus impact"
+    option :output, type: :string, aliases: "-o",
+                    desc: "output changes YAML path (default: <schema>.changes.yaml beside the trial schema)"
+    option :version, type: :string, aliases: "-v", required: true,
+                     desc: "version number for this change version"
+    option :engine, type: :string, default: "auto",
+                    enum: %w[auto eengine native],
+                    desc: "diff engine: auto (eengine when available, else native) | eengine | native"
+    option :mode, type: :string, default: "resource",
+                  enum: %w[resource module],
+                  desc: "schema comparison mode"
+    option :trial_stepmod, type: :string,
+                           desc: "override the auto-detected trial stepmod root"
+    option :reference_stepmod, type: :string,
+                               desc: "override the auto-detected reference stepmod root"
+    option :typed_output, type: :string, banner: "FILE",
+                          desc: "write the typed change manifest (classification + descriptions) as YAML"
+    option :changelog, type: :boolean, default: false,
+                       desc: "print a markdown changelog for the changes"
+    option :impact, type: :boolean, default: false,
+                    desc: "print affected schemas and AP publications (requires --manifest)"
+    option :manifest, type: :string, banner: "SCHEMAS_YAML",
+                      desc: "corpus schema manifest, for --impact"
+    option :profile, type: :string, default: "iso10303",
+                     desc: "schema profile used to identify application protocol publications"
+    def compare(trial_schema, reference_schema)
+      path = compare_diff(trial_schema, reference_schema).run
+      if path.nil?
+        puts "No changes detected between schemas"
+        return
+      end
+
+      puts "Change YAML file: #{path}"
+      manifest = SchemaChangeManifest.from_file(path, version: options[:version])
+      write_compare_typed_output(manifest)
+      puts manifest.to_changelog if options[:changelog]
+      print_compare_impact(manifest, trial_schema) if options[:impact]
+    end
+
     desc "evaluate GRAPH DEFINITION",
          "Evaluate a projection definition over a graph snapshot and return the OutputModel summary"
     option :param, type: :array,
@@ -521,6 +563,41 @@ module NextGraph
                 "file (.yml/.yaml) as input"
         end
         path
+      end
+
+      # The schema diff for `mxg compare`: engine, mode, stepmod roots and
+      # the change file output path.
+      def compare_diff(trial_schema, reference_schema)
+        SchemaDiff.new(
+          trial_schema: File.expand_path(trial_schema),
+          reference_schema: File.expand_path(reference_schema),
+          version: options[:version],
+          output: options[:output] ? File.expand_path(options[:output]) : nil,
+          engine: options[:engine],
+          mode: options[:mode],
+          trial_stepmod: options[:trial_stepmod],
+          reference_stepmod: options[:reference_stepmod],
+        )
+      end
+
+      def write_compare_typed_output(manifest)
+        path = options[:typed_output]
+        return unless path
+
+        File.write(path, manifest.to_yaml)
+        puts "Typed change manifest: #{path}"
+      end
+
+      def print_compare_impact(manifest, trial_schema)
+        unless options[:manifest]
+          raise Thor::Error, "--impact requires --manifest SCHEMAS_YAML"
+        end
+
+        graph = CorpusGraph.from_manifest(options[:manifest])
+        impact = SchemaChangeImpact.new(graph, options[:manifest],
+                                        profile: options[:profile])
+        changed = manifest.schema || File.basename(trial_schema, ".exp")
+        puts impact.report(changed).to_yaml
       end
 
       # Run one agent operation: print the JSON response on stdout and fail

@@ -1,0 +1,7 @@
+SCHEMA custom_schema;
+
+ENTITY custom;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

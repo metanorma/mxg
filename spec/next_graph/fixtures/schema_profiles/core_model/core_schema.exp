@@ -1,0 +1,7 @@
+SCHEMA core_schema;
+
+ENTITY core;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

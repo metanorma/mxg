@@ -1,0 +1,7 @@
+SCHEMA activity_arm;
+
+ENTITY activity;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

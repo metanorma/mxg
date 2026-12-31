@@ -4,8 +4,20 @@ require "pathname"
 
 module NextGraph
   # expressir.schema-documents — render one Metanorma AsciiDoc schema
-  # document per Expressir schema through a real Liquid template, producing
-  # a metanorma:document-set@1 rooted at <step_dir>/schema_docs.
+  # document per Expressir schema, producing a metanorma:document-set@1
+  # rooted at <step_dir>/schema_docs.
+  #
+  # A bound `template` input renders through that Liquid template (the
+  # hyperlinked source listing is exposed as `listing`, the anchor block
+  # as `anchors`). With no template bound, the built-in schema templates
+  # render the document: `plain` (HTML + XML, top-level schemas) or
+  # `document` (XML only, schemas-only entries). Each document directory
+  # carries the schema manifest config (schema_<schema>.yaml) beside the
+  # adoc source; compiling it yields doc_<schema>.html (and
+  # doc_<schema>.err.html when Metanorma reports diagnostics).
+  #
+  # Every rendered document is checked by the anchor gate: each xref it
+  # carries must resolve against the anchors its anchor block emits.
   class ExpressirSchemaDocuments < GraphProcessAction
     method_name "schema-documents"
 
@@ -17,10 +29,9 @@ module NextGraph
       collection = inputs.fetch("collection")
       repository = collection.content or
         raise GraphActionError, "expressir.schema-documents: collection has no content"
-      template = inputs.fetch("template")
-      template_path = template.path or
-        raise GraphActionError, "expressir.schema-documents: template has no file"
-      parsed = Liquid::Template.parse(File.read(template_path))
+      parsed = parse_template
+      profile = SchemaProfile.fetch(process.args["profile"])
+      template_type = process.args["template_type"] || "plain"
       root = File.join(step_dir, "schema_docs")
       anchors = repository.schemas.to_h do |schema|
         [schema.id, ExpressirSchemaAnchors.new(schema)]
@@ -28,7 +39,8 @@ module NextGraph
       resolvers = link_resolvers(anchors)
 
       children = repository.schemas.map do |schema|
-        render_document(parsed, schema, root, resolvers[schema.id], anchors[schema.id])
+        render_document(schema, root, resolvers[schema.id], anchors[schema.id],
+                        parsed, template_type, profile)
       end
       provides = children.flat_map(&:provides).uniq do |provide|
         [provide.reference.class, provide.reference.namespace, provide.reference.id]
@@ -39,12 +51,30 @@ module NextGraph
                      provides: provides,
                      attributes: GraphRecord.new([
                                                    ["attachment_root", "schema_docs"],
-                                                   ["template", template_path]
+                                                   ["template", template_model_path],
+                                                   ["profile", profile.id]
                                                  ]),
                      provenance: provenance)
     end
 
     private
+
+    def template_model
+      @template_model ||= inputs["template"]
+    end
+
+    def template_model_path
+      template_model&.path
+    end
+
+    def parse_template
+      template = template_model
+      return nil unless template
+
+      template_path = template.path or
+        raise GraphActionError, "expressir.schema-documents: template has no file"
+      Liquid::Template.parse(File.read(template_path))
+    end
 
     def link_resolvers(anchors)
       children = anchors.map do |schema_id, schema_anchors|
@@ -74,32 +104,97 @@ module NextGraph
       end
     end
 
-    def render_document(parsed, schema, root, resolver, anchors)
+    def render_document(schema, root, resolver, anchors, parsed, template_type,
+                        profile)
       relative = relative_path(schema)
       out = File.join(root, relative)
       FileUtils.mkdir_p(File.dirname(out))
-      text = parsed.render(liquid_context(schema, resolver, anchors))
+      template = if parsed
+                   nil
+                 else
+                   SchemaTemplate.for(template_type).new(schema.id)
+                 end
+      text = render_text(schema, template, resolver, anchors, parsed, profile)
+      validate_anchors!(text, schema)
       File.write(out, text)
+      write_schema_config(schema, out)
+      attributes = document_attributes(schema, relative, template, template_type, profile)
       GraphModel.new(id: "#{result_id}/#{schema.id}",
                      kind: "file:metanorma+adoc", path: out, content: text,
-                     attributes: GraphRecord.new([
-                                                   ["schema_id", schema.id],
-                                                   ["relative_path", relative]
-                                                 ]),
+                     attributes: GraphRecord.new(attributes),
                      needs: anchors.needs, provides: anchors.provides,
                      provenance: provenance)
+    end
+
+    def render_text(schema, template, resolver, anchors, parsed, profile)
+      if template
+        template.render(
+          listing: SchemaDocumentSourceFormatter.plain_source(
+            schema, link_resolver: resolver,
+          ),
+          anchors: anchors.emitted_anchor_names,
+          remarks: Array(schema.remarks).map(&:to_s),
+        )
+      else
+        parsed.render(liquid_context(schema, resolver, anchors, profile))
+      end
+    end
+
+    def document_attributes(schema, relative, template, template_type, profile)
+      category = SchemaCategory.for_schema(id: schema.id, path: schema.file,
+                                           profile: profile)
+      attrs = [
+        ["schema_id", schema.id],
+        ["relative_path", relative],
+        ["template", template ? template_type.to_s : "liquid"],
+        ["category", category.id],
+        ["display_name", SchemaNaming.display_name(schema.id, profile: profile)],
+        ["prefixed_name", SchemaNaming.prefixed_name(schema.id, path: schema.file,
+                                                     profile: profile)]
+      ]
+      attrs << ["extensions", template.extensions] if template
+      attrs
+    end
+
+    # the schema manifest config beside the adoc: the schema_<schema>.yaml
+    # document-set entry the compiled schema-doc output carries
+    def write_schema_config(schema, out)
+      require "expressir"
+
+      config_path = File.join(File.dirname(out), "schema_#{schema.id}.yaml")
+      manifest = Expressir::SchemaManifest.new
+      manifest.schemas << Expressir::SchemaManifestEntry.new(
+        id: schema.id, path: schema.file || schema.path,
+      )
+      manifest.output_path = File.dirname(config_path)
+      manifest.to_file(config_path)
+    end
+
+    def validate_anchors!(text, schema)
+      violations = SchemaAnchorValidator.validate_adoc(text)
+      return if violations.empty?
+
+      raise GraphActionError,
+            "expressir.schema-documents: #{schema.id}: the schema document " \
+            "has dead anchors: #{violations.map(&:to_s).join('; ')}"
     end
 
     def relative_path(schema)
       File.join(schema.id, "doc_#{schema.id}.adoc").delete_prefix("/")
     end
 
-    def liquid_context(schema, resolver, anchors)
+    def liquid_context(schema, resolver, anchors, profile)
       {
         "schema_id" => schema.id,
         "anchors" => anchors.emitted_anchor_names,
         "listing" => SchemaSourceListing.build(schema, link_resolver: resolver).to_liquid,
-        "schema" => schema.to_liquid
+        "schema" => schema.to_liquid,
+        "category" => SchemaCategory.for_schema(id: schema.id, path: schema.file,
+                                                profile: profile).id,
+        "display_name" => SchemaNaming.display_name(schema.id, profile: profile),
+        "prefixed_name" => SchemaNaming.prefixed_name(schema.id, path: schema.file,
+                                                      profile: profile),
+        "profile" => profile.id
       }
     end
   end

@@ -1,0 +1,7 @@
+SCHEMA topology_schema;
+
+ENTITY topology;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

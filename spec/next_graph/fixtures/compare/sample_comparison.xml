@@ -1,0 +1,10 @@
+<schema.changes>
+<!-- Express Engine -->
+<schema.modifications>
+<modified.object type="TYPE" name="text">
+<description>
+TYPE text: Underlying Type changed
+</description>
+</modified.object>
+</schema.modifications>
+</schema.changes>

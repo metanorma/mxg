@@ -1,0 +1,8 @@
+---
+schemas:
+  widget_schema:
+    path: widget_schema.exp
+  helper_schema:
+    path: helper_schema.exp
+  consumer_schema:
+    path: consumer_schema.exp

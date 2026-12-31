@@ -1,0 +1,7 @@
+SCHEMA ap_gizmo_mim;
+
+ENTITY ap_gizmo;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

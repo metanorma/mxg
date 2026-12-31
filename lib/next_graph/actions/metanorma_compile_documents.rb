@@ -234,9 +234,10 @@ module NextGraph
         step_dir: step_dir,
       ).prepare
       compiler = Metanorma::Compile.new
+      extensions = compile_extensions(child)
       begin
         compiler.compile(src,
-                         extension_keys: %i[html xml],
+                         extension_keys: extensions,
                          output_dir: out_dir,
                          base_dir: base_dir,
                          novalid: !process.args.fetch("validate"),
@@ -253,24 +254,39 @@ module NextGraph
         raise GraphActionError, "metanorma.compile-documents failed for #{child.id}: #{compiler.errors.inspect}"
       end
 
-      html = File.join(out_dir, File.basename(src, ".adoc") + ".html")
-      raise GraphActionError, "metanorma.compile-documents: missing #{html}" unless File.exist?(html)
-
-      html_relative = relative.sub(/\.adoc\z/, ".html")
-      presentation = File.join(out_dir, File.basename(src, ".adoc") + ".presentation.xml")
-      presentation = html.sub(/\.html\z/, ".presentation.xml") unless File.exist?(presentation)
+      stem = File.basename(src, ".adoc")
+      outputs = extensions.map { |ext| File.join(out_dir, "#{stem}.#{ext}") }
+      missing = outputs.reject { |path| File.exist?(path) }
+      unless missing.empty?
+        raise GraphActionError,
+              "metanorma.compile-documents: missing #{missing.map { |path| File.basename(path) }.join(', ')}"
+      end
+      primary = outputs.find { |path| path.end_with?(".html") } || outputs.first
+      output_relative = relative.sub(/\.adoc\z/, File.extname(primary))
+      presentation = File.join(out_dir, "#{stem}.presentation.xml")
+      presentation = primary.sub(/\.(html|xml)\z/, ".presentation.xml") unless File.exist?(presentation)
       flavor = MetanormaFlavors.document_flavor(child.content, path: child.path)
       attrs = child.attributes.map { |k, v| [k, v] } +
-              [["relative_path", html_relative], ["presentation_xml", presentation],
+              [["relative_path", output_relative], ["presentation_xml", presentation],
                ["base_dir", base_dir],
                ["source_id", child.attributes["source_id"].to_s.empty? ? child.id : child.attributes["source_id"]]]
       attrs << ["flavor", flavor] unless flavor.empty?
       GraphModel.new(id: "#{result_id}/#{child.id}",
-                     kind: "file:metanorma+html", path: html,
+                     kind: "file:metanorma+html", path: primary,
                      content: presentation_model(presentation, flavor),
                      attributes: GraphRecord.new(attrs),
                      aliases: child.aliases,
                      provenance: provenance)
+    end
+
+    # the output extensions of one compiled document: the document's
+    # declared extensions (a schema template's xml,html / xml), else the
+    # default html + xml pair
+    def compile_extensions(child)
+      declared = child.attributes["extensions"]
+      return %i[html xml] if declared.nil? || declared.to_s.strip.empty?
+
+      declared.to_s.split(",").map { |ext| ext.strip.to_sym }.reject(&:empty?)
     end
 
     # The compiled presentation XML parsed into its typed Metanorma document

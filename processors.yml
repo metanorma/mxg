@@ -443,7 +443,8 @@
       export:
         description: >
           Export every schema in an Expressir collection as a plain EXPRESS
-          schema file under a plain_schemas set.
+          schema file under a plain_schemas set laid out by the schema
+          profile's category directories.
         input:
           collection:
             kind: express:collection@1
@@ -455,22 +456,43 @@
         args:
           source_root:
             type: path
-            description: schema source root used to preserve the exported relative layout
+            description: schema source root used to resolve schema source paths
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile driving classification and the export directory layout
       schema-documents:
         description: >
-          Render one Metanorma AsciiDoc schema document per Expressir schema
-          through a real Liquid template.
+          Render one Metanorma AsciiDoc schema document per Expressir schema.
+          A bound template input renders through that Liquid template; with
+          no template bound, the built-in schema template renders the
+          document (plain: HTML + XML; document: XML-only). Each document
+          carries its anchor block (schema-qualified and bare
+          entity.attribute ids) and schema_<schema>.yaml manifest config.
         input:
           collection:
             kind: express:collection@1
             description: the Expressir collection
           template:
             kind: file:liquid+adoc
-            description: the Liquid schema-document template
+            optional: true
+            description: the Liquid schema-document template (optional; the built-in template is used when omitted)
         output:
           documents:
             kind: metanorma:document-set@1
             description: the generated schema document set
+        args:
+          template_type:
+            type: enum
+            values: [plain, document]
+            default: plain
+            description: "built-in schema template when no template input is bound (plain is HTML+XML for top-level schemas; document is XML-only for schemas-only entries)"
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile driving classification and display names
       owl:
         description: >
           Project the Expressir collection into OWL/Turtle: one ontology per

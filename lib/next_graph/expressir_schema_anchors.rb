@@ -42,19 +42,34 @@ module NextGraph
       end
     end
 
-    # the schema's declared anchors as emitted HTML anchor ids, excluding
-    # the schema anchor itself, for templates that render anchors
+    # the schema's declared anchors as emitted document anchor ids (the
+    # schema anchor itself excluded), for templates that render the anchor
+    # block. Expressir's hyperlinked source emits two xref forms from the
+    # last two segments of the resolved base path: schema-qualified ids
+    # (`schema.entity`) for top-level declarations and bare
+    # `entity.attribute` pairs for nested ones. Both forms are returned so
+    # every xref resolves in the rendered document.
     def emitted_anchor_names
-      provides.filter_map do |provide|
+      provides.flat_map do |provide|
         reference = provide.reference
-        next if reference.namespace.nil?
+        next [] if reference.namespace.nil?
 
         name = SchemaAnchorName.new(namespace: reference.namespace,
                                     local_name: reference.id)
-        next if name.emitted_anchor == schema.id
+        emitted = name.emitted_anchor
+        next [] if emitted == schema.id
 
-        name.emitted_anchor
+        anchor_forms(emitted)
       end.uniq
+    end
+
+    # the two xref forms of a qualified anchor: the schema-qualified id and
+    # the bare last-two-segment id Expressir emits for nested declarations
+    def anchor_forms(emitted)
+      parts = emitted.split(".")
+      forms = [emitted]
+      forms << parts.last(2).join(".") if parts.size > 2
+      forms
     end
 
     private
@@ -80,6 +95,9 @@ module NextGraph
 
     def add_enumeration_items(names, node)
       return unless node.is_a?(Expressir::Model::Declarations::Type)
+
+      type_local = SchemaAnchorName.from_path(node.path)&.local_name
+      names << local_name("#{type_local}.items") if type_local
 
       node.enumeration_items.each do |item|
         item_name = SchemaAnchorName.from_path(item.path)

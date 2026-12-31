@@ -1,0 +1,14 @@
+---
+schemas:
+  topology_schema:
+    path: resources/topology_schema/topology_schema.exp
+  activity_arm:
+    path: modules/activity/arm.exp
+  ap_gizmo_mim:
+    path: applications/ap_gizmo/ap_gizmo_mim.exp
+  core_schema:
+    path: core_model/core_schema.exp
+  foo_bom:
+    path: business/foo_bom.exp
+  custom_schema:
+    path: standalone/custom.exp
