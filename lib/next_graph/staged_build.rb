@@ -437,6 +437,13 @@ module NextGraph
       end
 
       def run
+        # relaton's LutaML models must load before lutaml/model is first
+        # used by the config loader (see build.rb): without it the Relaton
+        # contributor mapping is incomplete when the compile renders a
+        # reference; moxml's empty-`at` fallback runs on every build that
+        # parses through the metanorma stack
+        require "relaton"
+        require_relative "moxml_leptris_at_xpath"
         batch = JSON.parse(File.read(@batch_path))
         executor = executor_for(batch)
         GraphMetrics.refresh_rss!
