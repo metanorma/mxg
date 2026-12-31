@@ -281,13 +281,16 @@ module NextGraph
         end
 
         # substitute the registry with the defaults (tests / reset); an
-        # AdhocLmlModel definition already in the catalogue keeps its
-        # registered serializer bindings
+        # AdhocLmlModel or InteropModel definition already in the catalogue
+        # keeps its registered serializer bindings
         def reset!
           @registry = nil
           registry
           if OutputModels.lookup("AdhocLmlModel")
             NextGraph::AdhocLml::Registration.register_serializer_bindings!
+          end
+          if OutputModels.lookup("InteropModel")
+            NextGraph::Interop::Registration.register_serializer_bindings!
           end
           registry
         end

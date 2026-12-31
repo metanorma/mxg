@@ -530,6 +530,14 @@ RSpec.describe "interop projections" do
           "NextGraph::Interop::TurtleSerializer",
           "NextGraph::Interop::NTriplesSerializer",
         )
+      %w[JsonLdSerializer TurtleSerializer NTriplesSerializer].each do |name|
+        serializer_name = "NextGraph::Interop::#{name}"
+        expect(NextGraph::OutputModels::SerializerRegistry.lookup(serializer_name))
+          .not_to be_nil
+        NextGraph::OutputModels::SerializerRegistry.reset!
+        expect(NextGraph::OutputModels::SerializerRegistry.lookup(serializer_name))
+          .not_to be_nil
+      end
       expect(NextGraph::Projection::Transforms.lookup("interop-map"))
         .to eq(NextGraph::Interop::Transform)
     end
