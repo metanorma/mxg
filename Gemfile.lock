@@ -416,7 +416,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-plugin-lutaml.git
-  revision: 160c451a9626f26ddb9db13d33ae11bdcf5c367e
+  revision: 96c118b2b39430dfa2ad29505383b64a2de82da3
   branch: feat/mxg-stack
   specs:
     metanorma-plugin-lutaml (0.7.121)
