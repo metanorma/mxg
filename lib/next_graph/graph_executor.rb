@@ -59,6 +59,7 @@ module NextGraph
       @cache_built = 0
       @cache_uncacheable = 0
       @cache_invalid = 0
+      @peak_rss_baseline = GraphMetrics.peak_rss_kb
     end
 
     def run(dag)
@@ -448,7 +449,7 @@ module NextGraph
         processor: process&.processor&.name, method: process&.method&.name,
         status: status, cache_status: cache_status,
         duration_ms: GraphMetrics.ms_since(started),
-        cache_key: cache_key, memory_kb: GraphMetrics.rss_kb,
+        cache_key: cache_key, memory_kb: step_memory_kb,
       )
     end
 
@@ -459,9 +460,26 @@ module NextGraph
         processor: process&.processor&.name, method: process&.method&.name,
         status: "failed", cache_status: "failed",
         duration_ms: GraphMetrics.ms_since(started),
-        cache_key: @node_keys[node.id], memory_kb: GraphMetrics.rss_kb,
+        cache_key: @node_keys[node.id], memory_kb: step_memory_kb,
         error: error.message,
       )
+    end
+
+    # The memory recorded for a step: a fresh RSS sample at the step
+    # boundary, or the new OS peak if the step drove the process to a new
+    # high-water mark since the previous step.
+    def step_memory_kb
+      current = GraphMetrics.rss_kb
+      peak = GraphMetrics.peak_rss_kb
+      value = if peak && (@peak_rss_baseline.nil? || peak > @peak_rss_baseline)
+                peak
+              elsif current
+                current
+              else
+                peak
+              end
+      @peak_rss_baseline = peak if peak
+      value
     end
 
     def apply_target_aliases(model, target)
