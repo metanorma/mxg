@@ -63,6 +63,7 @@ export interface Emit {
   destination?: string;
   profile?: string;
   path_template?: string;
+  group_by?: string;
 }
 
 /**
@@ -537,6 +538,12 @@ export function validateEmit(value: unknown, path: string, diagnostics: Diagnost
     if (hasKey(value, "path_template")) {
       if (typeof value["path_template"] !== "string") {
         addDiagnostic(diagnostics, path + "." + "path_template", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["path_template"]));
+      } else {
+      }
+    }
+    if (hasKey(value, "group_by")) {
+      if (typeof value["group_by"] !== "string") {
+        addDiagnostic(diagnostics, path + "." + "group_by", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["group_by"]));
       } else {
       }
     }
