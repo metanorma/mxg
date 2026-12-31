@@ -37,8 +37,11 @@ module NextGraph
       FileUtils.mkdir_p(dir)
       @artifacts.each_with_object({}) do |artifact, records|
         record = record_for(artifact)
-        File.write(File.join(dir, "#{artifact.id}.json"),
-                   JSON.pretty_generate(record))
+        json = JSON.pretty_generate(record)
+        path = File.join(dir, "#{artifact.id}.json")
+        unless File.file?(path) && File.read(path) == json
+          File.write(path, json)
+        end
         records[artifact.id] = record
       end
     end
@@ -74,7 +77,7 @@ module NextGraph
     end
 
     def engine_record
-      {
+      @engine_record ||= {
         "name" => "mxg",
         "version" => VERSION,
         "schema_version" => SCHEMA_VERSION,
@@ -135,9 +138,7 @@ module NextGraph
           "output" => output_name,
           "profile" => profile,
         }.compact,
-        "config" => @resolver.config_document_paths.map do |path|
-          { "path" => path, "sha256" => GraphCanonical.path_sha256(path) }
-        end,
+        "config" => config_hashes,
         "output" => {
           "id" => artifact.output.id.to_s,
           "processor" => artifact.output.processor.name.to_s,
@@ -214,29 +215,27 @@ module NextGraph
     end
 
     def upstream_processes(artifact)
-      processes = []
-      seen = {}
-      queue = artifact.output.required_targets.map(&:to_s)
-      until queue.empty?
-        ref = queue.shift
-        next if seen[ref]
-
-        seen[ref] = true
-        target = @resolver.target(ref)
-        producer = target&.producer
-        next unless producer
-
-        processes << producer
-        queue.concat(producer.required_targets.map(&:to_s))
+      @upstream_processes ||= {}
+      @upstream_processes[artifact.id] ||= upstream_refs(artifact).filter_map do |ref|
+        @resolver.target(ref)&.producer
       end
-      processes
+    end
+
+    def config_hashes
+      @config_hashes ||= @resolver.config_document_paths.map do |path|
+        { "path" => path, "sha256" => GraphCanonical.path_sha256(path) }
+      end
     end
 
     def load_yaml(path)
-      Psych.safe_load(File.read(path), permitted_classes: [Date, Time],
-                      aliases: false)
+      @loaded_yaml ||= {}
+      return @loaded_yaml[path] if @loaded_yaml.key?(path)
+
+      @loaded_yaml[path] = Psych.safe_load(
+        File.read(path), permitted_classes: [Date, Time], aliases: false
+      )
     rescue Psych::Exception, SystemCallError
-      nil
+      @loaded_yaml[path] = nil
     end
 
     def collection_graph_model(artifact)
@@ -294,18 +293,20 @@ module NextGraph
     end
 
     def diagnostics_record
-      report = GraphDiagnosticReport.new(
-        diagnostics: @diagnostics, config_paths: [], strict: @strict
-      )
-      unresolved = @diagnostics.count do |diagnostic|
-        diagnostic.code == "mxg:link/unresolved-need"
+      @diagnostics_record ||= begin
+        report = GraphDiagnosticReport.new(
+          diagnostics: @diagnostics, config_paths: [], strict: @strict
+        )
+        unresolved = @diagnostics.count do |diagnostic|
+          diagnostic.code == "mxg:link/unresolved-need"
+        end
+        {
+          "summary" => report.counts,
+          "codes" => @diagnostics.map(&:code).uniq.sort,
+          "unresolved_needs" => unresolved,
+          "policy" => @strict ? "strict" : "standard",
+        }
       end
-      {
-        "summary" => report.counts,
-        "codes" => @diagnostics.map(&:code).uniq.sort,
-        "unresolved_needs" => unresolved,
-        "policy" => @strict ? "strict" : "standard",
-      }
     end
   end
 end

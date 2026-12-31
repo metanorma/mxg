@@ -58,8 +58,13 @@ module NextGraph
 
     def write_file(src, path)
       FileUtils.mkdir_p(File.dirname(path))
-      FileUtils.cp(src, path)
       @written << path
+      # an unchanged output already carrying the source bytes needs no
+      # rewrite: incremental builds leave untouched artifacts intact
+      return path if File.file?(src) && File.file?(path) &&
+                     FileUtils.compare_file(src, path)
+
+      FileUtils.cp(src, path)
       path
     end
 

@@ -23,9 +23,11 @@ module NextGraph
     end
 
     # the written files' facts: path relative to the destination root, bytes
-    # and SHA-256 checksum
+    # and SHA-256 checksum. The artifact's files are written before the
+    # artifact is built and immutable afterwards, so the scan is computed
+    # once and reused by the report, lineage and checksum callers.
     def file_records
-      @files.filter_map do |relative|
+      @file_records ||= @files.filter_map do |relative|
         path = File.join(@root, relative)
         next unless File.file?(path)
 
@@ -39,8 +41,12 @@ module NextGraph
 
     # deterministic artifact checksum over its file checksums
     def checksum
-      lines = file_records.map { |record| "#{record['path']}: #{record['sha256']}" }
-      Digest::SHA256.hexdigest(lines.join("\n"))
+      @checksum ||= begin
+        lines = file_records.map do |record|
+          "#{record['path']}: #{record['sha256']}"
+        end
+        Digest::SHA256.hexdigest(lines.join("\n"))
+      end
     end
 
     def report

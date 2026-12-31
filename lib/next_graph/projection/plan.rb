@@ -131,6 +131,14 @@ module NextGraph
 
       def load_rendering_configuration(path)
         text = File.read(path)
+        # most file:yaml inputs are document data, not rendering
+        # configurations; skip the YAML parse unless a declaration key is
+        # present at all
+        unless text.include?("projections") ||
+            (text.include?("outputs") && text.include?("views"))
+          return nil
+        end
+
         data = Psych.safe_load(text, permitted_classes: [Date, Time],
                                aliases: false)
         return nil unless data.is_a?(Hash)

@@ -24,7 +24,16 @@ module NextGraph
       def packages(lockfile_path = default_lockfile)
         return loaded_spec_packages unless lockfile_path && File.file?(lockfile_path)
 
-        lockfile_packages(lockfile_path)
+        @packages_cache ||= {}
+        key = [File.expand_path(lockfile_path),
+               GraphCanonical.file_sha256(lockfile_path)]
+        cached = @packages_cache[key]
+        return cached.map(&:dup) if cached
+
+        entries = lockfile_packages(lockfile_path)
+        @packages_cache.clear if @packages_cache.size >= 8
+        @packages_cache[key] = entries.map(&:freeze).freeze
+        entries.map(&:dup)
       rescue StandardError
         loaded_spec_packages
       end
@@ -175,7 +184,12 @@ module NextGraph
       def profile_pins(config_path)
         return [] unless config_path && File.file?(config_path)
 
-        data = Psych.safe_load(File.read(config_path),
+        text = File.read(config_path)
+        # most yaml data sources (page inputs) declare no profiles; avoid
+        # parsing every one of them just to discover an empty profile list
+        return [] unless text.include?("profiles")
+
+        data = Psych.safe_load(text,
                                permitted_classes: [Date, Time], aliases: false)
         return [] unless data.is_a?(Hash)
 
