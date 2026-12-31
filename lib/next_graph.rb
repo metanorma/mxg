@@ -79,6 +79,7 @@ module NextGraph
   autoload :DeliveryProcessor,   "next_graph/processors/delivery_processor"
   autoload :RegistryCommand,     "next_graph/cli/registry_command"
   autoload :ConformanceCommand,  "next_graph/cli/conformance_command"
+  autoload :ConformanceDaemon,   "next_graph/conformance_daemon"
   autoload :CeradocAttach,       "next_graph/actions/ceradoc_attach"
   autoload :CeradocDocumentAction, "next_graph/actions/ceradoc_document_action"
   autoload :CeradocIncorporate,  "next_graph/actions/ceradoc_incorporate"

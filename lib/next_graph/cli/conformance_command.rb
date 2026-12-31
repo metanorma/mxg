@@ -84,29 +84,27 @@ module NextGraph
                                    desc: "exit non-zero after the loop when any run was nonconformant"
     def daemon
       service = build_service
-      max_ticks = options[:max_ticks].to_i
-      poll = options[:poll_seconds].to_f
-      tick = 0
       any_failures = false
-      loop do
-        time = Time.now.utc
-        runs = service.tick(now: time)
-        persist_state(service)
-        any_failures ||= runs.any? { |run| !run.conformant? }
-        emit(report_for(service, runs, time)) do
-          print_runs(service, runs)
-        end
-        tick += 1
-        break if max_ticks.positive? && tick >= max_ticks
-
-        sleep(poll) if poll.positive?
+      daemon = ConformanceDaemon.new(
+        service: service, state_path: options[:state],
+        poll_seconds: options[:poll_seconds],
+        on_tick: lambda do |_daemon, runs, time|
+          any_failures ||= runs.any? { |run| !run.conformant? }
+          emit(report_for(service, runs, time)) do
+            print_runs(service, runs)
+          end
+        end,
+      )
+      begin
+        daemon.start(max_ticks: options[:max_ticks]).wait
+      rescue Interrupt
+        daemon.stop.wait
       end
+      raise daemon.error if daemon.error
       return unless options[:fail_on_nonconformant] && any_failures
 
       raise GraphValidationError,
             "conformance daemon: nonconformant run(s) observed"
-    rescue Interrupt
-      nil
     end
 
     desc "status",
