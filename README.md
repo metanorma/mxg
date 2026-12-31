@@ -49,13 +49,20 @@ The pilot corpora (in metanorma/mxg-pilot-data) are:
 | `6-iho-s4/` | a two-level collection of loose-leaf documents: S-4 → Parts A/B/C (nested `metanorma:collection@1` descriptors) → individually numbered Metanorma documents; every level's bibliographic record is a Relaton `relaton:bibdata@1` data source (`s4-bibdata`, `part-a/bibdata`, …); one `part` component expands over the parts; the collection graph drives the SPA site (left nav S-4 > Parts > Sections, right in-document contents, cross-document anchors routed) and the single complete-edition PDF (`s4-views.yaml`) |
 
 The real source checkouts are `~/src/mn/bipm-si-brochure`,
-`~/src/mn/iso-10303`, `~/src/mn/mn-samples-pdfa`,
+`~/src/wt/iso-10303-mn-main`, `~/src/mn/mn-samples-pdfa`,
 `~/src/pdf-association/spec-pdf-core`; the Edoxen data is
 `~/src/edoxen/bipm-resolutions/resolutions` (`edoxen-model/models/*.lutaml`
 is the LML model; `bipm-resolutions/resolutions/*.yaml` are the
 `DecisionCollection` files). The IHO S-4 slice in `6-iho-s4/` is
 self-contained (two booklets per part); its source of truth is
 `metanorma/iho-s-4` (Ed 4.10.0, `~/src/wt/iho-s4-collection-graph`).
+
+The ISO 10303 corpus truth is `metanorma/iso-10303` branch `mn/main`.
+The `3-suma-iso-10303*` cases read the `~/src/wt/iso-10303-mn-main`
+worktree (branch `feat/mxg-stack-mn-main`, `origin/mn/main` plus the
+trailing-newline fix `196376eec1`). `main` is the Bitbucket mirror and
+diverges by policy: it is not used and is never merged. The stale
+`~/src/mn/iso-10303` checkout is not a build source.
 
 The accepted syntax reference is the modspec demos the owner wrote:
 `~/src/mn/collection-demo/modspec-demo/` (`adoc|markdown-{inline,ref,external,side-by-side}`,
