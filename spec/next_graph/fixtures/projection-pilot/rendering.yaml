@@ -1,0 +1,19 @@
+# The rendering configuration the collection graph is scoped to (the
+# fixture's composed projection declares the outputs in the projection
+# language model; this only names the collection and edition scope).
+schema_version: "1"
+collection: pilot
+edition: "1"
+variants:
+  edition: "1"
+  locale: en
+views:
+  - name: pages
+    query:
+      predicates:
+        - {field: kind, operator: in, values: [document, clause]}
+outputs:
+  - name: site_spa
+    kind: site-spa
+    view: pages
+    destination: _site
