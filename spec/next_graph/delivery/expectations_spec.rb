@@ -68,8 +68,8 @@ RSpec.describe NextGraph::Delivery::Expectations do
     expect(manifest.incomplete_listings_max).to eq(0)
     expect(manifest.missing_schema_remarks_max).to eq(0)
     expect(manifest.asciidoc_leaks_max).to eq(0)
-    expect(manifest.hotspots_min).to eq(4284)
-    expect(manifest.hotspots_broken_max).to eq(644)
+    expect(manifest.hotspots_min).to eq(6588)
+    expect(manifest.hotspots_broken_max).to eq(966)
     expect(manifest.keyed_remarks_max).to eq(0)
   end
 
