@@ -21,11 +21,14 @@ class Projection::Emit {
     default = "{slug}.html"
   }
 
+  attribute group_by, String
+
   mapping key_value {
     map "kind" kind
     map "layout" layout
     map "destination" destination
     map "profile" profile
     map "path_template" path_template
+    map "group_by" group_by
   }
 }

@@ -251,6 +251,9 @@
         },
         "path_template": {
           "type": "string"
+        },
+        "group_by": {
+          "type": "string"
         }
       },
       "description": "The emit stage: artifact kind + layout + destination (+ optional profile and path template); one emit per artifact kind emitted from the same entries."
