@@ -14,7 +14,10 @@ module NextGraph
   #   load_reference ("flavor:iho", "taste:elf", "path:...");
   # * discovery by metadata — discover(id) scans the configured roots and
   #   the owning gems' `data/*/flavor.yaml` manifests and matches the
-  #   manifest's own `id`, not the directory name.
+  #   manifest's own `id`, not the directory name;
+  # * a verified package registry (#50, #51): a registry lockfile resolved
+  #   offline without the registry index, or a live registry index lookup,
+  #   supplies the package and its checksum-verified payload root.
   #
   # The loader is the package hook beside the Ruby MetanormaFlavors shim:
   # during migration the shim keeps loading flavor gems, while the loader
@@ -23,13 +26,18 @@ module NextGraph
   class FlavorPackageLoader
     MANIFEST_FILE = "flavor.yaml".freeze
 
-    attr_reader :roots
+    attr_reader :roots, :registry, :lock
 
-    def initialize(roots: [], gem_directory: nil)
+    def initialize(roots: [], gem_directory: nil, registry: nil, lock: nil,
+                   trust_policy: nil)
       @roots = Array(roots).compact
                           .map { |root| File.expand_path(root.to_s) }
                           .reject(&:empty?)
       @gem_directory = gem_directory
+      @registry = registry
+      @lock = lock
+      @trust_policy = trust_policy
+      @resolved_registry_packages = nil
     end
 
     # load a package by explicit path: the package directory or its
@@ -112,6 +120,9 @@ module NextGraph
         raise FlavorPackageError, "flavor package id is empty"
       end
 
+      from_registry = discover_registry_package(package_id)
+      return from_registry if from_registry
+
       search_roots = roots.nil? ? @roots :
         Array(roots).compact.map { |root| File.expand_path(root.to_s) }
       candidates = candidate_manifest_paths(package_id, source: source,
@@ -141,6 +152,47 @@ module NextGraph
         document: document,
         invocation: invocation
       )
+    end
+
+    # The packages resolved from the configured registry: a lockfile is
+    # resolved offline (verified against its locked checksums and optional
+    # signature) without consulting the registry index; a registry without
+    # a lockfile resolves and verifies each package on demand.
+    def registry_packages
+      return {} if @registry.nil? || @lock.nil?
+
+      @resolved_registry_packages ||=
+        @registry.resolve_lock(@lock, trust_policy: @trust_policy)
+                 .each_with_object({}) do |resolved, map|
+                   map[resolved.id] = resolved
+                 end
+    end
+
+    def discover_registry_package(package_id)
+      if @lock
+        resolved = registry_packages[package_id] or return nil
+        return FlavorPackage.load(resolved.root)
+      end
+      return nil if @registry.nil?
+
+      resolved = begin
+        @registry.resolve(package_id)
+      rescue PackageRegistry::Error => e
+        raise unless e.code == "mxg:registry/not-found"
+
+        nil
+      end
+      return nil if resolved.nil?
+
+      verification = @registry.verify_release(
+        resolved.entry, trust_policy: @trust_policy,
+      )
+      unless verification.valid?
+        raise FlavorPackageError,
+              "registry package #{resolved.id}@#{resolved.version} failed " \
+              "verification: #{verification.errors.map(&:message).join('; ')}"
+      end
+      FlavorPackage.load(resolved.root)
     end
 
     private

@@ -262,4 +262,97 @@ RSpec.describe NextGraph::FlavorPackageLoader do
       expect(precedence.source("pdf")).to eq(:invocation)
     end
   end
+
+  it "loads a verified package from a registry lock offline and a live registry" do
+    Dir.mktmpdir("mxg-flavor-registry") do |dir|
+      source = write_package(File.join(dir, "source"), "demo")
+      policy = NextGraph::SignedPackage::TrustPolicy.new(
+        schema_version: "1",
+        require_signature: true,
+        allowed_algorithms: ["hmac-sha256"],
+        keys: [
+          NextGraph::SignedPackage::TrustedKey.new(
+            key_id: "k1", algorithm: "hmac-sha256", material: "s3cret",
+            owner: "loader-test", valid_from: "2026-01-01T00:00:00Z",
+            valid_until: "2027-01-01T00:00:00Z",
+          ),
+        ],
+      )
+      signer = NextGraph::SignedPackage::HmacSigner.new(
+        key_id: "k1", secret: "s3cret"
+      )
+      NextGraph::SignedPackage.sign_directory(
+        source, signer: signer, signed_at: "2026-12-30T00:00:00Z"
+      )
+      registry = NextGraph::PackageRegistry.new(File.join(dir, "registry"))
+      registry.publish(source, trust_policy: policy)
+      lock_path = File.join(dir, "mxg-lock.json")
+      registry.write_lock(lock_path, ids: ["demo"], trust_policy: policy)
+
+      # offline build: copy only the package store, without the registry index
+      offline_root = File.join(dir, "offline")
+      FileUtils.mkdir_p(offline_root)
+      FileUtils.cp_r(File.join(registry.root, "packages"), offline_root)
+      expect(File.file?(File.join(offline_root, "registry.json"))).to eq(false)
+      offline_registry = NextGraph::PackageRegistry.new(offline_root)
+      offline_loader = described_class.new(
+        registry: offline_registry, lock: lock_path, trust_policy: policy
+      )
+      package = offline_loader.load_reference("flavor:demo")
+      expect(package.id).to eq("demo")
+      expect(package.root).to eq(offline_registry.package_dir("demo", "1.0.0"))
+      expect(offline_loader.registry_packages.keys).to eq(["demo"])
+
+      flavor_profile = NextGraph::Config::Profile.new(
+        name: "demo-site", kind: "site", source: "flavor",
+        options: { "flavor" => "demo" }
+      )
+      loaded = offline_loader.load_profiles([flavor_profile])
+      expect(loaded.keys).to eq(["demo"])
+
+      # the build package-loading path accepts the same offline locked loader
+      configuration = Metanorma::Document::Collection::RenderingConfiguration.new(
+        profiles: [
+          Metanorma::Document::Collection::ProfileReference.new(
+            name: "demo-site", kind: "site", source: "flavor",
+            options: { "flavor" => "demo" }
+          ),
+        ]
+      )
+      NextGraph::MetanormaFlavors.reset_packages
+      begin
+        build_packages = NextGraph::MetanormaFlavors.load_packages(
+          configuration, loader: offline_loader
+        )
+        expect(build_packages.keys).to eq(["demo"])
+        expect(NextGraph::MetanormaFlavors.package("demo").root)
+          .to eq(offline_registry.package_dir("demo", "1.0.0"))
+      ensure
+        NextGraph::MetanormaFlavors.reset_packages
+      end
+
+      # a tampered locked payload fails verification instead of loading
+      File.write(File.join(offline_registry.package_dir("demo", "1.0.0"),
+                           "site.yaml"), "title: tampered\n")
+      tampered_loader = described_class.new(
+        registry: NextGraph::PackageRegistry.new(offline_root),
+        lock: lock_path, trust_policy: policy
+      )
+      expect { tampered_loader.discover("demo") }
+        .to raise_error(NextGraph::PackageRegistry::Error, /lockfile verification failed/)
+
+      # a live registry resolves and verifies on demand without a lock
+      live_loader = described_class.new(registry: registry, trust_policy: policy)
+      expect(live_loader.load_reference("flavor:demo").id).to eq("demo")
+
+      File.write(File.join(registry.package_dir("demo", "1.0.0"),
+                           "site.yaml"), "title: tampered\n")
+      tampered_live = described_class.new(
+        registry: NextGraph::PackageRegistry.new(File.join(dir, "registry")),
+        trust_policy: policy,
+      )
+      expect { tampered_live.discover("demo") }
+        .to raise_error(NextGraph::FlavorPackageError, /failed verification/)
+    end
+  end
 end
