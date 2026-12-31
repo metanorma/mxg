@@ -107,6 +107,7 @@ module NextGraph
       current = nil
       text.each_line do |line|
         if line.start_with?("GIT")
+          pins << current if current && current["remote"]
           current = {}
         elsif current
           if (match = line.match(/\A\s+remote:\s+(\S+)/))

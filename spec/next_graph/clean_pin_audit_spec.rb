@@ -29,11 +29,19 @@ RSpec.describe NextGraph::CleanPinAudit do
         specs:
           metanorma (3.6.17)
 
+      GIT
+        remote: https://github.com/metanorma/metanorma-iso.git
+        revision: b23733f8848c3dfc63316066cd410cc13b8a6e3f
+        branch: feat/mxg-stack
+        specs:
+          metanorma-iso (3.5.76)
+
       PLATFORMS
         ruby
 
       DEPENDENCIES
         metanorma!
+        metanorma-iso!
     LOCK
   end
 
@@ -54,8 +62,12 @@ RSpec.describe NextGraph::CleanPinAudit do
 
       expect(result).to be_ok
       expect(result.pins.map { |pin| pin["repository"] })
-        .to eq(["metanorma/metanorma"])
-      expect(result.pins.first["branch"]).to eq("feat/mxg-stack")
+        .to eq(["metanorma/metanorma", "metanorma/metanorma-iso"])
+      expect(result.pins.map { |pin| pin["revision"] })
+        .to eq(["88cf83c0c83bc414987b50ccae7f93af9e2d019a",
+                "b23733f8848c3dfc63316066cd410cc13b8a6e3f"])
+      expect(result.pins.map { |pin| pin["branch"] })
+        .to eq(["feat/mxg-stack", "feat/mxg-stack"])
     end
   end
 
