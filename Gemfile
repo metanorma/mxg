@@ -21,8 +21,6 @@ gem "metanorma-plugin-glossarist", github: "metanorma/metanorma-plugin-glossaris
     branch: "feat/mxg-stack"
 gem "metanorma-plugin-openapi", github: "metanorma/metanorma-plugin-openapi",
     branch: "feat/mxg-stack"
-gem "metanorma-plugin-asyncapi", github: "metanorma/metanorma-plugin-asyncapi",
-    branch: "feat/mxg-stack"
 gem "metanorma-plugin-etassia", github: "metanorma/metanorma-plugin-etassia",
     branch: "feat/mxg-stack"
 
