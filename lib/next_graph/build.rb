@@ -38,7 +38,7 @@ module NextGraph
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil,
                    staged: nil, retain: :live,
-                   compile: true, ext: nil, schemas_all_path: nil, frontend: "model",
+                   compile: true, ext: nil, schemas_all_path: nil,
                    no_valid: false, unresolved_eref_markers: false,
                    jobs: nil, incremental: false, state_file: nil,
                    provenance: nil, sign: nil, sign_key: nil,
@@ -52,7 +52,6 @@ module NextGraph
       @targets = targets
       @build_options = options || BuildOptions.new(
         compile: compile, ext: ext, schemas_all_path: schemas_all_path,
-        frontend: frontend,
         no_valid: no_valid,
         unresolved_eref_markers: unresolved_eref_markers,
         jobs: jobs, incremental: incremental, state_file: state_file,

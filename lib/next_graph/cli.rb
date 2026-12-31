@@ -151,8 +151,6 @@ module NextGraph
                                   desc: "comma-separated member slugs dropped from this shard's selection (requires --staged-shard)"
     option :staged_reinflate_shard, type: :string,
                                     desc: "reinflate only this slice of the collection as INDEX/TOTAL (e.g. 2/4): stages everything (warm store = skips) and writes this shard's slice of the site so parallel reinflate jobs assemble one site (requires --staged)"
-    option :frontend, type: :string, default: "model", enum: %w[model legacy],
-                     desc: "Metanorma compile front end: model (ceradoc -> Metanorma::Document builder, default) or legacy (Asciidoctor, retiring)"
     option :compile, type: :boolean, default: true,
                      desc: "compile or skip compile of the collection documents (--no-compile reuses existing outputs)"
     option :ext, type: :string, aliases: "-x",
@@ -184,7 +182,6 @@ module NextGraph
         lock: options[:lock], parity: options[:parity],
         staged: staged_build,
         compile: options[:compile], ext: options[:ext],
-        frontend: options[:frontend],
         schemas_all_path: options[:schemas_all_path],
         no_valid: options[:no_valid],
         unresolved_eref_markers: options[:unresolved_eref_markers],
