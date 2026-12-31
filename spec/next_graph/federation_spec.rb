@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "json"
+require "socket"
 require "tmpdir"
 
 RSpec.describe NextGraph::Federation do
@@ -509,6 +510,176 @@ RSpec.describe NextGraph::Federation do
           expect(error.code).to eq("mxg:federation/missing-uri")
         end
       end
+    end
+  end
+
+  describe "HTTP live source adapter" do
+    def with_http_server(routes)
+      server = TCPServer.new("127.0.0.1", 0)
+      port = server.addr[1]
+      thread = Thread.new do
+        loop do
+          client = server.accept
+          begin
+            request_line = client.gets.to_s
+            while (line = client.gets) && line != "\r\n"
+              nil
+            end
+            path = request_line.split(" ")[1].to_s
+            status, body = routes.call(path)
+            client.write(
+              "HTTP/1.1 #{status} X\r\n" \
+              "Content-Type: application/json\r\n" \
+              "Content-Length: #{body.bytesize}\r\n" \
+              "Connection: close\r\n\r\n#{body}"
+            )
+          rescue IOError, SystemCallError
+            nil
+          ensure
+            client.close unless client.closed?
+          end
+        end
+      rescue IOError, SystemCallError
+        nil
+      end
+      yield port
+    ensure
+      server&.close
+      thread&.kill
+      thread&.join
+    end
+
+    it "resolves and fetches records from an http live source" do
+      records = JSON.generate([
+        { "id" => "qudt:unit:M", "kind" => "unit", "label" => "metre",
+          "notation" => "m", "edition" => "2.1" },
+        { "id" => "qudt:unit:KG", "kind" => "unit", "label" => "kilogram",
+          "notation" => "kg", "edition" => "2.1" },
+      ])
+      wrapped = JSON.generate("records" => [
+        { "id" => "https://example.org/id/42", "kind" => "identifier",
+          "label" => "External 42", "uri" => "https://example.org/id/42" },
+      ])
+      routes = lambda do |path|
+        case path
+        when "/qudt.json" then [200, records]
+        when "/wrapped.json" then [200, wrapped]
+        when "/malformed.json" then [200, "{bad json"]
+        else [404, "{}"]
+        end
+      end
+      with_http_server(routes) do |port|
+        base = "http://127.0.0.1:#{port}"
+        http_source = source(
+          id: "qudt-http", kind: "qudt", vocabulary: "qudt", prefix: "qudt:",
+          protocol: "http", uri: "#{base}/qudt.json", edition: "2.1",
+        )
+        federation = described_class::VocabularyFederation.new(
+          sources: [http_source],
+          vocabularies: [
+            described_class::Vocabulary.new(
+              id: "qudt", name: "QUDT", kind: "qudt",
+              identifier_prefix: "qudt:", source_ids: ["qudt-http"],
+            ),
+          ],
+          adapters: {
+            "http" => described_class::HttpAdapter.new(
+              fetched_at: "2026-12-30T00:00:00Z", headers: { "X-Test" => "1" },
+            ),
+          },
+        )
+        resolution = federation.resolve("qudt:unit:M")
+        expect(resolution).to be_resolved
+        expect(resolution.source.id).to eq("qudt-http")
+        expect(resolution.vocabulary).to eq("qudt")
+        expect(resolution.record.source_id).to eq("qudt-http")
+        expect(resolution.record.vocabulary).to eq("qudt")
+        expect(resolution.record.label).to eq("metre")
+        expect(resolution.record.notation).to eq("m")
+
+        fetched = federation.fetch(source: "qudt-http", identifier: "qudt:unit:KG")
+        expect(fetched.fetched_at).to eq("2026-12-30T00:00:00Z")
+        expect(fetched.records.map(&:label)).to eq(["kilogram"])
+        mismatch = federation.fetch(
+          source: "qudt-http", identifier: "qudt:unit:M", edition: "3.0",
+        )
+        expect(mismatch.records).to be_empty
+
+        wrapped_source = source(
+          id: "external-http", kind: "json-ld", vocabulary: "external",
+          pattern: '\Ahttps://example\.org/id/[0-9]+\z', protocol: "http",
+          uri: "#{base}/wrapped.json",
+        )
+        missing_source = source(
+          id: "missing-http", kind: "json-ld", vocabulary: "external",
+          prefix: "missing:", protocol: "http", uri: "#{base}/missing.json",
+        )
+        malformed_source = source(
+          id: "bad-http", kind: "json-ld", vocabulary: "external",
+          prefix: "bad:", protocol: "http", uri: "#{base}/malformed.json",
+        )
+        broken = described_class::VocabularyFederation.new(
+          sources: [wrapped_source, missing_source, malformed_source],
+          adapters: { "http" => described_class::HttpAdapter.new },
+        )
+        expect(broken.resolve("https://example.org/id/42")).to be_resolved
+        missing = broken.resolve("missing:thing")
+        expect(missing).to be_error
+        expect(missing.diagnostics.map(&:code)).to include("mxg:federation/fetch-failed")
+        expect(missing.diagnostics.first.message).to include("HTTP 404")
+        malformed = broken.resolve("bad:thing")
+        expect(malformed).to be_error
+        expect(malformed.diagnostics.first.message).to include("malformed")
+
+        fetch_request = described_class::FetchRequest.new(
+          source_id: "missing-http", identifier: "missing:thing",
+        )
+        expect do
+          described_class::HttpAdapter.new.fetch(missing_source, fetch_request)
+        end.to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/http-error")
+        end
+        expect do
+          described_class::HttpAdapter.new.fetch(malformed_source, fetch_request)
+        end.to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/malformed-source")
+        end
+        expect do
+          described_class::HttpAdapter.new.fetch(
+            described_class::LiveSource.new(id: "no-uri", protocol: "http"),
+            fetch_request,
+          )
+        end.to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/missing-uri")
+        end
+        invalid_source = described_class::LiveSource.new(
+          id: "bad-uri", protocol: "http", uri: "ftp://example.test/x.json",
+        )
+        expect do
+          described_class::HttpAdapter.new.fetch(invalid_source, fetch_request)
+        end.to raise_error(NextGraph::Federation::Error) do |error|
+          expect(error.code).to eq("mxg:federation/invalid-uri")
+        end
+      end
+    end
+
+    it "reports a network failure as a fetch-failed diagnostic" do
+      port = begin
+        probe = TCPServer.new("127.0.0.1", 0)
+        probe.addr[1]
+      ensure
+        probe.close
+      end
+      source = source(id: "down-http", kind: "qudt", vocabulary: "qudt",
+                      prefix: "down:", protocol: "http",
+                      uri: "http://127.0.0.1:#{port}/qudt.json")
+      federation = described_class::VocabularyFederation.new(
+        sources: [source],
+        adapters: { "http" => described_class::HttpAdapter.new(open_timeout: 1) },
+      )
+      resolution = federation.resolve("down:thing")
+      expect(resolution).to be_error
+      expect(resolution.diagnostics.map(&:code)).to include("mxg:federation/fetch-failed")
     end
   end
 end

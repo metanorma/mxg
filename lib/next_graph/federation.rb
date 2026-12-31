@@ -2,7 +2,9 @@
 
 require "digest"
 require "json"
+require "net/http"
 require "time"
+require "uri"
 require "lutaml/model"
 
 module NextGraph
@@ -234,14 +236,11 @@ module NextGraph
       end
     end
 
-    # A file-backed adapter for live sources published as a local JSON
-    # document (protocol "file"). The source URI is a filesystem path or a
-    # `file://` URI; the document is either a JSON array of
-    # Federation::Record objects or `{"records": [...]}`. Records without a
-    # source or vocabulary inherit the source's id and vocabulary, and
-    # matching follows StubAdapter (identifier when given, edition when the
-    # record declares one).
-    class FileAdapter < Adapter
+    # The shared JSON-records fetch behavior of the file and HTTP adapters:
+    # fetch loads the records from the source, matches source id, identifier
+    # (when given) and edition (when the record declares one), and returns a
+    # FetchResult.
+    class JsonRecordsAdapter < Adapter
       attr_reader :fetched_at
 
       def initialize(fetched_at: nil)
@@ -268,6 +267,52 @@ module NextGraph
 
       private
 
+      def build_record(entry, source)
+        record = Record.from_hash(entry)
+        record.source_id = source.id if record.source_id.to_s.empty?
+        record.vocabulary = source.vocabulary if record.vocabulary.to_s.empty?
+        record
+      end
+
+      def parse_entries(content, location)
+        parsed = JSON.parse(content)
+        entries = parsed.is_a?(Hash) ? parsed["records"] : parsed
+        unless entries.is_a?(Array)
+          raise Error.new(
+            "source #{location} must be a JSON array of records or " \
+            "{\"records\": [...]}",
+            code: "mxg:federation/malformed-source",
+          )
+        end
+
+        entries
+      rescue JSON::ParserError => e
+        raise Error.new("source #{location} is malformed: #{e.message}",
+                        code: "mxg:federation/malformed-source")
+      end
+
+      def malformed_error(location, error)
+        Error.new("source #{location} is malformed: #{error.message}",
+                  code: "mxg:federation/malformed-source")
+      end
+    end
+
+    # A file-backed adapter for live sources published as a local JSON
+    # document (protocol "file"). The source URI is a filesystem path or a
+    # `file://` URI; the document is either a JSON array of
+    # Federation::Record objects or `{"records": [...]}`. Records without a
+    # source or vocabulary inherit the source's id and vocabulary, and
+    # matching follows StubAdapter (identifier when given, edition when the
+    # record declares one).
+    class FileAdapter < JsonRecordsAdapter
+      attr_reader :fetched_at
+
+      def initialize(fetched_at: nil)
+        @fetched_at = fetched_at
+      end
+
+      private
+
       def load_records(source)
         uri = source.uri.to_s.strip
         if uri.empty?
@@ -281,34 +326,90 @@ module NextGraph
                           code: "mxg:federation/source-unreadable")
         end
 
-        entries = parse_entries(File.read(path), path)
-        entries.map do |entry|
-          record = Record.from_hash(entry)
-          record.source_id = source.id if record.source_id.to_s.empty?
-          record.vocabulary = source.vocabulary if record.vocabulary.to_s.empty?
-          record
-        end
+        entries = parse_entries(File.read(path), "file #{path}")
+        entries.map { |entry| build_record(entry, source) }
+      rescue Lutaml::Model::Error => e
+        raise malformed_error("file #{path}", e)
+      end
+    end
+
+    # A network adapter for live sources published as an HTTP(S) JSON
+    # document (protocol "http" or "https"): the source URI is fetched with
+    # Net::HTTP GET (optional headers, open/read timeouts), and the document
+    # is the same JSON array or `{"records": [...]}` shape as the file
+    # adapter. Non-2xx responses raise `mxg:federation/http-error`, network
+    # failures `mxg:federation/source-unreadable`, and malformed documents
+    # `mxg:federation/malformed-source`; a `VocabularyFederation#resolve`
+    # reports any of them as `mxg:federation/fetch-failed`.
+    class HttpAdapter < JsonRecordsAdapter
+      attr_reader :fetched_at, :open_timeout, :read_timeout, :headers
+
+      def initialize(open_timeout: 10, read_timeout: 30, headers: {},
+                     fetched_at: nil)
+        @open_timeout = open_timeout
+        @read_timeout = read_timeout
+        @headers = headers || {}
+        @fetched_at = fetched_at
       end
 
-      def parse_entries(content, path)
-        parsed = JSON.parse(content)
-        entries = parsed.is_a?(Hash) ? parsed["records"] : parsed
-        unless entries.is_a?(Array)
+      private
+
+      def load_records(source)
+        uri = parse_uri(source)
+        response = request(uri)
+        unless response.is_a?(Net::HTTPSuccess)
           raise Error.new(
-            "source file #{path} must be a JSON array of records or " \
-            "{\"records\": [...]}",
-            code: "mxg:federation/malformed-source",
+            "source #{source.id.inspect} at #{uri} returned HTTP #{response.code}",
+            code: "mxg:federation/http-error",
           )
         end
 
-        entries
-      rescue JSON::ParserError => e
-        raise Error.new("source file #{path} is malformed: #{e.message}",
-                        code: "mxg:federation/malformed-source")
+        entries = parse_entries(response.body.to_s, uri.to_s)
+        entries.map { |entry| build_record(entry, source) }
+      rescue Error
+        raise
+      rescue Lutaml::Model::Error => e
+        raise malformed_error(uri.to_s, e)
+      rescue StandardError => e
+        raise Error.new(
+          "source #{source.id.inspect} at #{uri} could not be fetched: #{e.message}",
+          code: "mxg:federation/source-unreadable",
+        )
       end
-    rescue Lutaml::Model::Error => e
-      raise Error.new("source file #{path} is malformed: #{e.message}",
-                      code: "mxg:federation/malformed-source")
+
+      def parse_uri(source)
+        raw = source.uri.to_s.strip
+        if raw.empty?
+          raise Error.new("source #{source.id.inspect} has no http uri",
+                          code: "mxg:federation/missing-uri")
+        end
+
+        uri = URI.parse(raw)
+        unless uri.is_a?(URI::HTTP) && !uri.host.to_s.empty?
+          raise Error.new(
+            "source #{source.id.inspect} uri #{raw.inspect} is not an http(s) URL",
+            code: "mxg:federation/invalid-uri",
+          )
+        end
+
+        uri
+      rescue URI::InvalidURIError => e
+        raise Error.new(
+          "source #{source.id.inspect} uri #{raw.inspect} is invalid: #{e.message}",
+          code: "mxg:federation/invalid-uri",
+        )
+      end
+
+      def request(uri)
+        http = Net::HTTP.new(uri.host, uri.port)
+        http.use_ssl = uri.scheme == "https"
+        http.open_timeout = open_timeout
+        http.read_timeout = read_timeout
+        get = Net::HTTP::Get.new(uri.request_uri)
+        headers.each { |key, value| get[key.to_s] = value.to_s }
+        get["Accept"] = "application/json" if get["Accept"].nil?
+        http.request(get)
+      end
     end
 
     # The result of resolving a federated identifier: resolved (one
