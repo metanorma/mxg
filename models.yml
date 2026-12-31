@@ -30,6 +30,13 @@ kinds:
   description: JSON file model — a JSON data file (.json)
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
   mime: application/json
+- kind: file:turtle
+  namespace: file
+  name: turtle
+  category: file-model
+  description: Turtle file model — an RDF Turtle document (.ttl)
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_owl.rb"
+  mime: text/turtle
 - kind: file:lml
   namespace: file
   name: lml
@@ -1871,6 +1878,20 @@ kinds:
   category: express-model
   description: Set of exported plain EXPRESS schema files
   defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_export.rb"
+- kind: express:owl-ontology@1
+  namespace: express
+  name: owl-ontology
+  version: '1'
+  category: express-model
+  description: OWL/Turtle projection of the EXPRESS corpus
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_owl.rb"
+- kind: express:jsonschema-set@1
+  namespace: express
+  name: jsonschema-set
+  version: '1'
+  category: express-model
+  description: JSON Schema 2020-12 projection of the EXPRESS corpus
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_jsonschema.rb"
 - kind: metanorma:document-set@1
   namespace: metanorma
   name: document-set

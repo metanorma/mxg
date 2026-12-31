@@ -471,6 +471,58 @@
           documents:
             kind: metanorma:document-set@1
             description: the generated schema document set
+      owl:
+        description: >
+          Project the Expressir collection into OWL/Turtle: one ontology per
+          schema under its category directory, or the combined corpus
+          ontology plus the schema ontologies it imports with corpus.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          ontology:
+            kind: express:owl-ontology@1
+            description: the OWL/Turtle projection of the collection
+        args:
+          urn:
+            type: string
+            description: corpus URN base before the :tech component
+          corpus:
+            type: boolean
+            default: false
+            description: also emit the corpus ontology importing every schema ontology
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile for export category directories
+      jsonschema:
+        description: >
+          Project the Expressir collection into JSON Schema 2020-12: one
+          document per schema under its category directory, or the combined
+          corpus document with corpus.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          schemas:
+            kind: express:jsonschema-set@1
+            description: the JSON Schema 2020-12 projection of the collection
+        args:
+          urn:
+            type: string
+            description: corpus URN base before the :tech component (default urn:suma)
+          corpus:
+            type: boolean
+            default: false
+            description: emit the combined corpus document instead of per-schema documents
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile for export category directories
   - name: lutaml
     description: >
       The LutaML plugin family (metanorma-plugin-lutaml): source file →

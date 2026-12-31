@@ -21,6 +21,9 @@ module NextGraph
   #   bundle exec mxg evaluate GRAPH DEFINITION [--param NAME=VALUE]... [--profile NAME]... [--profiles FILE]
   #   bundle exec mxg agent REQUEST
   #   bundle exec mxg config show --resolved CONFIG... [--json]
+  #   bundle exec mxg export MANIFEST --format owl|jsonschema -o OUT [--urn BASE] [--corpus] [--profile PROFILE]
+  #   bundle exec mxg corpus entity|usages|schema|path|search ... --manifest SCHEMAS_YAML
+  #   bundle exec mxg mcp --manifest SCHEMAS_YAML [--urn BASE]
   #   bundle exec mxg conformance tick|daemon|status --kit KIT.yml --schedule SCHEDULES.yml
   #   bundle exec mxg init [DIR] [--id ID] [--force]
   #
@@ -31,7 +34,8 @@ module NextGraph
   # other config files relative to it.
   class CLI < Thor
     COMMANDS = %w[validate plan build preview parity config registry delivery
-                  conformance init help execute resolve query diff evaluate agent].freeze
+                  conformance init help execute resolve query diff evaluate agent
+                  export corpus mcp].freeze
     REPORT_FORMATS = %w[text json sarif html].freeze
 
     def self.exit_on_failure?
@@ -287,6 +291,84 @@ module NextGraph
       raise error
     end
 
+    desc "export MANIFEST",
+         "Export an EXPRESS schema manifest to OWL/Turtle or JSON Schema 2020-12"
+    option :format, type: :string, banner: "FORMAT",
+                    desc: "output format: owl | jsonschema"
+    option :output, type: :string, aliases: "-o",
+                    desc: "output directory path"
+    option :urn, type: :string, banner: "URN",
+                 desc: "corpus URN base before the :tech component (required " \
+                       "for owl; defaults to urn:suma for jsonschema)"
+    option :corpus, type: :boolean, default: false,
+                    desc: "emit the combined corpus document instead of one " \
+                          "per schema (OWL also emits the schema ontologies " \
+                          "it imports)"
+    option :profile, type: :string, default: "iso10303",
+                     desc: "schema profile (iso10303, generic, or ifc)"
+    def export(manifest)
+      format = options[:format].to_s.downcase
+      unless %w[owl jsonschema].include?(format)
+        raise GraphConfigError,
+              "export: unsupported format #{options[:format].inspect} " \
+              "(use owl or jsonschema)"
+      end
+      path = export_manifest!(manifest, format)
+      output = options[:output].to_s
+      raise GraphConfigError, "export: -o OUT is required" if output.empty?
+
+      urn = options[:urn].to_s
+      if format == "owl" && urn.empty?
+        raise GraphConfigError, "export: --format owl requires --urn BASE_URN"
+      end
+
+      exporter = ExpressCorpus::Export.new(
+        corpus: ExpressCorpus::Corpus.from_manifest(path),
+        output_dir: File.expand_path(output),
+        profile: options[:profile],
+      )
+      files = if format == "owl"
+                exporter.write_owl(urn: urn,
+                                   corpus: options[:corpus] == true)
+              else
+                exporter.write_jsonschema(
+                  urn: urn.empty? ? nil : urn,
+                  corpus: options[:corpus] == true
+                )
+              end
+      puts "export: wrote #{files.length} file(s) to #{File.expand_path(output)}"
+    end
+
+    desc "mcp",
+         "Serve the EXPRESS corpus over MCP (stdio JSON-RPC)"
+    option :manifest, type: :string, banner: "SCHEMAS_YAML",
+                      desc: "schema manifest YAML (required)"
+    option :concepts, type: :string,
+                      desc: "Glossarist concepts directory (resolve_urn)"
+    option :register, type: :string,
+                      desc: "Glossarist register.yaml (dataset URN)"
+    option :urn, type: :string, banner: "URN",
+                 desc: "corpus URN base for tech URNs"
+    def mcp
+      manifest = options[:manifest].to_s
+      raise GraphConfigError, "mcp: --manifest SCHEMAS_YAML is required" if
+        manifest.empty?
+      path = File.expand_path(manifest)
+      raise GraphConfigError, "mcp: manifest not found: #{manifest}" unless
+        File.file?(path)
+
+      server = ExpressCorpus::McpServer.new(
+        manifest_file: path, urn: options[:urn],
+        concepts_dir: options[:concepts],
+        register_file: options[:register],
+      )
+      server.run($stdin, $stdout)
+    end
+
+    desc "corpus SUBCOMMAND",
+         "Query the EXPRESS corpus (corpus entity/usages/schema/path/search)"
+    subcommand "corpus", CorpusCommand
+
     desc "init [DIR]", "Scaffold a minimal valid configuration"
     option :force, type: :boolean, desc: "overwrite existing files"
     option :id, type: :string, desc: "config id (default: the directory name)"
@@ -428,6 +510,17 @@ module NextGraph
     no_commands do
       def expand_paths(configs)
         Array(configs).map { |path| File.expand_path(path) }
+      end
+
+      def export_manifest!(manifest, format)
+        path = File.expand_path(manifest.to_s)
+        unless File.file?(path) &&
+               %w[.yml .yaml].include?(File.extname(path).downcase)
+          raise GraphConfigError,
+                "export: --format #{format} requires one schema manifest " \
+                "file (.yml/.yaml) as input"
+        end
+        path
       end
 
       # Run one agent operation: print the JSON response on stdout and fail
