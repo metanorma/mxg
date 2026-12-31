@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "metanorma/input/header"
 require "fileutils"
 require "tmpdir"
 
@@ -143,6 +144,41 @@ RSpec.describe NextGraph::MetanormaFlavors do
     loader = NextGraph::FlavorPackageLoader.new
     expect(described_class.find_package("standoc", loader: loader)).to be_nil
     expect(described_class.find_package("", loader: loader)).to be_nil
+  end
+
+  describe ".document_flavor" do
+    it "reads the flavor from a source document header" do
+      text = "= Title\n:mn-document-class: iso\n\n== Clause\n"
+      expect(described_class.document_flavor(text)).to eq("iso")
+    end
+
+    it "accepts bare document-class and flavor header aliases" do
+      expect(described_class.document_flavor(
+               "= Title\n:document-class: iho\n\nBody\n"
+             )).to eq("iho")
+      expect(described_class.document_flavor(
+               "= Title\n:flavor: pdfa\n\nBody\n"
+             )).to eq("pdfa")
+      expect(described_class.document_flavor(
+               "= Title\n:mn-flavor: plateau\n\nBody\n"
+             )).to eq("plateau")
+    end
+
+    it "reads the flavor from a source file path" do
+      Dir.mktmpdir("mxg-flavor-source") do |dir|
+        path = File.join(dir, "document.adoc")
+        File.write(path, "= Title\n:mn-document-class: iso\n\nBody\n")
+        expect(described_class.document_flavor(nil, path: path)).to eq("iso")
+      end
+    end
+
+    it "returns an empty string when no flavor is declared" do
+      expect(described_class.document_flavor(
+               "= Title\n\nBody\n"
+             )).to eq("")
+      expect(described_class.document_flavor("")).to eq("")
+      expect(described_class.document_flavor(nil)).to eq("")
+    end
   end
 
   it "resolves the PDFA taste profiles from the configuration without diagnostics" do

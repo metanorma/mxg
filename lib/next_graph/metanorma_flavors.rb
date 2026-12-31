@@ -116,9 +116,9 @@ module NextGraph
     end
 
     def flavor_from_text(text)
-      return "" unless defined?(Metanorma::Input::Asciidoc)
+      return "" unless defined?(Metanorma::Input::Header)
 
-      Metanorma::Input::Asciidoc.new.extract_metanorma_options(text)[:type].to_s.strip
+      Metanorma::Input::Header.extract_metanorma_options(text)[:type].to_s.strip
     rescue StandardError
       ""
     end
