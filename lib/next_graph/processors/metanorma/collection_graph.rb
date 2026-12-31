@@ -45,12 +45,13 @@ module NextGraph
       CLAUSE_DIGEST_LENGTH = 12
 
       def initialize(bibdata: nil, parts: nil, documents: [], collection: "",
-                     edition: nil)
+                     edition: nil, schema_sets: [])
         @bibdata = bibdata
         @parts = Array(parts)
         @documents = Array(documents)
         @collection = collection.to_s
         @edition = edition.to_s
+        @schema_sets = Array(schema_sets)
         @nodes = []
         @relations = []
         @header_attributes = {}.compare_by_identity
@@ -64,6 +65,7 @@ module NextGraph
         else
           build_flat
         end
+        add_schema_sets
         demote_shared_aliases
         COLLECTION::Graph.new(nodes: @nodes, relations: @relations,
                               metadata: graph_metadata)
@@ -702,6 +704,129 @@ module NextGraph
         end
         used[candidate] = true
         candidate
+      end
+
+      # --- schema sets (#91) -------------------------------------------------
+
+      # Schema sets (parts 44-49 in the SMOL sample) are first-class nodes:
+      # a schema-set node per manifest/schema-doc/plain-schema group, with a
+      # schema-document node per schema and the schema docs / plain schemas
+      # attachment paths recorded on the nodes. The compiled schema documents
+      # remain separate HTML payloads keyed by their source_id.
+      def add_schema_sets
+        return if @schema_sets.empty?
+
+        attachments = NextGraph::SchemaAttachments.new(@schema_sets)
+        attachments.groups.sort_by { |key, _| key.to_s }.each do |key, group|
+          add_schema_set(attachments, key, group)
+        end
+      end
+
+      def add_schema_set(attachments, key, group)
+        number = key.to_s.scan(/\d+/).last
+        title = number ? "ISO 10303-#{number} schema set" : "Schema set #{key}"
+        schema_ids = attachments.schema_ids(group)
+        metadata = {
+          "schema_set" => key.to_s,
+          "heading_level" => 1,
+          "schema_count" => schema_ids.size.to_s,
+          "schema_document_count" => Array(group[:docs]).size.to_s,
+          "plain_schema_count" => Array(group[:plain]).size.to_s,
+        }
+        metadata["number"] = number if number
+        metadata["schema_ids"] = schema_ids.join(" ") unless schema_ids.empty?
+        metadata["schema_documents"] = Array(group[:docs]).map do |doc|
+          {
+            "schema_id" => doc[:schema_id].to_s,
+            "relative_path" => "schema_docs/#{doc[:relative_path]}",
+            "source_id" => doc[:source_id].to_s,
+          }
+        end
+        metadata["plain_schemas"] = Array(group[:plain]).map do |item|
+          {
+            "schema_id" => item[:schema_id].to_s,
+            "relative_path" => "plain_schemas/#{item[:relative_path]}",
+          }
+        end
+        bindings = Array(group[:manifests]).filter_map do |manifest|
+          path = manifest["path"].to_s
+          next if path.empty?
+
+          binding(path: path, locator: "schema-manifest")
+        end
+        set_node = node(
+          id: node_id("schema-set", key), kind: "schema-set", title: title,
+          canonical: canonical("schema-set", key), metadata: metadata,
+          bindings: bindings,
+        )
+        parent = schema_parent(number)
+        if parent
+          contains(parent, set_node, order: next_child_order(parent),
+                   role: "schema-set")
+        end
+        add_schema_documents(set_node, key, group, schema_ids)
+      end
+
+      def add_schema_documents(set_node, key, group, schema_ids)
+        docs = Array(group[:docs]).each_with_object({}) do |doc, map|
+          map[doc[:schema_id].to_s] ||= doc
+        end
+        schema_ids.each_with_index do |schema_id, index|
+          doc = docs[schema_id]
+          plain = Array(group[:plain]).find do |item|
+            item[:schema_id].to_s == schema_id
+          end
+          metadata = {
+            "schema_set" => key.to_s,
+            "schema_id" => schema_id,
+          }
+          if doc
+            metadata["relative_path"] = "schema_docs/#{doc[:relative_path]}"
+            metadata["source_id"] = doc[:source_id].to_s unless doc[:source_id].to_s.empty?
+          end
+          if plain
+            metadata["plain_schema"] = "plain_schemas/#{plain[:relative_path]}"
+          end
+          payload = if doc && !doc[:source_id].to_s.empty?
+                      COLLECTION::PayloadReference.new(
+                        family: "document", ref: doc[:source_id].to_s,
+                      )
+                    end
+          doc_node = node(
+            id: node_id("schema-document", key, schema_id),
+            kind: "schema-document", title: schema_id,
+            canonical: canonical("schema-document", key, schema_id),
+            metadata: metadata, payload: payload,
+          )
+          contains(set_node, doc_node, order: index + 1,
+                   role: "schema-document")
+        end
+      end
+
+      # the part node for this part number when the set belongs to a built
+      # part, else the edition (schema sets of parts without a document) or
+      # publication
+      def schema_parent(number)
+        if number
+          part = @nodes.find do |item|
+            item.kind.to_s == "part" &&
+              item.metadata["partnumber"].to_s == number.to_s
+          end
+          return part if part
+
+          part = @nodes.find do |item|
+            item.kind.to_s == "part" && item.metadata["part"].to_s == number.to_s
+          end
+          return part if part
+        end
+        @nodes.find { |item| item.kind.to_s == "edition" } ||
+          @nodes.find { |item| item.kind.to_s == "publication" } ||
+          @nodes.find { |item| item.kind.to_s == "document" }
+      end
+
+      def next_child_order(parent)
+        @relations.select { |relation| relation.from == parent.id }
+                  .map { |relation| relation.order.to_i }.max.to_i + 1
       end
 
       def clause_ids(section_node, parent_node, key)

@@ -39,8 +39,10 @@ module NextGraph
       end
 
       nav = process.args["nav"]
+      attachments = SchemaAttachments.from_inputs(inputs).site_files
       builder_options = { payloads: payloads, payload_roots: roots }
       serializer_options = {}
+      serializer_options[:asset_files] = attachments unless attachments.empty?
       slice_option = nil
       unless slice.nil?
         slice_option = {
@@ -88,7 +90,8 @@ module NextGraph
         model or
           raise GraphActionError, "metanorma.collection-site: no site model for #{name.inspect}"
         emitted = site_serializer_write(model, configuration, name, roots, root,
-                                        slice: slice_option)
+                                        slice: slice_option,
+                                        extra_assets: attachments)
         unless emitted.valid?
           raise GraphActionError, "metanorma.collection-site #{name.inspect} failed: " \
                                   "#{emitted.errors.map(&:message).join('; ')}"

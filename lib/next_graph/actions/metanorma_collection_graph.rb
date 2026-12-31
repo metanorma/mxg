@@ -20,10 +20,15 @@ module NextGraph
       edition = configuration.edition.to_s
       bibdata = inputs.key?("bibdata") ? relaton_record(inputs["bibdata"]) : nil
       parts = inputs.key?("parts") ? Array(inputs["parts"]).map { |model| relaton_record(model) } : []
+      schema_sets = %w[schema_sets schema_documents schema_html plain_schemas]
+                    .flat_map do |port|
+                      inputs.key?(port) ? Array(inputs[port]) : []
+                    end
       graph = MetanormaProcessor::CollectionGraph.new(
         bibdata: bibdata,
         parts: parts,
         documents: Array(inputs.fetch("documents")),
+        schema_sets: schema_sets,
         collection: collection, edition: edition,
       ).build
       GraphModel.new(id: result_id, kind: result_kind,

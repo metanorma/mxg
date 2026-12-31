@@ -60,7 +60,7 @@ module NextGraph
     # emit the SiteModel through the artifact kind registered for the
     # output's kind (the serializer registry, #28), carrying the content
     # assets read from the payload roots
-    def site_serializer_emit(model, configuration, name, roots)
+    def site_serializer_emit(model, configuration, name, roots, extra_assets: {})
       output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
       raise GraphActionError, "collection configuration declares no output #{name.inspect}" unless output
 
@@ -68,7 +68,7 @@ module NextGraph
         raise GraphActionError,
               "metanorma.collection-site: output #{name.inspect} is kind " \
               "#{output.kind.inspect}, no artifact kind registered for it"
-      assets = payload_asset_files(model, roots)
+      assets = payload_asset_files(model, roots).merge(extra_assets)
       artifact_kind.emit(model, asset_files: assets)
     end
 
@@ -78,7 +78,8 @@ module NextGraph
     # sliced build's serializer slice, #70) goes to the streaming serializer
     # so the write covers only the slice's files. Returns the EmitResult
     # (metadata + diagnostics).
-    def site_serializer_write(model, configuration, name, roots, root, slice: nil)
+    def site_serializer_write(model, configuration, name, roots, root, slice: nil,
+                              extra_assets: {})
       output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
       raise GraphActionError, "collection configuration declares no output #{name.inspect}" unless output
 
@@ -86,7 +87,7 @@ module NextGraph
         raise GraphActionError,
               "metanorma.collection-site: output #{name.inspect} is kind " \
               "#{output.kind.inspect}, no artifact kind registered for it"
-      assets = payload_asset_files(model, roots)
+      assets = payload_asset_files(model, roots).merge(extra_assets)
       if artifact_kind.streaming?
         options = slice.nil? ? {} : { slice: slice }
         return artifact_kind.stream_write(model, root, asset_files: assets,
@@ -347,7 +348,11 @@ module NextGraph
 
     # the compiled children of the html sets (one per leaf document)
     def leaf_children
-      Array(inputs.fetch("html")).flat_map do |set|
+      sets = Array(inputs.fetch("html"))
+      %w[schema_html schema_documents schema_sets].each do |port|
+        sets += Array(inputs[port]) if inputs.key?(port)
+      end
+      sets.uniq { |set| [set.id.to_s, set.kind.to_s] }.flat_map do |set|
         set.kind.to_s == "metanorma:html-set@1" ? Array(set.children) : [set]
       end
     end

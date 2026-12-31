@@ -219,4 +219,115 @@ RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
       expect(built.relations.count { |rel| rel.role == "section" }).to eq(2)
     end
   end
+
+  describe "schema sets (#91)" do
+    let(:html_child) do
+      NextGraph::GraphModel.new(
+        id: "schema-sets/iso-10303-44/schema-docs-html/product_structure_schema",
+        kind: "file:metanorma+html",
+        path: "/tmp/doc_product_structure_schema.html",
+        attributes: NextGraph::GraphRecord.new([
+          ["schema_id", "product_structure_schema"],
+          ["relative_path", "product_structure_schema/doc_product_structure_schema.html"],
+          ["source_id", "schema-sets/iso-10303-44/schema-docs-html/product_structure_schema"],
+        ]),
+      )
+    end
+
+    let(:html_set) do
+      NextGraph::GraphModel.new(
+        id: "schema-sets/iso-10303-44/schema-docs-html",
+        kind: "metanorma:html-set@1",
+        children: [html_child],
+      )
+    end
+
+    let(:plain_set) do
+      child = NextGraph::GraphModel.new(
+        id: "plain-schemas/product_structure_schema",
+        kind: "file:exp",
+        path: "/tmp/plain_schemas/resources/product_structure_schema/product_structure_schema.exp",
+        attributes: NextGraph::GraphRecord.new([
+          ["schema_id", "product_structure_schema"],
+          ["relative_path", "resources/product_structure_schema/product_structure_schema.exp"],
+        ]),
+      )
+      NextGraph::GraphModel.new(
+        id: "schema-sets/iso-10303-44/plain-schemas",
+        kind: "express:plain-schema-set@1",
+        root: "/tmp/plain_schemas",
+        children: [child],
+      )
+    end
+
+    subject(:schema_graph) do
+      described_class.new(
+        documents: [], collection: "smol", edition: "12",
+        schema_sets: [html_set, plain_set],
+      ).build
+    end
+
+    it "adds schema-set and schema-document nodes with attachment metadata" do
+      set = schema_graph.nodes.find { |node| node.kind == "schema-set" }
+      expect(set).not_to be_nil
+      expect(set.metadata["schema_set"]).to eq("iso-10303-44")
+      expect(set.metadata["number"]).to eq("44")
+      expect(set.title).to eq("ISO 10303-44 schema set")
+
+      doc = schema_graph.nodes.find { |node| node.kind == "schema-document" }
+      expect(doc).not_to be_nil
+      expect(doc.title).to eq("product_structure_schema")
+      expect(doc.metadata["relative_path"])
+        .to eq("schema_docs/product_structure_schema/doc_product_structure_schema.html")
+      expect(doc.metadata["plain_schema"])
+        .to eq("plain_schemas/resources/product_structure_schema/product_structure_schema.exp")
+      expect(doc.payload.ref)
+        .to eq("schema-sets/iso-10303-44/schema-docs-html/product_structure_schema")
+
+      relations = schema_graph.relations.select { |relation| relation.from == set.id }
+      expect(relations.map(&:to)).to eq([doc.id])
+      expect(relations.first.role).to eq("schema-document")
+      expect(set.metadata["schema_documents"].first["relative_path"])
+        .to eq("schema_docs/product_structure_schema/doc_product_structure_schema.html")
+    end
+
+    it "attaches a schema set to the matching part when one exists" do
+      bibdata = Relaton::Bib::Bibdata.from_yaml(<<~YAML)
+        title:
+          - language: en
+            type: title-main
+            content: Part 44
+        type: standard
+        docidentifier:
+          - type: iso
+            primary: true
+            content: ISO 10303-44
+        edition:
+          content: "6"
+        language:
+          - en
+      YAML
+      document = Ceradoc::CoreModel::DocumentElement.new(
+        title: "Part 44", children: [section("Scope", level: 1)],
+      )
+      part = NextGraph::GraphModel.new(
+        id: "part-44/part", kind: "ceradoc:document@1", content: document,
+        attributes: NextGraph::GraphRecord.new(
+          [["source_id", "part-44/part"], ["relative_path", "part-44.adoc"],
+           ["flavor", "standoc"]]
+        ),
+      )
+      graph = described_class.new(
+        bibdata: bibdata, parts: [bibdata], documents: [part],
+        collection: "smol", edition: "12",
+        schema_sets: [html_set, plain_set],
+      ).build
+      part_node = graph.nodes.find { |node| node.kind == "part" }
+      set_node = graph.nodes.find { |node| node.kind == "schema-set" }
+      expect(graph.relations.any? do |relation|
+        relation.from == part_node.id && relation.to == set_node.id
+      end).to be(true)
+    end
+  end
+
 end
