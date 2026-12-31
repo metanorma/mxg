@@ -174,7 +174,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ieee.git
-  revision: 53869554b6174c159c4965b9195e5ac6d6092a08
+  revision: d328cf7e616d1768d2813690d8735f4f917d2b13
   branch: feat/mxg-stack
   specs:
     metanorma-ieee (1.7.19)
