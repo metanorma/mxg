@@ -23,6 +23,19 @@ module NextGraph
       MetanormaFlavors.load_profiles(configuration)
     end
 
+    # merge the redirects derived from the collection graph's node identity
+    # aliases into the configuration's site block (#23)
+    def apply_alias_redirects!(graph_model, configuration)
+      graph = graph_model&.content
+      unless defined?(Metanorma::Document::Collection::Graph) &&
+             graph.is_a?(Metanorma::Document::Collection::Graph)
+        return configuration
+      end
+
+      AliasRedirects.new(graph: graph, configuration: configuration).apply!
+      configuration
+    end
+
     def configuration(path)
       result = Metanorma::Document::Collection::ConfigurationLoader.load_file(path)
       raise GraphActionError, "collection configuration #{path} is invalid: #{result.diagnostics.map(&:message).join('; ')}" unless result.valid?

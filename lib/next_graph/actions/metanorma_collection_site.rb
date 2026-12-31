@@ -17,6 +17,7 @@ module NextGraph
 
       configuration = configuration(inputs.fetch("configuration").path)
       load_profile_flavors!(configuration)
+      apply_alias_redirects!(inputs.fetch("graph"), configuration)
       name = process.args.fetch("output")
       payloads, roots = leaf_payloads(payload: process.args["payload"])
       raise GraphActionError, "metanorma.collection-site: no leaf document among the html sets" if payloads.empty?

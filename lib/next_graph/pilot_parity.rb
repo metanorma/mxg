@@ -33,6 +33,7 @@ module NextGraph
         quiet { build.run }
         duration_ms = GraphMetrics.ms_since(started)
         parity_output, parity_error = run_parity_cli(config)
+        bundle = read_bundle(dir)
         GraphPilotParityResult.new(
           fixture: fixture,
           build: build,
@@ -43,6 +44,8 @@ module NextGraph
             "_site" => count_files(File.join(dir, "_site")),
             "_site-static" => count_files(File.join(dir, "_site-static")),
           },
+          redirects: Array(bundle["redirects"]),
+          route_aliases: route_aliases(bundle),
         )
       end
     end
@@ -82,22 +85,45 @@ module NextGraph
 
       Dir.glob(File.join(root, "**", "*")).count { |path| File.file?(path) }
     end
+
+    # the built SPA bundle (site-bundle.json), nil when absent
+    def read_bundle(dir)
+      path = File.join(dir, "_site", "site-bundle.json")
+      return {} unless File.file?(path)
+
+      JSON.parse(File.read(path))
+    rescue JSON::ParserError
+      {}
+    end
+
+    # the routes that carry alias paths derived from node aliases (#23)
+    def route_aliases(bundle)
+      Array(bundle["routes"]).filter_map do |route|
+        aliases = Array(route["aliases"]).map(&:to_s).reject(&:empty?)
+        next if aliases.empty?
+
+        { "path" => route["path"].to_s, "aliases" => aliases }
+      end
+    end
   end
 
   # The outcome of the pilot parity leg: the build status/diagnostics, the
   # built site outputs, the `mxg parity` run and its duration.
   class GraphPilotParityResult
     attr_reader :fixture, :build, :duration_ms, :parity_output, :parity_error,
-                :site_files
+                :site_files, :redirects, :route_aliases
 
     def initialize(fixture:, build:, duration_ms:, parity_output:,
-                   parity_error:, site_files:)
+                   parity_error:, site_files:, redirects: [],
+                   route_aliases: [])
       @fixture = fixture
       @build = build
       @duration_ms = duration_ms
       @parity_output = parity_output
       @parity_error = parity_error
       @site_files = site_files
+      @redirects = Array(redirects)
+      @route_aliases = Array(route_aliases)
     end
 
     def parity_passed?
@@ -124,6 +150,8 @@ module NextGraph
           }
         end,
         "site_files" => site_files,
+        "redirects" => redirects,
+        "route_aliases" => route_aliases,
         "parity" => {
           "passed" => parity_passed?,
           "output" => parity_output.to_s.strip,

@@ -126,6 +126,7 @@ module NextGraph
   autoload :GraphCorpusBenchmarkResult, "next_graph/graph_corpus_benchmark"
   autoload :PilotParity, "next_graph/pilot_parity"
   autoload :GraphPilotParityResult, "next_graph/pilot_parity"
+  autoload :AliasRedirects, "next_graph/alias_redirects"
   autoload :GraphCache,          "next_graph/graph_cache"
   autoload :GraphSelection,      "next_graph/graph_selection"
   autoload :GraphSelectionNode,  "next_graph/graph_selection"

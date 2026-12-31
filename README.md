@@ -1203,6 +1203,19 @@ step and as a spec; `bundle exec ruby script/pilot_parity.rb [--json]`
 reports the build/parity result and exits non-zero on any diagnostic or
 parity failure.
 
+**Alias-derived redirects (#23)** (`alias_redirects.rb`). Every identity
+alias of a collection-graph node routed by a site output derives a sibling
+route in the canonical route's directory (`ISO 32000-2` →
+`/iso-32000-2.html`, keeping the route's extension and the routing style;
+a root-absolute alias is used as declared) that 301-redirects to the
+canonical route. Sources that collide with any site route, a configured
+redirect or another node's alias are skipped, and aliases of unrouted
+nodes derive nothing. The collection-site action merges the derived
+redirects into the configuration's site block before the site pipeline
+builds the SiteModel, so the SPA bundle redirect map and the route alias
+lists carry them (the pilot fixture's `[[first-section]]` anchor yields
+`/document-4-en/first-section.html` → the canonical clause route).
+
 **Verification wave (#63)** (`lib/next_graph/verification_wave.rb`,
 `script/verification_wave.rb`, `verification-wave.yml`). The 2026-12-30
 gate's deferred verification across the mxg stack: the wave is data — every

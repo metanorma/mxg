@@ -22,5 +22,17 @@ RSpec.describe NextGraph::PilotParity do
     expect(report["diagnostics"].select { |item| item["severity"] == "error" })
       .to eq([])
     expect(report["duration_ms"]).to be_a(Numeric)
+
+    # #23: the section anchor alias derives a sibling redirect to the
+    # canonical clause route, carried in the bundle redirect map and the
+    # route alias list
+    clause_route = "/document-4-en/document-4-en-clause-first-section.html"
+    alias_route = "/document-4-en/first-section.html"
+    expect(report["redirects"]).to include(
+      include("from" => alias_route, "to" => clause_route, "status" => 301)
+    )
+    expect(report["route_aliases"]).to include(
+      "path" => clause_route, "aliases" => [alias_route]
+    )
   end
 end
