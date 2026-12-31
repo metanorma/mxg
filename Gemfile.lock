@@ -226,7 +226,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iso.git
-  revision: ce77ae28ec1db347a7889051700111f41c2a512a
+  revision: cec7fa304bf5a5e3e3a60bc669d8b594b70ab1b4
   branch: feat/mxg-stack
   specs:
     metanorma-iso (3.5.76)
