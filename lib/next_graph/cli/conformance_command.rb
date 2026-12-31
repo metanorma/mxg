@@ -9,7 +9,8 @@ module NextGraph
   # conformance service (ConformanceRunner::Service). Loads conformance kits
   # and schedules from YAML, builds the evidence source (a static evidence
   # file or a verified package from the local registry via
-  # RegistryEvidenceSource), runs due schedules on `run`, repeats the tick
+  # RegistryEvidenceSource), traverses typed conformance nodes from a graph
+  # snapshot (`--nodes`), runs due schedules on `run`, repeats the tick
   # loop on `daemon` and reports persisted state on `status`.
   #
   # State (the per-schedule RunState records) is persisted to `--state FILE`
@@ -28,6 +29,8 @@ module NextGraph
                             desc: "conformance schedule YAML file (repeatable)"
     class_option :evidence, type: :string,
                             desc: "static evidence YAML/JSON file"
+    class_option :nodes, type: :string,
+                         desc: "graph snapshot file (JSON/YAML) whose typed conformance nodes (requirement/test/evidence/modality) join the run"
     class_option :registry_root, type: :string,
                                  desc: "local package registry root directory (default: ./mxg-registry or MXG_REGISTRY_ROOT)"
     class_option :package, type: :string,
@@ -168,8 +171,19 @@ module NextGraph
           kits: kits,
           schedules: schedules,
           evidence_source: evidence_source,
+          nodes: graph_nodes,
           states: load_states,
         )
+      end
+
+      # the typed conformance nodes (requirement / test / evidence / modality)
+      # of the graph snapshot given by --nodes; the run traverses them
+      # alongside the kit's declarations
+      def graph_nodes
+        path = options[:nodes].to_s.strip
+        return [] if path.empty?
+
+        Agent::Loader.load_graph(File.expand_path(path)).nodes
       end
 
       def selected_schedules(service)

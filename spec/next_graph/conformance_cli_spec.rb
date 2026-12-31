@@ -232,6 +232,56 @@ RSpec.describe NextGraph::ConformanceCommand do
     end
   end
 
+  it "traverses typed conformance nodes from a graph snapshot given by --nodes" do
+    Dir.mktmpdir("mxg-conformance-cli-nodes") do |dir|
+      files = input_files(dir)
+      graph = write_file(dir, "graph.yml", <<~YAML)
+        schema_version: "1"
+        name: conformance-graph
+        nodes:
+          - id: req-graph
+            kind: requirement
+            address: node:requirement/req-graph
+            attributes:
+              id: req-graph
+              title: Graph requirement
+              statement: From the graph.
+              modality: evaluation
+          - id: test-graph
+            kind: test
+            address: node:test/test-graph
+            attributes:
+              id: test-graph
+              requirement: req-graph
+              evaluator: status
+          - id: ev-graph
+            kind: evidence
+            address: node:evidence/ev-graph
+            attributes:
+              id: ev-graph
+              test: test-graph
+              status: pass
+              produced_at: 2026-12-30T04:00:00Z
+      YAML
+
+      output, error = run_cli(
+        "conformance", "tick",
+        "--kit", files[:kit], "--schedule", files[:schedule],
+        "--evidence", files[:evidence], "--nodes", graph,
+        "--now", "2026-12-30T06:00:00Z", "--json",
+      )
+      expect(error).to be_nil
+      run = JSON.parse(output)["runs"].first["run"]
+      expect(run["status"]).to eq("conformant")
+      statuses = run["requirements"].to_h do |item|
+        [item["id"], item["status"]]
+      end
+      expect(statuses).to eq("req-1" => "pass", "req-graph" => "pass")
+      graph_requirement = run["requirements"].find { |item| item["id"] == "req-graph" }
+      expect(graph_requirement["tests"].first["evidence"]).to eq("ev-graph")
+    end
+  end
+
   it "runs a bounded daemon tick loop and supports schedule filters and force" do
     Dir.mktmpdir("mxg-conformance-cli-daemon") do |dir|
       files = input_files(dir)
