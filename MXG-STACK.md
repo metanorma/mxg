@@ -63,3 +63,20 @@ bundle update --conservative metanorma metanorma-iso metanorma-iho \
   metanorma-plateau metanorma-taste
 bundle install
 ```
+
+## Clean-pin audit (#92)
+
+Gate builds (S-4 #59, PDFA #12, SMOL/SRL #60/#70) must build from the
+committed `Gemfile`/`Gemfile.lock` pins alone. Before running a gate build,
+check that no local overrides are active:
+
+```sh
+bundle exec ruby script/check_clean_pins.rb --root .
+```
+
+The audit fails on any active `BUNDLE_LOCAL__*` environment variable, any
+`.bundle/config` local `BUNDLE_LOCAL__*`/`BUNDLE_PATH` override, a missing or
+untracked `Gemfile.lock`, or uncommitted changes to `Gemfile`/`Gemfile.lock`.
+It prints the resolved stack git pins (repository, branch, revision) to
+record in the gate evidence. Run `bundle install` from the committed lock
+and keep `git status` clean during the build.

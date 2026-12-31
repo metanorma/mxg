@@ -2,3 +2,4 @@
 *.abort
 /tmp/
 /coverage/
+.bundle/

@@ -224,6 +224,7 @@ module NextGraph
   autoload :MetanormaHtml,       "next_graph/actions/metanorma_html"
   autoload :MetanormaDocumentPreprocessor, "next_graph/metanorma_document_preprocessor"
   autoload :MetanormaFlavors,    "next_graph/metanorma_flavors"
+  autoload :CleanPinAudit,       "next_graph/clean_pin_audit"
   autoload :CollectionAction,    "next_graph/collection_action"
   autoload :MetanormaCollectionGraph, "next_graph/actions/metanorma_collection_graph"
   autoload :MetanormaCollectionSite, "next_graph/actions/metanorma_collection_site"
