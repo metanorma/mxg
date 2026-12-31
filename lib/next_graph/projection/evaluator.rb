@@ -716,21 +716,25 @@ module NextGraph
         @profiles.each do |name, value|
           profile_lineage[name.to_s] = GraphCanonical.value(value)
         end
+        projection_lineage = {
+          "name" => @definition.name.to_s,
+          "schema_version" => @definition.schema_version.to_s,
+          "sha256" => GraphCanonical.digest(@definition.report),
+        }
+        node_set = output_model.entries.map do |entry|
+          {
+            "id" => entry.id, "kind" => entry.kind,
+            "address" => entry.address, "variant" => entry.variant,
+            "content_hash" => entry.content_hash,
+          }
+        end
         lineage = {
           "schema_version" => "1",
-          "projection" => {
-            "name" => @definition.name.to_s,
-            "schema_version" => @definition.schema_version.to_s,
-            "sha256" => GraphCanonical.digest(@definition.report),
-          },
+          "cache_key" => cache_key_for(projection_lineage, profile_lineage, node_set),
+          "projection" => projection_lineage,
           "parameters" => @bindings,
           "profiles" => profile_lineage,
-          "node_set" => output_model.entries.map do |entry|
-            {
-              "id" => entry.id, "kind" => entry.kind,
-              "address" => entry.address, "variant" => entry.variant,
-            }
-          end,
+          "node_set" => node_set,
           "emissions" => output_model.emissions.map do |emission|
             {
               "kind" => emission.kind, "layout" => emission.layout,
@@ -740,6 +744,22 @@ module NextGraph
         }
         lineage["pins"] = pin_reports unless pin_reports.empty?
         lineage
+      end
+
+      # The projection cache key (#17): schema/engine/contract versions, the
+      # projection definition hash, the parameter bindings, the resolved
+      # profiles and the selected node content hashes. Same inputs yield
+      # the same key; changing an unselected node does not move it.
+      def cache_key_for(projection_lineage, profile_lineage, node_set)
+        GraphCanonical.digest(
+          "schema_version" => OutputModel::SCHEMA_VERSION,
+          "engine" => NextGraph::VERSION,
+          "contract" => NodeContract::SCHEMA_VERSION,
+          "projection" => projection_lineage,
+          "parameters" => @bindings,
+          "profiles" => profile_lineage,
+          "node_set" => node_set,
+        )
       end
 
       # --- revision pins (#43) ---------------------------------------------

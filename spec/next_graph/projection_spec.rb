@@ -100,6 +100,25 @@ RSpec.describe NextGraph::Projection::Evaluator do
     result.diagnostics.map(&:code)
   end
 
+  # a copy of the S-4 graph where one node carries a new content hash
+  def graph_with_content_hash(id, content_hash)
+    altered = nodes.map do |item|
+      next item unless item.id == id
+
+      collection::InformationNode.new(
+        id: item.id, kind: item.kind, title: item.title,
+        identity: collection::Identity.new(
+          canonical: item.identity.canonical,
+          aliases: item.identity.aliases,
+          content_hash: content_hash,
+        ),
+        variant: item.variant, metadata: item.metadata,
+      )
+    end
+    collection::Graph.new(nodes: altered, relations: graph.relations,
+                          metadata: graph.metadata)
+  end
+
   describe "select and variant parameters" do
     let(:edition_yaml) do
       <<~YAML
@@ -392,6 +411,44 @@ RSpec.describe NextGraph::Projection::Evaluator do
       expect(first.output_model.checksum).to eq(second.output_model.checksum)
       expect(first.output_model.report).to eq(second.output_model.report)
       expect(first.lineage).to eq(second.lineage)
+    end
+
+    it "derives the projection cache key from the definition, bindings, profiles and selected nodes" do
+      result = evaluate(yaml, profiles: profiles)
+      key = result.lineage["cache_key"]
+      expect(key).to match(/\A[0-9a-f]{64}\z/)
+      expect(evaluate(yaml, profiles: profiles).lineage["cache_key"]).to eq(key)
+
+      bound = evaluate(yaml, parameters: { "edition" => "4.9.0" }, profiles: profiles)
+      expect(bound.lineage["cache_key"]).not_to eq(key)
+
+      changed_profile = evaluate(yaml, profiles: profiles.merge(
+        "web" => { "version" => "2", "kind" => "site" }
+      ))
+      expect(changed_profile.lineage["cache_key"]).not_to eq(key)
+
+      changed_definition = evaluate(
+        yaml.sub("destination: _site-static", "destination: _static"),
+        profiles: profiles
+      )
+      expect(changed_definition.lineage["cache_key"]).not_to eq(key)
+
+      selected_changed = described_class.new(
+        definition: definition(yaml),
+        graph: graph_with_content_hash("part-a-section-100-en", "changed-hash"),
+        profiles: profiles,
+      ).evaluate
+      expect(selected_changed.lineage["cache_key"]).not_to eq(key)
+      expect(selected_changed.lineage["node_set"].map { |item| item["content_hash"] })
+        .to include("changed-hash")
+
+      unselected_changed = described_class.new(
+        definition: definition(yaml),
+        graph: graph_with_content_hash("part-a-section-100-clause-a-101-en",
+                                       "changed-hash"),
+        profiles: profiles,
+      ).evaluate
+      expect(unselected_changed.lineage["cache_key"]).to eq(key)
     end
 
     it "reports duplicate layout paths" do

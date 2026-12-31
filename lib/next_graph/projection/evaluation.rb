@@ -32,6 +32,12 @@ module NextGraph
         result.lineage
       end
 
+      # the projection cache key (#17): content-addressed over the
+      # definition, bindings, profiles, selected nodes and engine version
+      def cache_key
+        lineage["cache_key"]
+      end
+
       def valid?
         result.valid?
       end
@@ -60,6 +66,7 @@ module NextGraph
           "source" => declaration.source,
           "graph" => graph_id,
           "checksum" => output_model.checksum,
+          "cache_key" => cache_key,
           "entries" => output_model.entries.size,
           "emissions" => output_model.emissions.map do |emission|
             {

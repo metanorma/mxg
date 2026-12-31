@@ -329,12 +329,16 @@ RSpec.describe "projection evaluation in the build pipeline" do
           "emissions" => [include("kind" => "site-spa", "routes" => 2)],
         )
         expect(summary["checksum"]).to eq(evaluation.output_model.checksum)
+        expect(evaluation.cache_key).to match(/\A[0-9a-f]{64}\z/)
+        expect(summary["cache_key"]).to eq(evaluation.cache_key)
+        expect(evaluation.lineage["node_set"].first).to have_key("content_hash")
 
         sidecar = JSON.parse(
           File.read(File.join(dir, "build", "collection", "projections",
                               "demo-pages.json"))
         )
         expect(sidecar["name"]).to eq("demo-pages")
+        expect(sidecar["lineage"]["cache_key"]).to eq(evaluation.cache_key)
         expect(sidecar["output_model"]["emissions"].first["kind"]).to eq("site-spa")
         expect(sidecar["output_model"]["fidelity"]["allows"])
           .to include("route-splitting")
