@@ -72,6 +72,34 @@ module NextGraph
       artifact_kind.emit(model, asset_files: assets)
     end
 
+    # Write the SiteModel to +root+ through the output's artifact kind: a
+    # streaming kind (site-static) writes file by file straight to disk;
+    # any other kind emits the file set in memory and writes it. +slice+ (a
+    # sliced build's serializer slice, #70) goes to the streaming serializer
+    # so the write covers only the slice's files. Returns the EmitResult
+    # (metadata + diagnostics).
+    def site_serializer_write(model, configuration, name, roots, root, slice: nil)
+      output = configuration.outputs.find { |item| item.name.to_s == name.to_s }
+      raise GraphActionError, "collection configuration declares no output #{name.inspect}" unless output
+
+      artifact_kind = ArtifactKinds.lookup(output.kind.to_s) or
+        raise GraphActionError,
+              "metanorma.collection-site: output #{name.inspect} is kind " \
+              "#{output.kind.inspect}, no artifact kind registered for it"
+      assets = payload_asset_files(model, roots)
+      if artifact_kind.streaming?
+        options = slice.nil? ? {} : { slice: slice }
+        return artifact_kind.stream_write(model, root, asset_files: assets,
+                                                          **options)
+      end
+
+      emitted = artifact_kind.emit(model, asset_files: assets)
+      return emitted unless emitted.valid?
+
+      Metanorma::Document::SiteModel::FileWriter.write(emitted.files, root)
+      emitted
+    end
+
     # the emission summary of a rendered SiteModel — the routes and view
     # entries emitted by this output — carried on the produced GraphModel
     # for the parity harness and the lineage record
@@ -177,6 +205,9 @@ module NextGraph
     # silently empty, so it is reported as a failing diagnostic subject.
     # Entries that are ancestors of other entries (aggregate/hub pages) are
     # excluded: they carry navigation, not a payload fragment.
+    # An entry the site model builder omitted for lack of a payload fragment
+    # (the builder's `omitted_unresolved_fragment` warning) is already out of
+    # the routes: it is not an empty page and not a failure.
     # +keys+ (a sliced build's payload keys, #70) restricts the check to the
     # entries this shard owns: the other members' entries carry no content
     # by design in a slice.
@@ -188,14 +219,31 @@ module NextGraph
       entries.select do |entry|
         FRAGMENT_ENTRY_KINDS.include?(entry.node_type.to_s) &&
           entry.content.nil? &&
+          !entry.omitted &&
           (keys.nil? || keys.include?(entry.payload_key.to_s)) &&
           !aggregates[entry.id.to_s]
       end
     end
 
+    OMITTED_FRAGMENT_CODE = "omitted_unresolved_fragment"
+
     def report_unresolved_links(result)
       result.diagnostics.each do |diagnostic|
         next unless diagnostic.code.to_s == UNRESOLVED_LINK_CODE
+
+        puts "warning: #{diagnostic.message}"
+      end
+    end
+
+    # The site model builder omits a clause/section entry with no payload
+    # fragment in any payload model tree (dropping its route) and carries an
+    # `omitted_unresolved_fragment` warning; surface it.
+    def report_omitted_fragments(result, model)
+      diagnostics = Array(result&.diagnostics) +
+        Array(result&.outputs).flat_map { |output| Array(output.diagnostics) } +
+        Array(model&.diagnostics)
+      diagnostics.uniq(&:object_id).each do |diagnostic|
+        next unless diagnostic.code.to_s == OMITTED_FRAGMENT_CODE
 
         puts "warning: #{diagnostic.message}"
       end

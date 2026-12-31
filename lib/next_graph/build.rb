@@ -105,11 +105,21 @@ module NextGraph
           finish(started)
           return
         end
-        @workspace.reinflate_slice = @staged.reinflate_shard
+        @workspace.reinflate_slice = @staged.reinflate_slice
       end
       run_resolved(dag)
       link_records(started)
       evaluate_projections(started)
+      # a reinflate shard writes only its slice of the site into a shared
+      # destination over the shared warm store: it reports into its own
+      # per-shard report and leaves the shared post-run writers (lineage,
+      # emission/projection sidecars, parity, lock, stale-output GC) alone so
+      # parallel shards never race on them (#70)
+      if reinflate_slice
+        write_artifacts(started)
+        finish(started)
+        return
+      end
       write_emission_sidecars
       write_artifacts(started)
       run_parity
@@ -122,6 +132,36 @@ module NextGraph
     end
 
     private
+
+    # the staged reinflate slice of this run ({ "index", "total",
+    # "members" }) or nil for a full build
+    def reinflate_slice
+      @workspace.reinflate_slice
+    end
+
+    # The build report path: a reinflate shard writes its own report
+    # (build/report-shard-I-of-T.json) so parallel shards over one store do
+    # not race on the canonical build/report.json
+    def report_path
+      slice = reinflate_slice
+      return @workspace.report_path if slice.nil?
+
+      File.join(
+        File.dirname(@workspace.report_path),
+        "report-shard-#{slice["index"]}-of-#{slice["total"]}.json",
+      )
+    end
+
+    # build/collection/diagnostics.json — per shard beside the shard report
+    def diagnostics_artifact_path
+      slice = reinflate_slice
+      file = if slice
+               "diagnostics-shard-#{slice["index"]}-of-#{slice["total"]}.json"
+             else
+               "diagnostics.json"
+             end
+      File.join(@workspace.work, "collection", file)
+    end
 
     # the executor for this run: retain: :live keeps only the models still
     # needed (leaf/requested targets, output-referenced targets until
@@ -578,7 +618,7 @@ module NextGraph
         diagnostics: @diagnostics, config_paths: @config_paths, strict: @strict
       )
       @build_report = build_report_for(started, @diagnostic_report)
-      @build_report.write(@workspace.report_path)
+      @build_report.write(report_path)
       write_diagnostics_artifact
       unless @diagnostic_report.passed?
         error = GraphValidationError.new(failure_message)
@@ -603,7 +643,7 @@ module NextGraph
       )
       @build_report = build_report_for(started, @diagnostic_report,
                                        status: "failed", error: error.message)
-      @build_report.write(@workspace.report_path)
+      @build_report.write(report_path)
       write_diagnostics_artifact
     rescue SystemCallError
       nil
@@ -619,15 +659,16 @@ module NextGraph
         ), diagnostic_report: report,
         duration_ms: GraphMetrics.ms_since(started),
         memory_kb: GraphMetrics.sample_rss!, error: error,
-        projections: @projection_results,
+        projections: @projection_results, slice: reinflate_slice,
       )
     end
 
     # build/collection/diagnostics.json — errors, warnings and unresolved
-    # needs in the machine-readable diagnostic model
+    # needs in the machine-readable diagnostic model (a reinflate shard
+    # writes diagnostics-shard-I-of-T.json beside its shard report)
     def write_diagnostics_artifact
-      dir = File.join(@workspace.work, "collection")
-      FileUtils.mkdir_p(dir)
+      path = diagnostics_artifact_path
+      FileUtils.mkdir_p(File.dirname(path))
       report = @diagnostic_report ||
         GraphDiagnosticReport.new(diagnostics: @diagnostics,
                                   config_paths: @config_paths, strict: @strict)
@@ -639,7 +680,7 @@ module NextGraph
           report.diagnostics.select { |d| d.code == "mxg:link/unresolved-need" }
         ),
       }
-      File.write(File.join(dir, "diagnostics.json"), JSON.pretty_generate(data))
+      File.write(path, JSON.pretty_generate(data))
     rescue SystemCallError
       nil
     end

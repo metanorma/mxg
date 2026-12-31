@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "tmpdir"
 
 RSpec.describe "OutputModels catalogue and artifact-kind registry" do
   after { NextGraph::ArtifactKinds.reset! }
@@ -86,5 +87,24 @@ RSpec.describe "OutputModels catalogue and artifact-kind registry" do
     emitted = NextGraph::ArtifactKinds.lookup("test-format")
                                     .emit(model, asset_files: { "logo.svg" => "x" })
     expect(emitted).to eq("entries" => ["e1"], "assets" => ["logo.svg"])
+  end
+
+  it "streams the site-static artifact kind to disk without materializing file content" do
+    kind = NextGraph::ArtifactKinds.lookup("site-static")
+    expect(kind.streaming?).to be(true)
+    expect(NextGraph::ArtifactKinds.lookup("site-spa").streaming?).to be(false)
+
+    model = Metanorma::Document::SiteModel.new
+    Dir.mktmpdir("mxg-site-stream") do |dir|
+      streamed = kind.stream_write(model, dir, asset_files: {})
+      emitted = kind.emit(model, asset_files: {})
+      expect(streamed.valid?).to be(true)
+      expect(streamed.paths).to eq(emitted.paths)
+      expect(streamed.files.map(&:content)).to all(be_nil)
+      expect(emitted.files.map(&:content)).to all(be_a(String))
+      emitted.files.each do |file|
+        expect(File.binread(File.join(dir, file.path))).to eq(file.content.b)
+      end
+    end
   end
 end

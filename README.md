@@ -1181,18 +1181,33 @@ shards render concurrently into the shared cache; `--staged-shard-isolate
 SLUG` stages only the matching member for a run of its own, and
 `--staged-shard-exclude S1,S2` drops slugs from a shard's bin.
 `--staged-reinflate-shard I/T` stages everything (warm skips) and reinflates
-only this positional slice of the collection: the collection-site action
-loads just the slice's leaf payloads, builds the site model for the slice
-(`slice_payloads`) and streams only the slice's routes and per-member
-assets plus the shard-identical global files into the destination
-(`serializer_options[:slice]`), so several reinflate jobs assemble one
-static site; the sliced step's cache key carries the slice (`cache_variant`)
-so a shard's output never aliases the full site, and the stale-output GC
-leaves the shared destination alone. Child step
+only the I-th LPT-balanced bin of the members (`balanced_bins(members,
+total)[index]`, the same deterministic bin selection as the staged shards,
+so disjoint slices union to the whole collection whatever the member
+order): the collection-site action loads just the slice's leaf payloads,
+builds the site model for the slice (`slice_payloads`) and streams only the
+slice's routes and per-member assets plus the shard-identical global files
+into the destination (`serializer_options[:slice]`), so several reinflate
+jobs assemble one static site; the sliced step's cache key carries the
+slice (`cache_variant`) so a shard's output never aliases the full site; a
+shard writes its own `build/report-shard-I-of-T.json` (with the slice
+index/total/members under `slice`) and
+`build/collection/diagnostics-shard-I-of-T.json`, and leaves the shared
+lineage, emission/projection sidecars, parity, lock and stale-output GC
+alone so parallel shards never race on them. The static site is written
+through the artifact kind's streaming write (`Streaming: StaticSerializer`
+writes file by file to disk, including the site-static-with-nav path),
+never materializing the whole emitted file set in memory. Child step
 records (real compile duration and memory) replace the parent's cache-hit
 rows in `build/report.json`, so per-step memory/time stays reported. The
-child worker (`StagedBuild::Worker`) runs the executor only: the parent
-owns the report, lineage, lock and artifact writes.
+child worker (`StagedBuild::Worker`) runs the executor only with
+last-consumer eviction (`retain: :live`): the parent owns the report,
+lineage, lock and artifact writes.
+
+**`--target` selection.** The CLI `--target` option accumulates: repeat the
+flag (`--target a --target b`) or comma-separate the values
+(`--target a,b`) to request several targets; a single value narrows the
+plan to that target.
 
 **Preview, watch and performance budgets (#36)** (`preview.rb`,
 `graph_budget.rb`; `mxg preview CONFIG...`). `GraphPreview` runs the cached

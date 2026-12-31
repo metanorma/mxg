@@ -144,7 +144,7 @@ RSpec.describe "collection site fragment payload pages" do
     YAML
   end
 
-  def site_process(output)
+  def site_process(output, nav: nil)
     processor = NextGraph::MetanormaProcessor.new(name: "metanorma")
     method = NextGraph::ProcessorMethod.new(
       processor: processor, name: "collection-site",
@@ -152,14 +152,17 @@ RSpec.describe "collection site fragment payload pages" do
         name: "site", kinds: ["metanorma:site-spa@1"]
       ),
     )
+    args = [["output", output]]
+    args << ["nav", nav] unless nav.nil?
     NextGraph::GraphProcess.new(
       id: "site", processor: processor, method: method,
-      args: NextGraph::GraphRecord.new([["output", output]]),
+      args: NextGraph::GraphRecord.new(args),
       output: "site",
     )
   end
 
-  def run_site(output:, configuration:, graph:, children:, slice: nil)
+  def run_site(output:, configuration:, graph:, children:, slice: nil,
+               nav: nil)
     inputs = NextGraph::GraphPortValues.new([
       ["configuration",
        NextGraph::GraphModel.new(id: "config", path: configuration)],
@@ -173,7 +176,7 @@ RSpec.describe "collection site fragment payload pages" do
     )
     workspace.reinflate_slice = slice unless slice.nil?
     NextGraph::MetanormaCollectionSite.new(
-      site_process(output), inputs, workspace
+      site_process(output, nav: nav), inputs, workspace
     ).call
   end
 
@@ -374,6 +377,34 @@ RSpec.describe "collection site fragment payload pages" do
       expect(static_page_files(static_root))
         .to eq((bundle["routes"].map { |route| route["path"].delete_prefix("/") } +
                 redirect_pages).uniq.sort)
+    end
+
+    it "writes site-static with a nav overlay through the streaming path" do
+      plain_root = run_static.path
+      plain_files = static_page_files(plain_root)
+      FileUtils.rm_rf(plain_root)
+      nav = NextGraph::GraphRecord.from(
+        "groups" => [
+          { "name" => "Schema clauses", "priority" => 10,
+            "documents" => ["part-a-en-clause-s1"] },
+        ]
+      )
+      returned = run_site(
+        output: "site_static", configuration: configuration, graph: graph,
+        children: [compiled_leaf(source_id: "part-a/demo/part",
+                                 xml_path: xml_path,
+                                 model: parsed_presentation(xml_path))],
+        nav: nav,
+      )
+      nav_root = returned.path
+      expect(nav_root).to eq(plain_root)
+      expect(static_page_files(nav_root)).to eq(plain_files)
+      clause_page = static_page_files(nav_root).find do |path|
+        path.end_with?("clause-s1.html")
+      end
+      html = File.read(File.join(nav_root, clause_page))
+      expect(html).to include("Schema 1 body.")
+      expect(html).to include("Schema clauses")
     end
 
     it "renders clause pages from a carried model without the presentation XML" do
@@ -702,34 +733,67 @@ RSpec.describe "collection site fragment payload pages" do
         .to eq(bundle["routes"].map { |route| route["path"].delete_prefix("/") }.sort)
     end
 
-    it "renders one reinflate shard slice of the static site and the slices union to the full site" do
-      leaves = [[41, xml_41], [42, xml_42]].map do |number, xml|
+    it "writes four disjoint reinflate slices whose union is the full static site" do
+      numbers = %w[41 42 43 44]
+      slice_graph = build_graph(
+        parts: numbers.map { |number| part_record(number) },
+        documents: numbers.map do |number|
+          document_model(
+            id: "parts/iso-10303-#{number}/part",
+            source_id: "part-#{number}/document",
+            relative_path: "part-#{number}.adoc",
+            document: document_element(
+              title: "Part #{number}", docnumber: "demo-#{number}",
+              sections: [section_element(id: "s1", title: "Schema #{number}",
+                                         level: 1)],
+            ),
+          )
+        end,
+      )
+      leaves = numbers.map do |number|
+        xml = part_xml(number: number, cited: number == "41" ? "42" : "41")
         compiled_leaf(source_id: "part-#{number}/document", xml_path: xml,
                       model: parsed_presentation(xml))
       end
       full = run_site(output: "site_static", configuration: configuration,
-                      graph: graph, children: leaves)
+                      graph: slice_graph, children: leaves)
       routes = full.emission["routes"]
-      page41 = routes.find { |route| route["entry_ids"].include?("part-41-en-clause-s1") }["file_path"]
-      page42 = routes.find { |route| route["entry_ids"].include?("part-42-en-clause-s1") }["file_path"]
+      page = lambda do |number|
+        routes.find do |route|
+          route["entry_ids"].include?("part-#{number}-en-clause-s1")
+        end["file_path"]
+      end
       full_files = static_page_files(full.path)
-      expect(File.file?(File.join(full.path, "assets/site.css"))).to be(true)
       FileUtils.rm_rf(File.join(dir, "build", "targets", "site"))
 
-      shard0 = run_site(output: "site_static", configuration: configuration,
-                        graph: graph, children: leaves, slice: [0, 2])
-      root = shard0.path
-      expect(File.file?(File.join(root, page41))).to be(true)
-      expect(File.file?(File.join(root, page42))).to be(false)
-      expect(File.file?(File.join(root, "assets/site.css"))).to be(true)
-      expect(File.read(File.join(root, page41))).to include("Part 42")
+      root = File.join(dir, "build", "targets", "site", "_site-static")
+      shard_pages = []
+      manifests = []
+      previous = []
+      numbers.each_with_index do |number, index|
+        returned = run_site(
+          output: "site_static", configuration: configuration,
+          graph: slice_graph, children: leaves,
+          slice: { "index" => index, "total" => numbers.size,
+                   "members" => ["part-#{number}"] },
+        )
+        now = static_page_files(returned.path)
+        written = now - previous
+        shard_pages << written
+        expect(written).to include(page.call(number))
+        expect(previous).not_to include(page.call(number))
+        numbers.each do |other|
+          next if other == number
+          next if shard_pages.flatten.include?(page.call(other))
 
-      shard1 = run_site(output: "site_static", configuration: configuration,
-                        graph: graph, children: leaves, slice: [1, 2])
-      expect(shard1.path).to eq(root)
-      expect(File.file?(File.join(root, page42))).to be(true)
-      expect(File.file?(File.join(root, page41))).to be(true)
-      expect(static_page_files(root)).to eq(full_files)
+          expect(now).not_to include(page.call(other))
+        end
+        manifests << File.binread(File.join(root, "asset-manifest.json"))
+        previous = now
+      end
+      expect(shard_pages.combination(2).all? { |a, b| (a & b).empty? }).to be(true)
+      expect(shard_pages.flatten.sort).to eq(full_files)
+      expect(manifests.uniq.size).to eq(1)
     end
 
     it "keys a sliced build apart from the full build and rejects slicing the SPA output" do
@@ -739,9 +803,10 @@ RSpec.describe "collection site fragment payload pages" do
       sliced_workspace = NextGraph::GraphWorkspace.new(
         sample: dir, source_root: dir, out_root: dir
       )
-      sliced_workspace.reinflate_slice = [0, 2]
+      slice = { "index" => 0, "total" => 2, "members" => ["part-41"] }
+      sliced_workspace.reinflate_slice = slice
       expect(NextGraph::MetanormaCollectionSite.cache_variant(full_workspace)).to be_nil
-      expect(NextGraph::MetanormaCollectionSite.cache_variant(sliced_workspace)).to eq([0, 2])
+      expect(NextGraph::MetanormaCollectionSite.cache_variant(sliced_workspace)).to eq(slice)
 
       leaves = [[41, xml_41], [42, xml_42]].map do |number, xml|
         compiled_leaf(source_id: "part-#{number}/document", xml_path: xml,
@@ -749,7 +814,7 @@ RSpec.describe "collection site fragment payload pages" do
       end
       expect do
         run_site(output: "site_spa", configuration: configuration, graph: graph,
-                 children: leaves, slice: [0, 2])
+                 children: leaves, slice: slice)
       end.to raise_error(NextGraph::GraphActionError, /site-static outputs only/)
     end
   end

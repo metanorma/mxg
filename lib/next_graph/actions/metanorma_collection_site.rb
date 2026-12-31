@@ -41,11 +41,13 @@ module NextGraph
       nav = process.args["nav"]
       builder_options = { payloads: payloads, payload_roots: roots }
       serializer_options = {}
+      slice_option = nil
       unless slice.nil?
-        builder_options[:slice_payloads] = keys
-        serializer_options[:slice] = {
-          index: slice[0], total: slice[1], payload_keys: keys,
+        slice_option = {
+          index: slice["index"], total: slice["total"], payload_keys: keys,
         }
+        builder_options[:slice_payloads] = keys
+        serializer_options[:slice] = slice_option
       end
       result = pipeline(inputs.fetch("graph"), configuration,
                         builder_options: builder_options,
@@ -55,6 +57,7 @@ module NextGraph
       report_unresolved_links(result)
       model = result.model(name)
       warn_unresolved_links!(result, model)
+      report_omitted_fragments(result, model)
       failures = failing_diagnostics(result)
       unless failures.empty?
         raise GraphActionError, "metanorma.collection-site #{name.inspect} failed: " \
@@ -79,18 +82,17 @@ module NextGraph
       end
       # the pipeline emits and writes a valid model itself; a model whose
       # only errors were downgraded unresolved-link warnings (or a model
-      # carrying the nav overlay) is emitted here through the output's
-      # artifact kind
+      # carrying the nav overlay) is written here through the output's
+      # artifact kind — the static site streams file by file to +root+
       if nav || result.emit_result(name).nil?
         model or
           raise GraphActionError, "metanorma.collection-site: no site model for #{name.inspect}"
-        emitted = site_serializer_emit(model, configuration, name, roots)
+        emitted = site_serializer_write(model, configuration, name, roots, root,
+                                        slice: slice_option)
         unless emitted.valid?
           raise GraphActionError, "metanorma.collection-site #{name.inspect} failed: " \
                                   "#{emitted.errors.map(&:message).join('; ')}"
         end
-
-        Metanorma::Document::SiteModel::FileWriter.write(emitted.files, root)
       end
 
       unless File.directory?(root)
@@ -111,19 +113,24 @@ module NextGraph
 
     private
 
-    # The payload keys this reinflate shard owns: every total-th leaf
-    # payload from the slice index, in collection leaf order (the same
-    # positional split the staged reinflate selection uses).
+    # The payload keys this reinflate shard owns: the leaf payloads of the
+    # slice's members (a member id prefixes its leaf payload refs, e.g.
+    # member iso-10303-41 owns iso-10303-41/document). The members come from
+    # StagedBuild's balanced-bin slice selection.
     def slice_payload_keys(slice)
       return nil if slice.nil?
 
-      index, total = slice
-      leaf_children.each_with_index.filter_map do |child, position|
-        next unless (position % total) == index
-
+      members = Array(slice["members"]).map(&:to_s)
+      leaf_children.filter_map do |child|
         ref = child.attributes["source_id"].to_s
-        ref unless ref.empty?
+        next if ref.empty?
+
+        ref if members.any? { |member| member_matches?(member, ref) }
       end
+    end
+
+    def member_matches?(member, ref)
+      !member.empty? && (ref == member || ref.start_with?("#{member}/"))
     end
   end
 end

@@ -11,7 +11,7 @@ module NextGraph
 
     def initialize(name:, output_model:, description: nil, model_kind: nil,
                    profile_kind: nil, serializer_name: nil, action_name: nil,
-                   serializer: nil)
+                   serializer: nil, streaming: false)
       @name = name.to_s
       @output_model = output_model.to_s
       @description = description
@@ -20,6 +20,14 @@ module NextGraph
       @serializer_name = serializer_name
       @action_name = action_name
       @serializer = serializer
+      @streaming = streaming == true
+    end
+
+    # whether the serializer streams its output straight to the destination
+    # (the static site writes each route file to disk instead of
+    # materializing the whole emitted file set in memory)
+    def streaming?
+      @streaming == true
     end
 
     # the serializer object for an OutputModel (the registered factory, or
@@ -42,6 +50,17 @@ module NextGraph
         raise GraphActionError,
               "artifact kind #{@name.inspect} has no registered serializer"
       serializer.emit
+    end
+
+    # write the OutputModel straight to +destination+ through the
+    # serializer's streaming write: no whole-site file set in memory,
+    # returns the serializer's EmitResult (metadata, diagnostics, paths)
+    def stream_write(model, destination, asset_files: {}, **options)
+      serializer = build_serializer(model, asset_files: asset_files,
+                                    **options) or
+        raise GraphActionError,
+              "artifact kind #{@name.inspect} has no registered serializer"
+      serializer.write(destination)
     end
 
     # does this artifact kind cover a graph model kind
@@ -106,6 +125,7 @@ module NextGraph
             serializer_name: "Metanorma::Document::SiteModel::StaticSerializer",
             action_name: "NextGraph::MetanormaCollectionSite",
             description: "The static site: one self-contained HTML page per route",
+            streaming: true,
           ),
           "pdf" => ArtifactKind.new(
             name: "pdf",

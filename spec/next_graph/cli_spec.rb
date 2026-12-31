@@ -236,6 +236,112 @@ RSpec.describe NextGraph::CLI do
     end
   end
 
+  describe "the build command --target options" do
+    def two_target_config(dir)
+      write(dir, "input.yml", <<~YAML)
+        schema_version: "1"
+        id: targets-demo
+        data_sources:
+          - {id: data-a, file: a.yaml, kind: file:yaml}
+          - {id: data-b, file: b.yaml, kind: file:yaml}
+      YAML
+      write(dir, "processes.yml", <<~YAML)
+        schema_version: "1"
+        id: targets-demo-processes
+        models:
+          - {id: out-a, kind: file:metanorma+adoc}
+          - {id: out-b, kind: file:metanorma+adoc}
+        processes:
+          - id: render-a
+            processor: datastruct
+            method: data2text
+            input:
+              data: data-a
+            output: out-a
+          - id: render-b
+            processor: datastruct
+            method: data2text
+            input:
+              data: data-b
+            output: out-b
+      YAML
+      write(dir, "output.yml", <<~YAML)
+        schema_version: "1"
+        id: targets-demo-output
+        outputs:
+          - id: out-a
+            processor: files
+            method: write
+            input:
+              model: out-a
+            args:
+              destination: out-a
+          - id: out-b
+            processor: files
+            method: write
+            input:
+              model: out-b
+            args:
+              destination: out-b
+      YAML
+      write(dir, "a.yaml", "title: A\n")
+      write(dir, "b.yaml", "title: B\n")
+      File.join(dir, "input.yml")
+    end
+
+    it "accumulates repeated --target flags" do
+      Dir.mktmpdir("mxg-cli") do |dir|
+        input = two_target_config(dir)
+
+        output, error = run_cli("build", input, "--target", "out-a",
+                                "--target", "out-b", "--check")
+
+        expect(error).to be_nil
+        expect(output).to include("plan: out-a -> out-b")
+      end
+    end
+
+    it "splits a comma-separated --target value" do
+      Dir.mktmpdir("mxg-cli") do |dir|
+        input = two_target_config(dir)
+
+        output, error = run_cli("build", input, "--target", "out-a,out-b",
+                                "--check")
+
+        expect(error).to be_nil
+        expect(output).to include("plan: out-a -> out-b")
+      end
+    end
+
+    it "keeps a single --target narrow" do
+      Dir.mktmpdir("mxg-cli") do |dir|
+        input = two_target_config(dir)
+
+        output, error = run_cli("build", input, "--target", "out-a", "--check")
+
+        expect(error).to be_nil
+        expect(output).to include("plan: out-a\n")
+      end
+    end
+
+    it "parses --staged-reinflate-shard on the build command" do
+      Dir.mktmpdir("mxg-cli") do |dir|
+        input = two_target_config(dir)
+
+        output, error = run_cli("build", input, "--staged",
+                                "--staged-reinflate-shard", "0/2", "--check")
+
+        expect(error).to be_nil
+        expect(output).to include("validate: ok")
+
+        _out, invalid = run_cli("build", input, "--staged",
+                                "--staged-reinflate-shard", "2/2", "--check")
+        expect(invalid).to be_a(NextGraph::GraphConfigError)
+        expect(invalid.message).to include("INDEX/TOTAL")
+      end
+    end
+  end
+
   describe "GraphDiagnostic and GraphError origins" do
     it "formats an error with its position and keeps the detail" do
       origin = NextGraph::GraphOrigin.new(path: "/x/processes.yml", line: 12)

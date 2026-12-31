@@ -53,14 +53,14 @@ module NextGraph
     desc "execute CONFIG...", "Validate, resolve and build the config(s)", hide: true
     option :out_root, type: :string,
                       desc: "output root directory (default: the config directory)"
-    option :target, type: :array,
+    option :target, type: :array, repeatable: true,
                     desc: "targets to build: artifact id or target name (default: all artifacts)"
     option :check, type: :boolean,
                    desc: "validate and print the plan, then stop"
     def execute(*configs)
       Build.new(expand_paths(configs),
                 out_root: options[:out_root],
-                targets: options[:target]).run(check_only: options[:check])
+                targets: target_list).run(check_only: options[:check])
     end
 
     desc "validate CONFIG...", "Type-check the composed configuration and report diagnostics"
@@ -114,7 +114,7 @@ module NextGraph
     desc "plan CONFIG...", "Resolve the plan without executing it"
     option :json, type: :boolean,
                   desc: "output the plan as a machine-readable JSON document"
-    option :target, type: :array,
+    option :target, type: :array, repeatable: true,
                     desc: "targets to plan: artifact id or target name (default: all artifacts)"
     def plan(*configs)
       config_paths = expand_paths(configs)
@@ -126,14 +126,14 @@ module NextGraph
       end
 
       begin
-        dag = resolver.dag(options[:target])
+        dag = resolver.dag(target_list)
       rescue GraphError => e
         report_failure(config_paths, [GraphDiagnostic.from_error(e)],
                        json: options[:json], error: e)
       end
 
       plan = GraphPlan.new(resolver: resolver, dag: dag,
-                           config_paths: config_paths, targets: options[:target])
+                           config_paths: config_paths, targets: target_list)
       if options[:json]
         puts plan.render_json(diagnostics: diagnostics)
       else
@@ -145,7 +145,7 @@ module NextGraph
     desc "build CONFIG...", "Build the requested targets and write the artifacts"
     option :out_root, type: :string,
                       desc: "output root directory (default: the config directory)"
-    option :target, type: :array,
+    option :target, type: :array, repeatable: true,
                     desc: "targets to build: artifact id or target name (default: all artifacts)"
     option :check, type: :boolean,
                    desc: "validate and print the plan, then stop"
@@ -179,7 +179,7 @@ module NextGraph
       paths = expand_paths(configs)
       format = report_format(options[:format])
       build = Build.new(
-        paths, out_root: options[:out_root], targets: options[:target],
+        paths, out_root: options[:out_root], targets: target_list,
         cache: options[:cache], strict: options[:strict] ? true : nil,
         lock: options[:lock], parity: options[:parity],
         staged: staged_build,
@@ -212,7 +212,7 @@ module NextGraph
          "Incrementally rebuild changed inputs and write the diagnostic overlay (--watch polls and reloads)"
     option :out_root, type: :string,
                       desc: "output root directory (default: the config directory)"
-    option :target, type: :array,
+    option :target, type: :array, repeatable: true,
                     desc: "targets to build: artifact id or target name (default: all artifacts)"
     option :cache, type: :boolean, default: true,
                    desc: "use the content-addressed target cache (--no-cache runs clean)"
@@ -231,7 +231,7 @@ module NextGraph
     def preview(*configs)
       paths = expand_paths(configs)
       preview = GraphPreview.new(
-        paths, out_root: options[:out_root], targets: options[:target],
+        paths, out_root: options[:out_root], targets: target_list,
         cache: options[:cache], budget: options[:budget],
         options: preview_options,
       )
@@ -551,6 +551,13 @@ module NextGraph
 
         raise GraphConfigError,
               "unknown diagnostics format #{value.inspect} (choose from #{REPORT_FORMATS.join(', ')})"
+      end
+
+      # the requested target names: repeated --target flags accumulate and
+      # a comma-separated value splits (--target a,b is --target a --target b)
+      def target_list
+        Array(options[:target]).flatten.flat_map { |value| value.to_s.split(",") }
+                               .map(&:strip).reject(&:empty?)
       end
 
       # the staged build selection (metanorma/mxg#70): nil unless --staged

@@ -168,6 +168,32 @@ RSpec.describe NextGraph::StagedBuild do
     end
   end
 
+  describe "#reinflate_slice" do
+    it "partitions the members across the reinflate slices (balanced bins, disjoint and complete)" do
+      rows = members("a" => 500, "b" => 20, "c" => 20, "d" => 20, "e" => 5,
+                     "f" => 5)
+      slices = (0...4).map do |index|
+        described_class.new(reinflate_shard: "#{index}/4")
+                       .balanced_bins(rows, 4)[index].map(&:id)
+      end
+      expect(slices.flatten.sort).to eq(rows.map(&:id).sort)
+      expect(slices.flatten.uniq.size).to eq(rows.size)
+      expect(slices.combination(2).all? { |a, b| (a & b).empty? }).to be(true)
+    end
+
+    it "selects the reinflate slice from the balanced bins of the staged members" do
+      resolver, workspace, config, dag = context_for
+      staged = described_class.new(reinflate_shard: "1/2")
+      stage(staged, resolver, workspace, config, dag)
+      slice = staged.reinflate_slice
+      expect(slice["index"]).to eq(1)
+      expect(slice["total"]).to eq(2)
+      rows = staged.members(resolver, workspace, dag)
+      expect(slice["members"]).to eq(staged.balanced_bins(rows, 2)[1].map(&:id))
+      expect(slice["members"]).to eq(["m2"])
+    end
+  end
+
   describe "#members" do
     it "discovers the expansion members in collection order with source weights" do
       resolver, workspace, _config, dag = context_for

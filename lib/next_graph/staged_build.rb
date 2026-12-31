@@ -66,6 +66,20 @@ module NextGraph
       !@shard.nil? || !@isolate.nil?
     end
 
+    # The reinflate slice of this build (#70): when --staged-reinflate-shard
+    # INDEX/TOTAL is given, the slice identity and the member ids of
+    # balanced_bins(members, total)[index] — the same deterministic LPT bin
+    # selection the staged shards use, so disjoint slices union to the whole
+    # collection whatever the member order. nil for a full reinflate.
+    def reinflate_slice
+      return nil if @reinflate_shard.nil?
+
+      index, total = @reinflate_shard
+      slice = @members ? balanced_bins(@members, total)[index] : []
+      { "index" => index, "total" => total,
+        "members" => slice.map(&:id) }
+    end
+
     # Stage the selected members into the shared cache: warm members are
     # skipped, cold members render in child processes (batched over the
     # worker pool). Returns the staged Member rows.
@@ -79,6 +93,7 @@ module NextGraph
           code: "mxg:staged/no-members",
         )
       end
+      @members = all
 
       selected = selection(all)
       cache = GraphCache.new(workspace.cache_dir, enabled: cache_enabled)
@@ -464,7 +479,9 @@ module NextGraph
                                        out_root: batch.fetch("out_root"))
         cache = GraphCache.new(workspace.cache_dir,
                                enabled: batch.fetch("cache", true))
-        GraphExecutor.new(resolver, workspace, cache: cache)
+        # the worker only reads executor.steps after the run: last-consumer
+        # eviction keeps the child's peak bounded to the live member
+        GraphExecutor.new(resolver, workspace, cache: cache, retain: :live)
       end
     end
   end
