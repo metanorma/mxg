@@ -253,7 +253,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-itu.git
-  revision: 45e74b14c96afa7e6278cfc6479097c349e5572a
+  revision: f3775cf9238568d307547bf443693d250c30191b
   branch: feat/mxg-stack
   specs:
     metanorma-itu (2.9.24)
@@ -335,7 +335,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ogc.git
-  revision: 875cfac484f29546846f3b79f93d7a10bcdc43f2
+  revision: 170f39d904f39fa24007165693affda5d9941ade
   branch: feat/mxg-stack
   specs:
     metanorma-ogc (2.10.15)
@@ -487,7 +487,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: 82e71327868a5d753bd29f1bf029994e941d8731
+  revision: e52ba9a98494df80b6264a0f5755c6d9e7414f7d
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
