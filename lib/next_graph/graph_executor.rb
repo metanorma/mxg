@@ -18,17 +18,30 @@ module NextGraph
   class GraphExecutor
     attr_reader :resolver, :workspace, :store, :artifacts, :steps,
                 :output_models, :cache, :cache_hits, :cache_misses,
-                :cache_built, :cache_uncacheable, :cache_invalid, :node_keys
+                :cache_built, :cache_uncacheable, :cache_invalid, :node_keys,
+                :retain, :remaining_consumers
 
-    def initialize(resolver, workspace, cache: nil)
+    # retain: :all keeps every produced model in the store until the
+    # executor is discarded; retain: :live evicts a model as soon as its
+    # last consumer (a DAG node input or an artifact output input) has
+    # consumed it (last-consumer eviction, Phase 1 of the memory design)
+    def initialize(resolver, workspace, cache: nil, retain: :all)
+      policy = (retain || :all).to_sym
+      unless %i[all live].include?(policy)
+        raise ArgumentError,
+              "unknown retain policy #{retain.inspect} (expected :all or :live)"
+      end
+
       @resolver = resolver
       @workspace = workspace
       @cache = cache
+      @retain = policy
       @store = GraphStore.new
       @steps = []
       @artifacts = []
       @output_models = []
       @node_keys = {}
+      @remaining_consumers = {}
       @cache_hits = 0
       @cache_misses = 0
       @cache_built = 0
@@ -37,6 +50,7 @@ module NextGraph
     end
 
     def run(dag)
+      prepare_consumers(dag)
       compute_keys(dag)
       dag.each { |node| build(node) }
     end
@@ -60,6 +74,7 @@ module NextGraph
           output: output, duration_ms: GraphMetrics.ms_since(started),
         )
         @artifacts << artifact
+        consume_refs(output.required_targets)
         puts "artifact #{output.id}: #{model.path}"
       end
       @artifacts
@@ -199,12 +214,62 @@ module NextGraph
       started = GraphMetrics.now
       if node.process
         build_process_node(node, started)
+        consume_refs(node.process.required_targets)
       else
         build_source_node(node, started)
       end
     rescue StandardError => e
       record_failed_step(node, started, e)
       raise
+    end
+
+    # --- last-consumer eviction ------------------------------------------
+
+    def live_retention?
+      retain == :live
+    end
+
+    # precompute how many consumers reference each target: every DAG node's
+    # input ports plus every artifact output's input ports (consumed in
+    # write_artifacts)
+    def prepare_consumers(dag)
+      @remaining_consumers = {}
+      return unless live_retention?
+
+      dag.each do |node|
+        process = node.process
+        next unless process
+
+        count_refs(process.required_targets)
+      end
+      @resolver.outputs.each { |output| count_refs(output.required_targets) }
+    end
+
+    def count_refs(refs)
+      refs.each do |ref|
+        name = ref.to_s
+        @remaining_consumers[name] = @remaining_consumers.fetch(name, 0) + 1
+      end
+    end
+
+    # decrement the consumer counts of a consumed node's inputs and evict
+    # any model whose remaining count reaches zero
+    def consume_refs(refs)
+      return unless live_retention?
+
+      refs.each do |ref|
+        name = ref.to_s
+        remaining = @remaining_consumers[name]
+        next if remaining.nil?
+
+        remaining -= 1
+        if remaining <= 0
+          @remaining_consumers.delete(name)
+          @store.delete(name)
+        else
+          @remaining_consumers[name] = remaining
+        end
+      end
     end
 
     def build_process_node(node, started)

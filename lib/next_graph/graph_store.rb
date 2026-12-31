@@ -29,6 +29,20 @@ module NextGraph
       self[id] or raise KeyError, "target not built: #{id.inspect}"
     end
 
+    # remove one target model from the store (last-consumer eviction);
+    # returns the removed model or nil when the target is not stored
+    def delete(id)
+      model = self[id]
+      return nil if model.nil?
+
+      kept = []
+      @models.each { |item| kept << item unless item.equal?(model) }
+      @models = GraphCollection.new
+      kept.each { |item| @models << item }
+      model
+    end
+    alias remove delete
+
     def each(&block)
       @models.each(&block)
     end
