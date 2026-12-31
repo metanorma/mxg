@@ -13,6 +13,12 @@ module NextGraph
   class MetanormaCompileDocuments < GraphProcessAction
     method_name "compile-documents"
 
+    # the compile front end is part of the action's cache identity so
+    # model-frontend outputs never alias legacy Asciidoctor outputs
+    def self.cache_variant(workspace)
+      workspace&.build_options&.frontend_name
+    end
+
     # a cached compile output drops the parsed presentation models carried
     # on its children: downstream site/PDF steps reload them from the
     # presentation XML beside each compiled leaf
@@ -342,6 +348,7 @@ module NextGraph
       extensions ||= child ? compile_extensions(child) : workspace.compile_extensions
       options = {
         extension_keys: extensions,
+        frontend: workspace.build_options.frontend_name,
         output_dir: out_dir,
         base_dir: base_dir,
         novalid: !process.args.fetch("validate") ||
@@ -363,6 +370,7 @@ module NextGraph
                    extensions = compile_extensions(child))
       config = GraphCanonical.json(
         "extensions" => extensions.map(&:to_s),
+        "frontend" => workspace.build_options.frontend_name,
         "validate" => process.args.fetch("validate"),
         "base_dir" => base_dir,
         "no_valid" => workspace.build_options.no_valid?,

@@ -15,6 +15,7 @@ module NextGraph
     DEFAULT_COMPILE_EXTENSIONS = %i[html xml].freeze
 
     attribute :compile, :boolean, default: true
+    attribute :frontend, :string, default: "model"
     attribute :ext, :string
     attribute :schemas_all_path, :string
     attribute :no_valid, :boolean, default: false
@@ -28,6 +29,7 @@ module NextGraph
 
     key_value do
       map "compile", to: :compile
+      map "frontend", to: :frontend
       map "ext", to: :ext
       map "schemas_all_path", to: :schemas_all_path
       map "no_valid", to: :no_valid
@@ -42,6 +44,13 @@ module NextGraph
 
     def compile?
       compile != false
+    end
+
+    # the Metanorma compile front end (ceradoc model front end by default;
+    # "legacy" selects the retired Asciidoctor path)
+    def frontend_name
+      value = frontend.to_s.strip
+      value.empty? ? "model" : value
     end
 
     def no_valid?
