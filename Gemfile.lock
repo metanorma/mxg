@@ -424,12 +424,11 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: fe720f0102ecd95352821f1326057e0f4112d3f3
+  revision: f7338f3ddc2cbb1020486243cfca352b668cff2e
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
       addressable (~> 2.8)
-      asciidoctor (~> 2.0.0)
       base64
       bigdecimal
       ceradoc (~> 3.0.20)
