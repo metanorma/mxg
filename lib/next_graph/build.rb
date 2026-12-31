@@ -125,13 +125,16 @@ module NextGraph
         @workspace.reinflate_slice = @staged.reinflate_slice
       end
       run_resolved(dag)
-      link_records(started)
-      evaluate_projections(started)
       # a reinflate shard writes only its slice of the site into a shared
-      # destination over the shared warm store: it reports into its own
-      # per-shard report and leaves the shared post-run writers (lineage,
-      # emission/projection sidecars, parity, lock, stale-output GC) alone so
-      # parallel shards never race on them (#70)
+      # destination over the shared warm store: its report carries the
+      # slice's step diagnostics and leaves the shared post-run readers
+      # (the whole-graph link join, projection evaluation, lineage,
+      # emission/projection sidecars, parity, lock, stale-output GC) to
+      # the full build, so parallel shards never race on them (#70)
+      unless reinflate_slice
+        link_records(started)
+        evaluate_projections(started)
+      end
       if reinflate_slice
         write_artifacts(started)
         finish(started)
@@ -188,8 +191,15 @@ module NextGraph
     # needed (leaf/requested targets, output-referenced targets until
     # write_artifacts, and the retained collection graphs projections and
     # lineage read after the run); a per-model history and the link-phase
-    # structural snapshots let the post-run readers see evicted models
+    # structural snapshots let the post-run readers see evicted models.
+    # A reinflate shard writes one slice of the site and skips the shared
+    # post-run readers (lineage, sidecars, projections), so it runs the
+    # plain last-consumer executor without recording either.
     def executor_for(cache)
+      if reinflate_slice
+        return GraphExecutor.new(@resolver, @workspace, cache: cache,
+                                 retain: :live)
+      end
       return GraphExecutor.new(@resolver, @workspace, cache: cache,
                                retain: @retain) unless @retain == :live
 
