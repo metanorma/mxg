@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "json"
 require "fileutils"
 require "lutaml/model"
@@ -27,6 +28,13 @@ module NextGraph
   # keys stay on disk and are ignored.
   class GraphCache
     SCHEMA_VERSION = "2"
+    # The compact cache index (#36): one file mapping every entry's cache
+    # key to its target, kind, entry file and digest. It is flushed once per
+    # run (flush_index) after all writes, and loaded once instead of
+    # scanning/decoding every entry JSON; read_meta answers cache-hit
+    # metadata lookups without parsing the entry payload.
+    INDEX_FILE = "index.cache"
+    INDEX_SCHEMA_VERSION = "1"
 
     class InvalidEntry < StandardError; end
     private_constant :InvalidEntry
@@ -37,6 +45,8 @@ module NextGraph
       @dir = dir
       @enabled = enabled
       @invalid_reads = 0
+      @index_entries = nil
+      @index_dirty = false
     end
 
     def enabled?
@@ -47,6 +57,54 @@ module NextGraph
       File.join(@dir, "#{key}.json")
     end
 
+    def index_path
+      File.join(@dir, INDEX_FILE)
+    end
+
+    # the compact index entries (key => {target, kind, file, digest})
+    def index_entries
+      @index_entries ||= load_index_entries
+    end
+
+    # the index metadata of one cache entry without decoding the entry
+    # JSON: nil when disabled, unindexed or its entry file is gone
+    def read_meta(key)
+      return nil unless enabled?
+
+      meta = index_entries[key.to_s]
+      return nil unless meta.is_a?(Hash)
+      return nil unless meta["file"] == "#{key}.json"
+      return nil unless File.file?(entry_path(key))
+
+      meta
+    end
+
+    # whether the compact index has a usable entry for key (optionally of
+    # the given model kind) without reading the entry JSON
+    def cached?(key, kind: nil)
+      meta = read_meta(key)
+      return false if meta.nil?
+
+      kind.nil? || meta["kind"].to_s == kind.to_s
+    end
+
+    # write the compact index once (after the build's cache writes); no-op
+    # when nothing was written since the index was loaded
+    def flush_index
+      return false unless enabled? && @index_dirty
+
+      FileUtils.mkdir_p(@dir)
+      payload = {
+        "schema_version" => INDEX_SCHEMA_VERSION,
+        "entries" => GraphCanonical.sorted(index_entries),
+      }
+      write_atomic(index_path, JSON.pretty_generate(payload))
+      @index_dirty = false
+      true
+    rescue SystemCallError
+      false
+    end
+
     # read one cache entry; nil when absent, disabled, malformed, stale
     # (different schema/key) or when the model's files are gone
     def read(key)
@@ -55,7 +113,17 @@ module NextGraph
       path = entry_path(key)
       return nil unless File.file?(path)
 
-      data = parse_entry(path)
+      content = read_content(path)
+      return nil if content.nil?
+
+      meta = index_entries[key.to_s]
+      if meta.is_a?(Hash) && meta["digest"].to_s != "" &&
+         Digest::SHA256.hexdigest(content) != meta["digest"].to_s
+        @invalid_reads += 1
+        return nil
+      end
+
+      data = parse_content(content)
       unless valid_entry?(data, key)
         @invalid_reads += 1
         return nil
@@ -86,7 +154,15 @@ module NextGraph
         "kind" => model.kind,
         "model" => descriptor,
       }
-      write_atomic(entry_path(key), JSON.pretty_generate(payload))
+      content = JSON.pretty_generate(payload)
+      write_atomic(entry_path(key), content)
+      index_entries[key.to_s] = {
+        "target" => model.id,
+        "kind" => model.kind,
+        "file" => "#{key}.json",
+        "digest" => Digest::SHA256.hexdigest(content),
+      }
+      @index_dirty = true
       true
     rescue SystemCallError
       false
@@ -106,9 +182,33 @@ module NextGraph
         data = parse_entry(path)
         File.delete(path) if own_entry?(data)
       end
+      File.delete(index_path) if File.file?(index_path)
+      @index_entries = {}
+      @index_dirty = false
     end
 
     private
+
+    def load_index_entries
+      return {} unless File.file?(index_path)
+
+      data = JSON.parse(File.read(index_path))
+      return {} unless data.is_a?(Hash) &&
+                       data["schema_version"] == INDEX_SCHEMA_VERSION &&
+                       data["entries"].is_a?(Hash)
+
+      data["entries"].each_with_object({}) do |(key, meta), map|
+        map[key.to_s] = meta if meta.is_a?(Hash)
+      end
+    rescue JSON::ParserError, SystemCallError
+      {}
+    end
+
+    def read_content(path)
+      File.read(path)
+    rescue SystemCallError
+      nil
+    end
 
     def write_atomic(path, content)
       temp = "#{path}.tmp-#{Process.pid}-#{Thread.current.object_id}"
@@ -124,8 +224,14 @@ module NextGraph
     end
 
     def parse_entry(path)
-      JSON.parse(File.read(path))
-    rescue JSON::ParserError, SystemCallError
+      parse_content(File.read(path))
+    rescue SystemCallError
+      nil
+    end
+
+    def parse_content(content)
+      JSON.parse(content)
+    rescue JSON::ParserError
       nil
     end
 

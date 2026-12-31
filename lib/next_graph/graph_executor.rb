@@ -19,7 +19,8 @@ module NextGraph
     attr_reader :resolver, :workspace, :store, :artifacts, :steps,
                 :output_models, :cache, :cache_hits, :cache_misses,
                 :cache_built, :cache_uncacheable, :cache_invalid, :node_keys,
-                :retain, :remaining_consumers, :retain_targets
+                :retain, :remaining_consumers, :retain_targets,
+                :skipped_targets
 
     # retain: :all keeps every produced model in the store until the
     # executor is discarded; retain: :live evicts a model as soon as its
@@ -51,6 +52,8 @@ module NextGraph
       @output_models = []
       @node_keys = {}
       @remaining_consumers = {}
+      @skipped = {}
+      @skipped_targets = []
       @cache_hits = 0
       @cache_misses = 0
       @cache_built = 0
@@ -61,7 +64,19 @@ module NextGraph
     def run(dag)
       prepare_consumers(dag)
       compute_keys(dag)
-      dag.each { |node| build(node) }
+      @skipped = lazy_cache_skips(dag)
+      @skipped_targets = @skipped.keys.sort
+      begin
+        dag.each do |node|
+          if @skipped[node.id.to_s]
+            skip_cached_node(node)
+          else
+            build(node)
+          end
+        end
+      ensure
+        @cache&.flush_index
+      end
     end
 
     # run the output processes (files.write): the requested artifact ids,
@@ -287,6 +302,82 @@ module NextGraph
 
     def model_built(model)
       @on_build&.call(model)
+    end
+
+    # Lazy cache reads (#36): when a node's model is already cached and no
+    # output, requested leaf or cache-miss consumer needs it, its entry JSON
+    # is never decoded; only the compact cache index metadata is read. The
+    # DAG walk starts from the targets the run must produce (artifact output
+    # inputs and zero-consumer leaves) and stops descending at a cache hit
+    # (a cached node's inputs are not needed).
+    def lazy_cache_skips(dag)
+      return {} unless live_retention? && @cache&.enabled?
+
+      cache_hit = lambda do |node|
+        return false unless node.process
+
+        meta = @cache.read_meta(@node_keys[node.id])
+        return false unless meta
+        return false unless node.kind.nil? ||
+                            meta["kind"].to_s == node.kind.to_s
+
+        true
+      end
+
+      needed = {}
+      queue = []
+      add = lambda do |name|
+        name = name.to_s
+        return if needed[name]
+
+        needed[name] = true
+        queue << name
+      end
+      @resolver.outputs.each do |output|
+        output.required_targets.each { |ref| add.call(ref) }
+      end
+      @retain_targets.each_key { |name| add.call(name) }
+      consumed = {}
+      dag.each do |node|
+        next unless node.process
+
+        node.process.required_targets.each { |ref| consumed[ref.to_s] = true }
+      end
+      dag.each do |node|
+        name = node.id.to_s
+        add.call(name) unless consumed[name]
+      end
+      until queue.empty?
+        name = queue.shift
+        node = dag.node(name)
+        next if node.nil? || node.process.nil? || cache_hit.call(node)
+
+        node.process.required_targets.each { |ref| add.call(ref) }
+      end
+
+      skips = {}
+      dag.each do |node|
+        next unless node.process
+
+        name = node.id.to_s
+        next if needed[name]
+
+        skips[name] = true if cache_hit.call(node)
+      end
+      skips
+    end
+
+    # record a cache hit whose model no downstream node needs: no entry
+    # JSON decode, no store entry, just the cached step and the consumer
+    # count release
+    def skip_cached_node(node)
+      process = node.process
+      key = @node_keys[node.id]
+      @cache_hits += 1
+      consume_refs(process.required_targets)
+      record_step(node, GraphMetrics.now, status: "cached",
+                  cache_status: "hit", cache_key: key)
+      puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{node.kind} [cached]"
     end
 
     def build_process_node(node, started)

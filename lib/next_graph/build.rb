@@ -50,7 +50,7 @@ module NextGraph
       end
       @retain = policy
       @history = nil
-      @resolver = GraphResolver.new(@config_paths)
+      @resolver = GraphResolver.for(@config_paths)
       source_root = File.expand_path(@resolver.source_root || @sample, @sample)
       @workspace = GraphWorkspace.new(sample: @sample, source_root: source_root,
                                       out_root: @out_root)
