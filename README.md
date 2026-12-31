@@ -1197,15 +1197,23 @@ requested site target (the expansion's html port, mapped back to the
 configured member ids) render in child processes — one batch of members
 per process over a worker pool, each process exit handing its heap back to
 the OS — into the shared content-addressed cache, and the parent then
-reinflates the requested site targets over the warm cache. A member whose
-leaf target key already reads back a valid cache entry under the current
+reinflates the requested site targets over the warm cache. A member's
+staged unit groups its leaf targets: its document html target plus the
+schema-set leaf targets the collection graph/site consumes (the compiled
+schema documents and the plain schema sets, #91), so a schema set renders
+in its member's worker and the member stays one shard/slice unit. A member
+whose leaf target keys all read back valid cache entries under the current
 toolchain (the key carries the engine/catalogue digest and the source
 digests) is warm-skipped without spawning a child. `--staged-shard I/T`
 stages one LPT-balanced bin of the members (sorted heaviest source document
 first, dealt onto the lightest bin) and skips reinflation, so disjoint
 shards render concurrently into the shared cache; `--staged-shard-isolate
 SLUG` stages only the matching member for a run of its own, and
-`--staged-shard-exclude S1,S2` drops slugs from a shard's bin.
+`--staged-shard-exclude S1,S2` drops slugs from a shard's bin. A render
+shard or isolate leg writes its own `build/report-shard-I-of-T.json` /
+`build/report-isolate-SLUG.json` and `diagnostics-*.json` (recording its
+selection under `staged`) so parallel legs over one store never race on the
+canonical `build/report.json`.
 `--staged-reinflate-shard I/T` stages everything (warm skips) and reinflates
 only the I-th LPT-balanced bin of the members (`balanced_bins(members,
 total)[index]`, the same deterministic bin selection as the staged shards,
@@ -1214,13 +1222,20 @@ order): the collection-site action loads just the slice's leaf payloads,
 builds the site model for the slice (`slice_payloads`) and streams only the
 slice's routes and per-member assets plus the shard-identical global files
 into the destination (`serializer_options[:slice]`), so several reinflate
-jobs assemble one static site; the sliced step's cache key carries the
+jobs assemble one static site; a slice's payload keys match its member ids
+as a path segment of the leaf payload refs (the member's document and its
+`parts/<member>/schema-docs-adoc/<schema>` schema documents); the sliced
+step's cache key carries the
 slice (`cache_variant`) so a shard's output never aliases the full site; a
 shard writes its own `build/report-shard-I-of-T.json` (with the slice
 index/total/members under `slice`) and
 `build/collection/diagnostics-shard-I-of-T.json`, and leaves the shared
-lineage, emission/projection sidecars, parity, lock and stale-output GC
-alone so parallel shards never race on them. The static site is written
+post-run readers (the whole-graph link join, projection evaluation,
+lineage, emission/projection sidecars, parity, lock and stale-output GC)
+alone so parallel shards never race on them; its executor runs the plain
+last-consumer policy without the model-history capture (the per-output
+sha256/tree serialisation) the full build's post-run readers need. The
+static site is written
 through the artifact kind's streaming write (`Streaming: StaticSerializer`
 writes file by file to disk, including the site-static-with-nav path),
 never materializing the whole emitted file set in memory. Child step
