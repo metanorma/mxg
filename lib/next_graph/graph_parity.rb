@@ -18,6 +18,10 @@ module NextGraph
   class GraphParity
     COLLECTION_KINDS = %w[site-spa site-static pdf].freeze
 
+    # Layout strategies whose PDF emission is one route for the composed
+    # publication rather than the per-entry routes of its view.
+    ENVELOPE_LAYOUT_STRATEGIES = %w[single-publication grouped].freeze
+
     SKIP_LINK_SCHEMES = %w[http:// https:// mailto: tel: javascript: data:].freeze
 
     Emission = Struct.new(:output_id, :collection_output, :kind, :view,
@@ -291,8 +295,14 @@ module NextGraph
 
     # --- view parity -----------------------------------------------------
 
+    # An envelope PDF (single-publication / grouped layout) has one route
+    # for the composed edition, not the per-entry routes of the view: its
+    # entries are audited against the site entries by audit_pdf_coverage
+    # and its files by audit_pdf_outputs, so it is not route-compared with
+    # the site emissions that share the view.
     def audit_view_parity(emissions)
-      emissions.group_by(&:view).each do |view, group|
+      comparable = emissions.reject { |emission| envelope_emission?(emission) }
+      comparable.group_by(&:view).each do |view, group|
         next if view.to_s.empty? || group.size < 2
 
         baseline = group.first
@@ -301,6 +311,19 @@ module NextGraph
           compare_entries(view, baseline, other)
         end
       end
+    end
+
+    def envelope_emission?(emission)
+      return false unless emission.kind == "pdf"
+
+      ENVELOPE_LAYOUT_STRATEGIES.include?(layout_strategy(emission))
+    end
+
+    def layout_strategy(emission)
+      config = collection_configuration
+      layouts = Array(config && config[:data]["layouts"])
+      layout = layouts.find { |item| item["name"].to_s == emission.layout.to_s }
+      layout ? layout["strategy"].to_s : ""
     end
 
     def compare_routes(view, left, right)

@@ -218,9 +218,10 @@ RSpec.describe NextGraph::GraphParity do
     ))
   end
 
-  def write_emission(dir, output_id, output_name, view:, routes:, entries:)
+  def write_emission(dir, output_id, output_name, view:, routes:, entries:,
+                     layout: "routes")
     write(dir, "build/collection/emissions/#{output_id}.json", JSON.pretty_generate(
-      "output" => output_name, "view" => view, "layout" => "routes",
+      "output" => output_name, "view" => view, "layout" => layout,
       "routes" => routes, "entries" => entries,
     ))
   end
@@ -544,6 +545,35 @@ RSpec.describe NextGraph::GraphParity do
         item.code == "mxg:parity/invalid-pdf"
       end
       expect(invalid).not_to be_nil
+    end
+  end
+
+  it "does not route-compare a whole-publication PDF that shares the site view" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      write_emission(
+        dir, "pdf-out", "complete_edition", view: "site-pages",
+        layout: "pdf-layout",
+        routes: [{ "path" => "/demo.pdf", "file_path" => "demo.pdf",
+                   "title" => "Complete edition", "kind" => "pdf",
+                   "entry_ids" => %w[home doc-1] }],
+        entries: [
+          site_entry("home", "/demo.pdf", "publication", "Home"),
+          site_entry("doc-1", "/demo.pdf", "document", "Doc 1"),
+        ],
+      )
+      write(dir, "build/registry.json", JSON.pretty_generate(
+        "pdf-out" => { "destination" => "build/pdf", "files" => ["demo.pdf"] },
+      ))
+      write(dir, "build/pdf/demo.pdf", "%PDF-1.7\n")
+
+      codes = parity(dir, input).diagnostics.map(&:code)
+      expect(codes).not_to include(
+        "mxg:parity/renamed-route", "mxg:parity/missing-route",
+        "mxg:parity/renamed-entry", "mxg:parity/missing-entry",
+      )
     end
   end
 
