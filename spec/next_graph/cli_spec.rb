@@ -341,7 +341,7 @@ RSpec.describe NextGraph::CLI do
       end
     end
 
-    it "exposes no legacy frontend option on the build command" do
+    it "exposes no --frontend option on the build command" do
       options = NextGraph::CLI.commands["build"].options
       expect(options.key?("frontend") || options.key?(:frontend)).to be(false)
     end

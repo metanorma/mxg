@@ -6,8 +6,8 @@ module NextGraph
   class MetanormaHtml < GraphProcessAction
     method_name "html"
 
-    # the model front end is the compile identity: a legacy Asciidoctor
-    # cache entry (no variant) can never be reused for a model compile
+    # the model front end is the compile identity: a cache entry from
+    # another compile front end can never be reused for a model compile
     def self.cache_variant(_workspace)
       "model"
     end

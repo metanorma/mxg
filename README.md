@@ -757,8 +757,8 @@ view + layout + profile + destination (`site_spa`, `site_static`,
 
 **Compiling the leaves** (`metanorma.compile-documents`, `metanorma.html`).
 Both compile exclusively through the ceradoc model front end
-(`Metanorma::Compile` `frontend: "model"`): there is no legacy Asciidoctor
-front end. A source whose include tree stays inside the document directory
+(`Metanorma::Compile` `frontend: "model"`). A source whose include tree
+stays inside the document directory
 compiles as the original file — the model front end resolves those includes
 itself, as the production `SourceCompiler` does — so compile errors of the
 original are reported as such. Only a source whose include tree leaves the
