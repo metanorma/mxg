@@ -151,9 +151,10 @@ module NextGraph
     end
 
     # The payload keys this reinflate shard owns: the leaf payloads of the
-    # slice's members (a member id prefixes its leaf payload refs, e.g.
-    # member iso-10303-41 owns iso-10303-41/document). The members come from
-    # StagedBuild's balanced-bin slice selection.
+    # slice's members (a member id is a path segment of its leaf payload
+    # refs — member iso-10303-41 owns iso-10303-41/document and the
+    # parts/iso-10303-41/schema-docs-adoc/<schema> schema documents). The
+    # members come from StagedBuild's balanced-bin slice selection.
     def slice_payload_keys(slice)
       return nil if slice.nil?
 
@@ -167,7 +168,9 @@ module NextGraph
     end
 
     def member_matches?(member, ref)
-      !member.empty? && (ref == member || ref.start_with?("#{member}/"))
+      !member.empty? &&
+        (ref == member || ref.start_with?("#{member}/") ||
+          ref.split("/").include?(member))
     end
   end
 end

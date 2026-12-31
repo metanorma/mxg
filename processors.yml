@@ -164,6 +164,26 @@
           configuration:
             kind: [file:yaml]
             description: the rendering configuration (declares the collection and edition scope)
+          schema_sets:
+            kind: [metanorma:html-set@1, express:plain-schema-set@1]
+            optional: true
+            description: >
+              the schema sets consumed as collection graph nodes and
+              attachments (#91): the compiled schema documents
+              (metanorma:html-set@1) and the exported plain schema sets
+              (express:plain-schema-set@1)
+          schema_html:
+            kind: [metanorma:html-set@1]
+            optional: true
+            description: the compiled schema document sets (an alternative port to schema_sets)
+          schema_documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1]
+            optional: true
+            description: the schema document sets (an alternative port to schema_sets)
+          plain_schemas:
+            kind: [express:plain-schema-set@1]
+            optional: true
+            description: the exported plain schema sets (an alternative port to schema_sets)
         output:
           graph:
             kind: metanorma:collection-graph@1
@@ -186,6 +206,26 @@
           html:
             kind: [metanorma:html-set@1]
             description: the compiled HTML sets of the leaf documents (site payloads)
+          schema_sets:
+            kind: [metanorma:html-set@1, express:plain-schema-set@1]
+            optional: true
+            description: >
+              the schema sets consumed as collection graph nodes and
+              attachments (#91): the compiled schema documents
+              (metanorma:html-set@1) and the exported plain schema sets
+              (express:plain-schema-set@1)
+          schema_html:
+            kind: [metanorma:html-set@1]
+            optional: true
+            description: the compiled schema document sets (an alternative port to schema_sets)
+          schema_documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1]
+            optional: true
+            description: the schema document sets (an alternative port to schema_sets)
+          plain_schemas:
+            kind: [express:plain-schema-set@1]
+            optional: true
+            description: the exported plain schema sets (an alternative port to schema_sets)
         output:
           site:
             kind: [metanorma:site-spa@1, metanorma:site-static@1]

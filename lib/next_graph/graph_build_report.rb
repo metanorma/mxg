@@ -12,13 +12,14 @@ module NextGraph
   class GraphBuildReport
     attr_reader :config_paths, :strict, :status, :steps, :artifacts, :cache,
                 :diagnostic_report, :duration_ms, :memory_kb, :error,
-                :selection, :budget, :projections, :slice, :incremental
+                :selection, :budget, :projections, :slice, :incremental,
+                :staged
 
     def initialize(config_paths:, strict: false, status: "ok", steps: [],
                    artifacts: [], cache: {}, diagnostic_report: nil,
                    duration_ms: nil, memory_kb: nil, error: nil,
                    selection: nil, budget: nil, projections: [], slice: nil,
-                   incremental: nil)
+                   incremental: nil, staged: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @strict = strict == true
       @status = status
@@ -35,6 +36,7 @@ module NextGraph
       @projections = Array(projections)
       @slice = slice
       @incremental = incremental
+      @staged = staged
     end
 
     def report
@@ -59,6 +61,8 @@ module NextGraph
       }
       # a staged reinflate shard records its slice (index, total, members)
       data["slice"] = report_value(@slice) unless @slice.nil?
+      # a staged render shard or isolate leg records its selection
+      data["staged"] = report_value(@staged) unless @staged.nil?
       data
     end
 

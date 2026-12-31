@@ -39,11 +39,16 @@ module NextGraph
 
     WORKER_BOOT = 'require "next_graph"; NextGraph::StagedBuild::Worker.run'
 
-    # One collection member: the descriptor id, the leaf target whose
-    # render is the member's staged unit (the expansion's `html` output),
-    # and its source document size — the render-time proxy LPT bin packing
-    # weighs the shards by.
-    Member = Struct.new(:id, :target, :weight, keyword_init: true)
+    # One collection member: the descriptor id, the leaf targets whose
+    # renders are the member's staged unit (the expansion's `html` output
+    # first, then any schema-set leaf targets the collection graph or site
+    # consumes), and its source document size — the render-time proxy LPT
+    # bin packing weighs the shards by.
+    Member = Struct.new(:id, :target, :weight, :targets, keyword_init: true) do
+      def leaf_targets
+        Array(targets).empty? ? [target] : Array(targets)
+      end
+    end
 
     attr_reader :workers, :batch_size, :shard, :isolate, :exclude,
                 :reinflate_shard, :staged_steps
@@ -135,12 +140,16 @@ module NextGraph
 
     # The collection members of the requested DAG, in collection order: the
     # leaf targets of the collection-site (or collection-graph) step's html
-    # (or documents) port, mapped back to their expansion member id and
-    # weighed by the member's source document size.
+    # (or documents) port, plus the schema-set leaf targets (compiled schema
+    # documents and plain schema sets) it consumes, grouped back to their
+    # expansion member id and weighed by the member's source size.
     def members(resolver, workspace, dag)
-      leaf_targets(dag).map do |target|
+      grouped = leaf_targets(dag).each_with_object({}) do |target, map|
         id = member_id_for(resolver, target)
-        Member.new(id: id, target: target,
+        (map[id] ||= []) << target
+      end
+      grouped.map do |id, targets|
+        Member.new(id: id, target: targets.first, targets: targets,
                    weight: member_weight(resolver, workspace, id))
       end
     end
@@ -247,14 +256,30 @@ module NextGraph
 
     # the member leaf targets: the html port of the collection-site (or
     # collection-pdf) step, else the documents port of the collection-graph
-    # step
+    # step, then the schema-set leaf targets those steps consume (compiled
+    # schema documents, plain schema sets) — each member's staged unit
+    # renders its document and its schema sets together
     def leaf_targets(dag)
       process = dag.processes.find { |p| site_process?(p) } ||
                 dag.processes.find { |p| graph_process?(p) }
       return [] unless process
 
       port = site_process?(process) ? "html" : "documents"
-      Array(process.input[port]).map(&:to_s).reject(&:empty?)
+      targets = Array(process.input[port]).map(&:to_s).reject(&:empty?)
+      (targets + schema_set_targets(dag)).uniq
+    end
+
+    SCHEMA_SET_PORTS = %w[schema_sets schema_html schema_documents plain_schemas].freeze
+
+    # the schema-set leaf targets the collection graph/site steps read: the
+    # compiled schema documents (metanorma:html-set@1) and the plain schema
+    # sets (express:plain-schema-set@1)
+    def schema_set_targets(dag)
+      dag.processes.select { |p| site_process?(p) || graph_process?(p) }.flat_map do |process|
+        SCHEMA_SET_PORTS.flat_map do |port|
+          Array(process.input[port]).map(&:to_s)
+        end
+      end.reject(&:empty?).uniq
     end
 
     def site_process?(process)
@@ -283,14 +308,18 @@ module NextGraph
     end
 
     # the member's compiled source size proxies its render time; an absent
-    # or unreadable source weighs nothing and rides the collection order
+    # or unreadable source weighs nothing and rides the collection order.
+    # A schema-set member with no document source weighs its schema manifest.
     def member_weight(resolver, workspace, member_id)
-      input = resolver.input("#{member_id}/document")
-      return 0 unless input&.file
+      %w[document schemas].each do |source|
+        input = resolver.input("#{member_id}/#{source}")
+        next unless input&.file
 
-      path = workspace.resolve_data_path(input.file, input.base_dir,
-                                         input.config_dir)
-      File.size(path)
+        path = workspace.resolve_data_path(input.file, input.base_dir,
+                                           input.config_dir)
+        return File.size(path)
+      end
+      0
     rescue StandardError
       0
     end
@@ -303,17 +332,23 @@ module NextGraph
       GraphExecutor.new(resolver, workspace, cache: cache).keys(dag)
     end
 
-    # The warm-skip query: a member whose leaf target's key reads back a
+    # The warm-skip query: a member whose leaf target keys all read back a
     # valid cache entry of the target's kind is restored from the store;
-    # every other member renders. The key carries the engine/catalogue
-    # toolchain digest and the input digests, so a restored store from
-    # another toolchain or other sources cannot masquerade as warm.
+    # every other member renders (the cached leaves inside it are cache
+    # hits in the worker). The key carries the engine/catalogue toolchain
+    # digest and the input digests, so a restored store from another
+    # toolchain or other sources cannot masquerade as warm.
     def warm_skip(selected, resolver, workspace, cache, dag, dag_keys, out)
       selected.reject do |member|
-        key = member_key(member, resolver, workspace, cache, dag, dag_keys)
-        if warm?(member, cache, dag, key)
+        keys = member.leaf_targets.map do |target|
+          member_key(member, target, resolver, workspace, cache, dag, dag_keys)
+        end
+        if keys.none?(&:nil?) &&
+           member.leaf_targets.each_with_index.all? do |target, index|
+             warm?(target, cache, dag, keys[index])
+           end
           out.puts "[staged] #{member.id}: restored from store " \
-                   "(key #{key[0, 8]})"
+                   "(key #{keys.first[0, 8]})"
           true
         else
           out.puts "[staged] #{member.id}: rendering"
@@ -322,21 +357,21 @@ module NextGraph
       end
     end
 
-    def member_key(member, resolver, workspace, cache, dag, dag_keys)
-      return dag_keys[member.target] if dag_keys.key?(member.target)
+    def member_key(_member, target, resolver, workspace, cache, _dag, dag_keys)
+      return dag_keys[target] if dag_keys.key?(target)
 
       keys = GraphExecutor.new(resolver, workspace, cache: cache)
-                          .keys(resolver.dag([member.target]))
-      keys[member.target]
+                          .keys(resolver.dag([target]))
+      keys[target]
     end
 
-    def warm?(member, cache, dag, key)
+    def warm?(target, cache, dag, key)
       return false if key.nil?
 
       cached = cache.read(key)
       return false if cached.nil?
 
-      node = dag.node(member.target)
+      node = dag.node(target)
       return true if node.nil? || node.kind.nil?
 
       cached.kind.to_s == node.kind.to_s
@@ -376,7 +411,7 @@ module NextGraph
         File.write(path, JSON.pretty_generate(
           "config_paths" => config_paths,
           "out_root" => workspace.out_root,
-          "targets" => slice.map(&:target),
+          "targets" => slice.flat_map(&:leaf_targets),
           "cache" => cache_enabled,
         ))
         [path, result]

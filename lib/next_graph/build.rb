@@ -46,6 +46,7 @@ module NextGraph
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @staged = staged
       @staged_steps = []
+      @staged_members = nil
       @sample = File.dirname(@config_paths.first)
       @out_root = out_root ? File.expand_path(out_root) : @sample
       @targets = targets
@@ -163,28 +164,53 @@ module NextGraph
       @workspace.reinflate_slice
     end
 
-    # The build report path: a reinflate shard writes its own report
-    # (build/report-shard-I-of-T.json) so parallel shards over one store do
-    # not race on the canonical build/report.json
+    # The build report path: a staged leg that writes only part of the
+    # collection (a reinflate shard, a render shard, an isolate leg) writes
+    # its own report beside the canonical build/report.json so parallel
+    # legs over one store never race on it
     def report_path
-      slice = reinflate_slice
-      return @workspace.report_path if slice.nil?
+      suffix = report_suffix
+      return @workspace.report_path if suffix.nil?
 
-      File.join(
-        File.dirname(@workspace.report_path),
-        "report-shard-#{slice["index"]}-of-#{slice["total"]}.json",
-      )
+      File.join(File.dirname(@workspace.report_path), "report-#{suffix}.json")
     end
 
-    # build/collection/diagnostics.json — per shard beside the shard report
+    # build/collection/diagnostics.json — per leg beside the leg's report
     def diagnostics_artifact_path
-      slice = reinflate_slice
-      file = if slice
-               "diagnostics-shard-#{slice["index"]}-of-#{slice["total"]}.json"
-             else
-               "diagnostics.json"
-             end
+      suffix = report_suffix
+      file = suffix ? "diagnostics-#{suffix}.json" : "diagnostics.json"
       File.join(@workspace.work, "collection", file)
+    end
+
+    # the file-name suffix of a partial staged leg: "shard-I-of-T" for a
+    # reinflate slice, a render shard or an isolate leg; nil for a full
+    # build
+    def report_suffix
+      slice = reinflate_slice
+      return "shard-#{slice["index"]}-of-#{slice["total"]}" if slice
+      return nil unless @staged
+
+      if @staged.shard
+        "shard-#{@staged.shard[0]}-of-#{@staged.shard[1]}"
+      elsif @staged.isolate
+        "isolate-#{@staged.isolate.to_s.gsub(/[^A-Za-z0-9._-]+/, "_")}"
+      end
+    end
+
+    # the staged leg's selection recorded in its report: the shard bin
+    # (with exclusions) or the isolated member, with the staged member ids
+    def staged_report
+      return nil unless @staged
+
+      members = Array(@staged_members).map(&:id)
+      if @staged.shard
+        { "shard" => { "index" => @staged.shard[0],
+                       "total" => @staged.shard[1],
+                       "exclude" => @staged.exclude },
+          "members" => members }
+      elsif @staged.isolate
+        { "isolate" => @staged.isolate, "members" => members }
+      end
     end
 
     # the executor for this run: retain: :live keeps only the models still
@@ -255,9 +281,9 @@ module NextGraph
     # the child step records replace the parent's cache-hit rows in the
     # report (#36 per-step memory/time)
     def stage_collection(dag)
-      @staged.stage(resolver: @resolver, workspace: @workspace,
-                    config_paths: @config_paths, dag: dag,
-                    cache_enabled: @cache_enabled, out: $stdout)
+      @staged_members = @staged.stage(resolver: @resolver, workspace: @workspace,
+                                      config_paths: @config_paths, dag: dag,
+                                      cache_enabled: @cache_enabled, out: $stdout)
       @staged_steps = @staged.staged_steps
     end
 
@@ -900,6 +926,7 @@ module NextGraph
         duration_ms: GraphMetrics.ms_since(started),
         memory_kb: GraphMetrics.sample_rss!, error: error,
         projections: @projection_results, slice: reinflate_slice,
+        staged: staged_report,
         incremental: incremental_report,
       )
     end

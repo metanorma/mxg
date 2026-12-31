@@ -20,9 +20,12 @@ RSpec.describe NextGraph::StagedBuild do
   # A two-member collection: each member is a nested descriptor whose
   # `document` source is rendered by the lightweight datastruct.data2text
   # step (no metanorma boot); the collection-site step consumes the
-  # expansion's html port. The fixture is resolved, not validated — the
-  # staged build only compiles member targets, the site step never runs.
-  def write_collection(member_sizes: { "m1" => 200, "m2" => 100 })
+  # expansion's html port. With `schema_sets: true` the member component
+  # also exposes a schema-set leaf target the site process consumes.
+  # The fixture is resolved, not validated — the staged build only
+  # compiles member targets, the site step never runs.
+  def write_collection(member_sizes: { "m1" => 200, "m2" => 100 },
+                       schema_sets: false)
     member_sizes.each do |id, size|
       write("documents/#{id}/input.yml", <<~YAML)
         schema_version: "1"
@@ -43,7 +46,29 @@ RSpec.describe NextGraph::StagedBuild do
         - {id: views, file: views.yaml, kind: file:yaml}
         - {id: graph-source, file: graph.yaml, kind: file:yaml}
     YAML
-    write("processes.yml", <<~YAML)
+    write("processes.yml",
+          processes_yaml(member_sizes.keys, schema_sets: schema_sets))
+    File.join(dir, "input.yml")
+  end
+
+  def processes_yaml(member_ids, schema_sets:)
+    schema_ports = schema_sets ? "\n        schema: rendered-schema" : ""
+    schema_models = if schema_sets
+      "\n        - {id: rendered-schema, kind: express:plain-schema-set@1}"
+    else
+      ""
+    end
+    schema_steps = if schema_sets
+      "\n        - id: render-schema\n" \
+        "          processor: datastruct\n          method: data2text\n" \
+        "          input:\n            data: $in.document\n" \
+        "          output: rendered-schema"
+    else
+      ""
+    end
+    schema_input = schema_sets ? "\n        schema_sets: \"\$expansion.parts.schema\"" : ""
+    members = member_ids.map { |id| "        - #{id}" }.join("\n")
+    <<~YAML
       schema_version: "1"
       id: staged-demo-processes
       components:
@@ -52,16 +77,16 @@ RSpec.describe NextGraph::StagedBuild do
             document:
               kind: file:yaml
           outputs:
-            html: rendered
+            html: rendered#{schema_ports}
           models:
-            - {id: rendered, kind: file:metanorma+adoc}
+            - {id: rendered, kind: file:metanorma+adoc}#{schema_models}
           processes:
             - id: render
               processor: datastruct
               method: data2text
               input:
                 data: $in.document
-              output: rendered
+              output: rendered#{schema_steps}
       models:
         - {id: site, kind: metanorma:site-static@1}
       processes:
@@ -73,19 +98,20 @@ RSpec.describe NextGraph::StagedBuild do
           input:
             graph: graph-source
             configuration: views
-            html: "$expansion.parts.html"
+            html: "$expansion.parts.html"#{schema_input}
           output: site
       expansions:
         - id: parts
           component: member
           members:
-    #{member_sizes.keys.map { |id| "        - #{id}" }.join("\n")}
+    #{members}
     YAML
-    File.join(dir, "input.yml")
   end
 
-  def context_for(member_sizes: { "m1" => 200, "m2" => 100 })
-    config = write_collection(member_sizes: member_sizes)
+  def context_for(member_sizes: { "m1" => 200, "m2" => 100 },
+                  schema_sets: false)
+    config = write_collection(member_sizes: member_sizes,
+                              schema_sets: schema_sets)
     resolver = NextGraph::GraphResolver.new([config])
     workspace = NextGraph::GraphWorkspace.new(
       sample: dir, source_root: resolver.source_root || dir, out_root: dir,
@@ -202,9 +228,23 @@ RSpec.describe NextGraph::StagedBuild do
       expect(rows.map(&:id)).to eq(["m1", "m2"])
       expect(rows.map(&:target))
         .to eq(["parts/m1/rendered", "parts/m2/rendered"])
+      expect(rows.map(&:leaf_targets))
+        .to eq([["parts/m1/rendered"], ["parts/m2/rendered"]])
       expect(rows.map(&:weight))
         .to eq([File.size(File.join(dir, "documents/m1/document.yaml")),
                 File.size(File.join(dir, "documents/m2/document.yaml"))])
+    end
+
+    it "groups the schema-set leaf targets with their member" do
+      resolver, workspace, _config, dag = context_for(schema_sets: true)
+      rows = described_class.new.members(resolver, workspace, dag)
+      expect(rows.map(&:id)).to eq(["m1", "m2"])
+      expect(rows.map(&:target))
+        .to eq(["parts/m1/rendered", "parts/m2/rendered"])
+      expect(rows.map(&:leaf_targets)).to eq([
+        ["parts/m1/rendered", "parts/m1/rendered-schema"],
+        ["parts/m2/rendered", "parts/m2/rendered-schema"],
+      ])
     end
   end
 
@@ -229,6 +269,31 @@ RSpec.describe NextGraph::StagedBuild do
       expect(second).not_to include("rendering")
       expect(second).not_to include("batches over")
       expect(warmed.staged_steps).to be_empty
+    end
+
+    it "renders a member's schema-set leaf target beside its document" do
+      resolver, workspace, config, dag = context_for(schema_sets: true)
+      staged = described_class.new
+      selected, output = stage(staged, resolver, workspace, config, dag)
+      expect(selected.map(&:id)).to eq(["m1", "m2"])
+      expect(output).to include("[staged] m1: rendering")
+      expect(output).to include("[staged] m2: rendering")
+      cache = NextGraph::GraphCache.new(workspace.cache_dir)
+      keys = NextGraph::GraphExecutor.new(resolver, workspace,
+                                          cache: cache).keys(dag)
+      schema_keys = keys.select { |target, _| target.end_with?("rendered-schema") }
+      expect(schema_keys.keys).to contain_exactly(
+        "parts/m1/rendered-schema", "parts/m2/rendered-schema"
+      )
+      expect(schema_keys.values.all? { |key| cache.read(key) }).to be(true)
+      expect(staged.staged_steps.map(&:target))
+        .to include("parts/m1/rendered-schema", "parts/m2/rendered-schema")
+
+      _selected, second = stage(described_class.new, resolver, workspace,
+                                config, dag)
+      expect(second).to include("m1: restored from store")
+      expect(second).to include("m2: restored from store")
+      expect(second).not_to include("rendering")
     end
 
     it "records the child's steps and stages only the shard's bin" do
@@ -258,6 +323,33 @@ RSpec.describe NextGraph::StagedBuild do
   end
 
   describe "Build integration" do
+    it "records the staged selection in the build report" do
+      diagnostic = NextGraph::GraphDiagnosticReport.new(config_paths: [])
+      shard_report = NextGraph::GraphBuildReport.new(
+        config_paths: [],
+        staged: { "shard" => { "index" => 0, "total" => 8,
+                               "exclude" => ["iso-10303-104"] },
+                  "members" => ["iso-10303-41"] },
+        diagnostic_report: diagnostic,
+      ).report
+      expect(shard_report["staged"]).to eq(
+        "shard" => { "index" => 0, "total" => 8,
+                     "exclude" => ["iso-10303-104"] },
+        "members" => ["iso-10303-41"],
+      )
+      expect(shard_report["slice"]).to be_nil
+
+      isolate_report = NextGraph::GraphBuildReport.new(
+        config_paths: [],
+        staged: { "isolate" => "iso-10303-104",
+                  "members" => ["iso-10303-104"] },
+        diagnostic_report: diagnostic,
+      ).report
+      expect(isolate_report["staged"]).to eq(
+        "isolate" => "iso-10303-104", "members" => ["iso-10303-104"]
+      )
+    end
+
     it "raises when the requested targets carry no collection members" do
       write("input.yml", <<~YAML)
         schema_version: "1"
