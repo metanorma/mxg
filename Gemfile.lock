@@ -335,7 +335,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ogc.git
-  revision: 564ddcff7b918c128d1efba38e20986289e46628
+  revision: a2309ac2defba6129fa6d2fb4c70eb7539386707
   branch: feat/mxg-stack
   specs:
     metanorma-ogc (2.10.15)
