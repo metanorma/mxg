@@ -78,6 +78,134 @@ module NextGraph
       end
     end
 
+    desc "plan",
+         "Enumerate parts from the collection manifest and write plan.json " \
+         "(per-part identity, input inventory, doc/deps content hashes)"
+    option :collection, type: :string, default: "collection-resources.yml",
+                        desc: "collection manifest listing one docref per part, relative to --repo-root"
+    option :repo_root, type: :string, default: ".",
+                       desc: "repository root"
+    option :out, type: :string, required: true,
+                 desc: "output plan.json path"
+    def plan
+      result = Delivery::Plan.new(
+        repo_root: options[:repo_root],
+        collection: options[:collection],
+        out: options[:out],
+      ).generate
+      puts "Planned #{result.parts_count} parts from #{result.source_collection}"
+    end
+
+    desc "pack PART",
+         "Capture a part's built _site/ into a stitcher-ready bundle: " \
+         "normalize the per-doc layout, scan anchors and unresolved-eref " \
+         "spans, copy the owned schema attachments and write bundle.json"
+    option :srl_build_base, type: :string,
+                            desc: "SRL build base holding plan.json and wt/<part>/_site (default: $SRL_BUILD_BASE or ~/work/srl-build)"
+    option :repo_root, type: :string, default: ".",
+                       desc: "repository root holding the part's collection.yml"
+    option :skip_layout, type: :boolean, default: false,
+                         desc: "skip layout normalization (assume already done)"
+    def pack(part)
+      result = Delivery::Pack.new(
+        part: part,
+        srl_build_base: options[:srl_build_base] || ENV["SRL_BUILD_BASE"] ||
+          File.expand_path("~/work/srl-build"),
+        repo_root: options[:repo_root],
+        skip_layout: options[:skip_layout],
+      ).pack
+      puts "Packed #{part}: #{result.iso_name} into #{result.bundle_dir}"
+    end
+
+    desc "stitch BUNDLES_DIR",
+         "Merge per-part bundles (each bundle.json + site/) into one _site/, " \
+         "resolving every unresolved-eref span through the anchor/doc/" \
+         "attachment registries and writing the audit records and index"
+    option :plan, type: :string, required: true,
+                  desc: "plan.json (part inventory: part_dir + doc_id per part)"
+    option :out, type: :string, required: true,
+                  desc: "output merged _site directory"
+    option :assets, type: :string,
+                    desc: "directory with srl_index.html, images/, sys/ frame-navigation assets"
+    option :inject, type: :string, banner: "PART_DIR",
+                    desc: "rebuilding one part: validate the link-signature invariants before stitching"
+    option :source_repo, type: :string, default: "wg12-step",
+                         desc: "source repository name recorded in build-info.json"
+    option :source_commit, type: :string,
+                           desc: "commit SHA recorded in build-info.json"
+    option :source_branch, type: :string,
+                           desc: "branch recorded in build-info.json"
+    def stitch(bundles_dir)
+      result = Delivery::Stitcher.new(
+        bundles_dir: bundles_dir,
+        plan_path: options[:plan],
+        out_dir: options[:out],
+        assets_dir: options[:assets],
+        inject: options[:inject],
+        source_repo: options[:source_repo],
+        source_commit: options[:source_commit],
+        source_branch: options[:source_branch],
+      ).stitch
+      puts "Stitched #{result.parts.size} into #{options[:out]}: " \
+           "#{result.resolved} ok, #{result.broken} broken, " \
+           "#{result.svgmaps_bound} svgmap hotspots bound"
+    end
+
+    desc "resolve-fragments SITE_DIR",
+         "Assembly-time cross-page fragment resolution: repoint same-page " \
+         "fragment hrefs whose target renders on exactly one other page of " \
+         "the stitched site; ambiguous matches are left untouched"
+    def resolve_fragments(site_dir)
+      result = Delivery::CrossPageFragments.new(site_dir).repair
+      puts "Fragments: #{result.own} own-page fine, " \
+           "#{result.remapped} remapped cross-page, " \
+           "#{result.ambiguous} ambiguous left, " \
+           "#{result.unresolved} unresolved"
+    end
+
+    desc "bind-svgmaps SCHEMA_DOCS_DIR",
+         "Assembly-time svgmap hotspot binding: rewrite the schema doc " \
+         "pages' ordinal svgmap hotspots onto the owning schema pages " \
+         "using the presentation XML and the schema_docs anchor index"
+    def bind_svgmaps(docs_dir)
+      result = Delivery::SvgmapBinder.new(docs_dir).bind
+      puts "Svgmaps: #{result.bound} hotspots bound over " \
+           "#{result.pages} schema pages"
+    end
+
+    desc "frame-nav SITE_DIR",
+         "Post-process a stitched site for frame navigation: strip the " \
+         "index chrome, build the top-level index, wire onclick index " \
+         "links, inject the frameset script and add target attributes"
+    def frame_nav(site_dir)
+      Delivery::FrameNav.new(site_dir).process
+      puts "Frame navigation applied to #{site_dir}"
+    end
+
+    desc "publish SITE_DIR CI_REPO",
+         "Publish a merged site into a wg12-ci checkout on a matching " \
+         "branch (orphan branch when absent), commit and push"
+    option :branch, type: :string, required: true,
+                    desc: "branch to publish to (main/master are refused)"
+    option :source_repo, type: :string, default: "wg12-step",
+                         desc: "source repository name"
+    option :source_commit, type: :string,
+                           desc: "source commit SHA"
+    def publish(site_dir, ci_repo)
+      result = Delivery::Publisher.new(
+        site_dir: site_dir,
+        ci_repo: ci_repo,
+        branch: options[:branch],
+        source_repo: options[:source_repo],
+        source_commit: options[:source_commit],
+      ).publish
+      if result.changed
+        puts "Published #{result.branch} @ #{result.commit[0, 8]}"
+      else
+        puts "No changes to publish on #{result.branch}"
+      end
+    end
+
     no_commands do
       def self.format_names
         %w[text json sarif html]
