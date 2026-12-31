@@ -15,11 +15,30 @@ module NextGraph
       ((now - start) * 1000).round(2)
     end
 
-    # resident set size in KiB (best effort; nil when unavailable)
+    # resident set size in KiB (best effort; nil when unavailable). The
+    # probe is cached until refresh_rss! is called: sampling once per build
+    # step spawns a process per step on macOS (ps), which dominates the
+    # build time on large corpora.
     def rss_kb
-      linux_rss_kb || darwin_rss_kb
+      unless defined?(@rss_loaded) && @rss_loaded
+        @rss_kb = linux_rss_kb || darwin_rss_kb
+        @rss_loaded = true
+      end
+      @rss_kb
     rescue StandardError
       nil
+    end
+
+    # invalidate the cached RSS sample so the next rss_kb call probes again
+    def refresh_rss!
+      @rss_loaded = false
+      @rss_kb = nil
+    end
+
+    # probe fresh and return the sample (used for the build report total)
+    def sample_rss!
+      refresh_rss!
+      rss_kb
     end
 
     def heap_live_slots

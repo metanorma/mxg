@@ -1156,6 +1156,17 @@ diagnostics or errors under `strict`). Errors fail the preview command with
 a non-zero exit and are recorded in the overlay; a failed build recovers on
 the next edit.
 
+**Synthetic corpus benchmark (#36)** (`graph_corpus_benchmark.rb`,
+`script/bench_corpus.rb`). `GraphCorpusBenchmark` generates a composed
+configuration of `pages` small documents across `versions` editions (default
+1000 / 2), builds it cold, edits one page, rebuilds incrementally (cache
+hits on every untouched target), rebuilds clean and compares the artifacts
+byte-for-byte, then evaluates both builds against the budget policy (default
+cold ≤ 2000 ms, one-page edit ≤ 200 ms). The JSON report records the
+cold/incremental durations, step statuses, the rebuilt target list, the
+identical flag and the budget evaluation; the script exits non-zero when a
+budget is exceeded or the artifacts differ.
+
 **Cross-artifact parity harness** (`mxg parity CONFIG...`, `mxg build
 --parity`; `graph_parity.rb`). Over outputs sharing a view: every view
 entry in every emission (with both sides on a renamed/missing route or

@@ -69,6 +69,7 @@ module NextGraph
 
     def run(check_only: false)
       started = GraphMetrics.now
+      GraphMetrics.refresh_rss!
       validator = GraphValidator.new(@resolver,
                                      projection_plan: @projection_plan)
       @diagnostics = validator.diagnostics.dup
@@ -503,7 +504,7 @@ module NextGraph
         steps: @executor.steps, artifacts: @artifacts,
         cache: @executor.cache_stats, diagnostic_report: report,
         duration_ms: GraphMetrics.ms_since(started),
-        memory_kb: GraphMetrics.rss_kb, error: error,
+        memory_kb: GraphMetrics.sample_rss!, error: error,
         projections: @projection_results,
       )
     end
