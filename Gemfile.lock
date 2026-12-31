@@ -193,7 +193,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-ietf.git
-  revision: 3323ff1fa3e8ddf67b052054e340841aabcad830
+  revision: 154bce126fe23dbd70b2c3bd1c5c1c819b7bdf9e
   branch: feat/mxg-stack
   specs:
     metanorma-ietf (3.7.38)
