@@ -1,6 +1,6 @@
 GIT
   remote: https://github.com/metanorma/metanorma-bipm.git
-  revision: 91d0c314c749588b47920f95d15b7d257efc5394
+  revision: 68314ea71b01f0d77584997e327739edf0df5959
   branch: feat/mxg-stack
   specs:
     metanorma-bipm (2.9.20)
