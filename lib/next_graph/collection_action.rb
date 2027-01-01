@@ -402,6 +402,20 @@ module NextGraph
       end
     end
 
+    # Restore the EXPRESS-G figure copies a leaf compile staged from their
+    # snapshots before the site/PDF pass reads them: the source imagesdir
+    # copies are cleaned when a staging leg ends, while the compiled leaf
+    # carries the snapshot records. An absolute-path figure source that
+    # the site builder externalizes or the PDF renderer embeds must exist
+    # on disk when the payload is rendered (#131, #145). The restored
+    # copies are recorded in the build manifest and removed when the
+    # build ends.
+    def restore_staged_figures!
+      leaf_children.each do |child|
+        StagedFigures.restore(child.attributes)
+      end
+    end
+
     # the leaf presentation XMLs keyed by the leaf's target id
     def presentation_xmls
       leaf_children.each_with_object({}) do |child, map|

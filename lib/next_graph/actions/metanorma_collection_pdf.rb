@@ -48,6 +48,7 @@ module NextGraph
       stylesheet = stylesheet_for(configuration, name)
       xmls = presentation_xmls
       raise GraphActionError, "metanorma.collection-pdf: no presentation XML among the html sets" if xmls.empty?
+      restore_staged_figures!
 
       bibdata = inputs.key?("bibdata") ? relaton_record(inputs["bibdata"]) : nil
       flavors = presentation_flavors

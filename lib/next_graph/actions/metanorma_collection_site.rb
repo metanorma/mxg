@@ -65,6 +65,7 @@ module NextGraph
       if slice.nil? && payloads.empty?
         raise GraphActionError, "metanorma.collection-site: no leaf document among the html sets"
       end
+      restore_staged_figures!
 
       nav = process.args["nav"]
       attachments = SchemaAttachments.from_inputs(inputs).site_files
