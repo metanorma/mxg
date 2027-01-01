@@ -977,4 +977,64 @@ RSpec.describe NextGraph::FleetConversion do
       end
     end
   end
+
+  describe "rollout tracking (#51)" do
+    def roster_fixture
+      NextGraph::FlavorRoster.from_yaml(<<~YAML)
+        schema_version: "1"
+        updated: "2026-12-31"
+        conversion_order: [flavor:iala, taste:iala, flavor:jcgm, taste:jcgm]
+        entries:
+          - {ref: flavor:iala, id: iala, kind: flavor, gem: metanorma-iala, status: planned, package: data/iala}
+          - {ref: taste:iala, id: iala, kind: taste, gem: metanorma-taste, base_flavor: iala, status: planned, package: data/iala}
+          - {ref: flavor:jcgm, id: jcgm, kind: flavor, gem: metanorma-jcgm, status: planned, package: data/jcgm}
+          - {ref: taste:jcgm, id: jcgm, kind: taste, gem: metanorma-taste, base_flavor: jcgm, status: planned, package: data/jcgm}
+      YAML
+    end
+
+    def target_state(id:, kind:, signed: true)
+      described_class::TargetState.new(
+        id: id, kind: kind, status: "complete", package_path: "/p/#{id}",
+        signature: signed ? described_class::TargetSignature.new(
+          valid: true, key_id: "k1",
+        ) : nil,
+      )
+    end
+
+    it "matches roster entries by kind and disambiguated collision ids" do
+      state = described_class::ConversionState.new(targets: [
+        target_state(id: "iala", kind: "flavor"),
+        target_state(id: "taste-iala", kind: "taste"),
+        target_state(id: "jcgm", kind: "taste"),
+      ])
+      rollout = described_class::Rollout.new(roster: roster_fixture,
+                                             state: state)
+
+      expect(rollout.entry("flavor:iala")).to be_complete
+      expect(rollout.entry("flavor:iala").signed?).to be(true)
+      expect(rollout.entry("taste:iala")).to be_complete
+      expect(rollout.entry("taste:iala").package_path).to eq("/p/taste-iala")
+      expect(rollout.entry("taste:jcgm")).to be_complete
+      expect(rollout.entry("flavor:jcgm")).not_to be_complete
+      expect(rollout.entry("flavor:jcgm").conversion_status).to be_nil
+      expect(rollout.summary).to include(
+        "roster_entries" => 4, "complete" => 3, "signed" => 3,
+        "unstarted" => 1, "failed" => 0, "planned" => 4,
+      )
+      expect(rollout.complete?).to be(false)
+      expect(rollout.signed?).to be(false)
+
+      unsigned = described_class::Rollout.new(
+        roster: roster_fixture,
+        state: described_class::ConversionState.new(targets: [
+          target_state(id: "iala", kind: "flavor", signed: false),
+          target_state(id: "taste-iala", kind: "taste"),
+          target_state(id: "jcgm", kind: "taste"),
+        ]),
+      )
+      expect(unsigned.entry("flavor:iala").complete?).to be(true)
+      expect(unsigned.entry("flavor:iala").signed?).to be(false)
+      expect(unsigned.summary).to include("complete" => 3, "signed" => 2)
+    end
+  end
 end

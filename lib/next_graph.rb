@@ -100,6 +100,7 @@ module NextGraph
   autoload :TerminologyTermReferenceGate, "next_graph/actions/terminology_term_reference_gate"
   autoload :RegistryCommand,     "next_graph/cli/registry_command"
   autoload :ConformanceCommand,  "next_graph/cli/conformance_command"
+  autoload :FleetCommand,        "next_graph/cli/fleet_command"
   autoload :ProvenanceCommand,   "next_graph/cli/provenance_command"
   autoload :ConformanceDaemon,   "next_graph/conformance_daemon"
   autoload :CeradocAttach,       "next_graph/actions/ceradoc_attach"

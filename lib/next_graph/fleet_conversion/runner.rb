@@ -40,7 +40,7 @@ module NextGraph
       private
 
       def run_target(target)
-        target_state = state.ensure_target(target.id)
+        target_state = state.ensure_target(target.id, kind: target.kind)
         STEPS.each do |step|
           ensure_step_state(target_state, step)
         end

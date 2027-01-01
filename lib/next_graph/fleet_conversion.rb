@@ -21,6 +21,12 @@ module NextGraph
   module FleetConversion
     SCHEMA_VERSION = "1"
 
+    # a fleet conversion/verification command failed (failed targets,
+    # invalid signed packages, invalid roster)
+    class Error < GraphError
+      DEFAULT_CODE = "mxg:fleet/error"
+    end
+
     STEPS = %w[
       ladl i18n boilerplate presentation outputs inputs model validation
       manifest sign verify
@@ -51,6 +57,8 @@ module NextGraph
     autoload :PlanEntry, "next_graph/fleet_conversion/plan_entry"
     autoload :ConversionPlan, "next_graph/fleet_conversion/conversion_plan"
     autoload :Runner, "next_graph/fleet_conversion/runner"
+    autoload :RolloutEntry, "next_graph/fleet_conversion/rollout"
+    autoload :Rollout, "next_graph/fleet_conversion/rollout"
 
     class << self
       def load_manifest(path)

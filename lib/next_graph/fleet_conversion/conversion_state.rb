@@ -25,11 +25,15 @@ module NextGraph
         Array(targets).find { |target| target.id.to_s == id.to_s }
       end
 
-      def ensure_target(id)
+      def ensure_target(id, kind: nil)
         existing = target(id)
-        return existing if existing
+        if existing
+          existing.kind = kind.to_s if existing.kind.to_s.empty? && !kind.to_s.empty?
+          return existing
+        end
 
-        created = TargetState.new(id: id.to_s, status: "pending", steps: [])
+        created = TargetState.new(id: id.to_s, kind: kind&.to_s,
+                                  status: "pending", steps: [])
         targets << created
         created
       end

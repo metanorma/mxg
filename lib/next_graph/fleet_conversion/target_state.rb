@@ -49,6 +49,7 @@ module NextGraph
     # states.
     class TargetState < Lutaml::Model::Serializable
       attribute :id, :string
+      attribute :kind, :string
       attribute :status, :string, default: "pending"
       attribute :detail, :string
       attribute :package_path, :string
@@ -58,6 +59,7 @@ module NextGraph
 
       key_value do
         map "id", to: :id
+        map "kind", to: :kind
         map "status", to: :status
         map "detail", to: :detail
         map "package_path", to: :package_path
@@ -99,6 +101,7 @@ module NextGraph
       def report
         {
           "id" => id,
+          "kind" => kind,
           "status" => status,
           "detail" => detail,
           "package_path" => package_path,

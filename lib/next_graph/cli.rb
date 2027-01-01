@@ -45,7 +45,7 @@ module NextGraph
   # other config files relative to it.
   class CLI < Thor
     COMMANDS = %w[validate plan build preview parity config registry delivery
-                  conformance init help execute resolve query diff evaluate agent
+                  conformance fleet init help execute resolve query diff evaluate agent
                   export corpus mcp compare generate-schemas generate_schemas
                   reformat convert-jsdai convert_jsdai check_svg_quality
                   check-svg-quality expressir provenance
@@ -806,6 +806,10 @@ module NextGraph
     desc "conformance SUBCOMMAND",
          "Run the standing conformance service (conformance run/daemon/status)"
     subcommand "conformance", ConformanceCommand
+
+    desc "fleet SUBCOMMAND",
+         "Convert the flavor/taste fleet to data packages (fleet plan/run/status/verify/roster)"
+    subcommand "fleet", FleetCommand
 
     desc "provenance SUBCOMMAND",
          "Verify or sign build provenance manifests (provenance verify/sign)"

@@ -1108,17 +1108,60 @@ per-package status.
   `templates`, `inputs/`, `model/` and `validation/`, then writes
   `flavor.yaml` through `FlavorPackage` and verifies with
   `FlavorPackage.load`.
-- `Runner` executes the steps (`STEPS`) into `packages_root`, persisting
-  per-target/per-step `ConversionState` (status, detail, input/output
-  digests, written outputs) after every step. A resumed run skips completed
-  steps whose input and output digests still match, reruns changed inputs
-  or tampered/missing outputs, retries failed or missing-source targets, and
-  records the package checksum and completion. Code-bearing flavor gems are
-  never deleted by the runner; shim retirement remains a deliberate manual
-  step once packages are complete.
+- `Runner` executes the steps (`STEPS`: `ladl i18n boilerplate presentation
+  outputs inputs model validation manifest sign verify`) into `packages_root`,
+  persisting per-target/per-step `ConversionState` (status, detail,
+  input/output digests, written outputs) after every step. A resumed run
+  skips completed steps whose input and output digests still match, reruns
+  changed inputs or tampered/missing outputs, retries failed or
+  missing-source targets, and records the package checksum and completion.
+  With a `signer` the `sign` step signs the converted package through
+  `SignedPackage` (writing `mxg-package.json`; `TrustPolicy#signer` builds the
+  built-in HMAC signer from the policy's key material), the state records the
+  signature facts (`TargetSignature`: key id, algorithm, signing time, signed
+  manifest digest, payload checksum and validity), and the `verify` step
+  checks the manifest plus the signature against the `trust_policy` (a wrong,
+  revoked or expired key fails; with no policy an existing envelope is
+  integrity-checked, and a policy-provided run refuses an unsigned package).
+  Without a signer the `sign` step is skipped and the package stays unsigned
+  data. Payload changes or a tampered envelope invalidate the stored
+  signature and re-sign; an unchanged rerun is byte-stable. Code-bearing
+  flavor gems are never deleted by the runner; shim retirement remains a
+  deliberate manual step once packages are complete.
+- `Rollout` pairs the flavor roster (`FlavorRoster`) with a
+  `ConversionState`: per entry it reports the roster status, conversion
+  status, package path, whether the package is complete and signed (matching
+  state targets by kind and the disambiguated collision ids such as
+  `taste-iala`), and a summary of complete/signed/failed/pending/unstarted
+  targets plus the roster's reference/in_progress/planned counts.
+
+Command line (`NextGraph::FleetCommand`, `lib/next_graph/cli/fleet_command.rb`):
+
+```
+bundle exec mxg fleet plan [ROOTS] [--manifest FILE] [--packages-root DIR] [--json]
+bundle exec mxg fleet convert [ROOTS] --packages-root DIR [--state FILE]
+                              [--trust-policy FILE] [--sign] [--signing-key ID]
+                              [--signed-at TIME] [--registry DIR] [--json]
+bundle exec mxg fleet status --state FILE [--roster FILE] [--json]
+bundle exec mxg fleet verify [--state FILE] [ROOTS] --packages-root DIR
+                             [--trust-policy FILE] [--json]
+bundle exec mxg fleet roster [--roster FILE] [--state FILE] [--json]
+```
+
+`run` is accepted as an alias of `convert`. `ROOTS` are `--flavors-root DIR`,
+`--tastes-root DIR` and `--samples-root DIR` (each repeatable). `convert`
+runs `Runner` (signing when `--sign`/`--signing-key` is given with
+`--trust-policy`), optionally publishes the complete signed packages into a
+local `PackageRegistry` (`--registry DIR`, verified with the trust policy),
+and exits non-zero when any target failed. `verify` checks every converted
+package's manifest, integrity and signature and exits non-zero on any failure;
+`status --roster` reports the rollout against `flavor-roster.yml`; `roster`
+validates the roster and optionally reports its rollout against a state file.
 
 A deterministic fixture mirroring the IHO and ISO worktree manifests lives
-in `spec/next_graph/fixtures/fleet_conversion/`.
+in `spec/next_graph/fixtures/fleet_conversion/`; `spec/next_graph/fleet_cli_spec.rb`
+covers the CLI flow (plan, signed conversion, registry publish, verify,
+tamper/wrong-policy rejection, rollout reporting).
 
 ## Model catalogue
 

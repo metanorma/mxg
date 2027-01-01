@@ -1604,20 +1604,45 @@ when verification fails.
 - `Converter` computes deterministic copy plans per copy step and writes
   `flavor.yaml` from the typed `FlavorPackage` model; step outputs list the
   copied relative paths and an output digest; `verify` runs
-  `FlavorPackage.load` (validating declared paths and labels). Copy plans
-  combine the existing mapping with `LayoutMapping` pairs, copying external
-  declared files into canonical package paths and digesting
-  `[destination, sha256]` pairs.
-- `Runner` executes `STEPS` per target into `packages_root`, persisting
-  `ConversionState` (`TargetState` status/detail/package_path/
-  package_checksum/completion and `StepState` name/status/detail/
-  input_digest/output_digest/outputs) after each step. Resumption skips a
+  `FlavorPackage.load` (validating declared paths and labels), checks the
+  signature envelope integrity when the package is signed and, with a
+  `TrustPolicy`, runs full `SignedPackage.verify` (requiring a valid
+  signature). Copy plans combine the existing mapping with `LayoutMapping`
+  pairs, copying external declared files into canonical package paths and
+  digesting `[destination, sha256]` pairs.
+- The `sign` step signs the converted package through
+  `SignedPackage.sign_directory` when the `Runner` has a `signer`
+  (`TrustPolicy#signer` builds the built-in HMAC signer from the policy key
+  material), writing `mxg-package.json`; without a signer it is `skipped`.
+  The sign input digest covers the payload files (excluding the envelope),
+  the signer key id/algorithm and an explicit signing time; the verify input
+  digest covers every package file and the trust policy, so payload changes,
+  tampered envelopes and policy changes rerun the affected steps.
+- `Runner` executes `STEPS` (`ladl i18n boilerplate presentation outputs
+  inputs model validation manifest sign verify`) per target into
+  `packages_root`, persisting `ConversionState` (`TargetState` id/kind/
+  status/detail/package_path/package_checksum/signature/completion and
+  `StepState` name/status/detail/input_digest/output_digest/outputs) after
+  each step. `TargetSignature` records `valid`, `key_id`, `algorithm`,
+  `signed_at`, `manifest_digest`, `payload_sha256` and `lineage_sha256`;
+  `TargetState#signed?` and the plan report surface it. Resumption skips a
   done/skipped step when its input digest matches and its recorded outputs
   still match their output digest; changed inputs, missing/tampered outputs,
   failed steps and previously missing sources rerun from the affected step.
   Target status is `complete` or `failed`; `pending` is reported before
   conversion. The runner never deletes source files or code-bearing flavor
   gems; shim retirement is manual.
+- `Rollout` (`FleetConversion::Rollout`) pairs `FlavorRoster` with a
+  `ConversionState` and reports per entry the roster status, conversion
+  status, package path, signature key and complete/signed flags (matching
+  state targets by kind and collision ids such as `taste-iala`), with
+  complete/signed/failed/pending/unstarted and roster status counts.
+- `NextGraph::FleetCommand` (`mxg fleet plan|convert|status|verify|roster`,
+  `run` aliases `convert`) runs discovery, the resumable signed conversion,
+  optional publishing of complete packages into a `PackageRegistry`,
+  verification against a trust policy, and rollout reporting against the
+  roster. `mxg fleet verify` exits non-zero on an invalid manifest, an
+  unsigned package, a tampered payload or a failing signature.
 
 ## 4.9 Verification wave (#63)
 
