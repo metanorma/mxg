@@ -45,4 +45,31 @@ RSpec.describe NextGraph::MetanormaDocumentPreprocessor do
     expect(described_class.rebase_file_references(text, origin, nil))
       .to eq(text)
   end
+
+  it "keeps the blank line after an included file with no trailing newline" do
+    Dir.mktmpdir do |dir|
+      sections = File.join(dir, "sections")
+      FileUtils.mkdir_p(sections)
+      File.write(File.join(dir, "document.adoc"), <<~ADOC)
+        = Title
+
+        include::sections/norm.adoc[]
+
+        include::sections/terms.adoc[]
+      ADOC
+      File.write(File.join(sections, "norm.adoc"),
+                 "[bibliography]\n== Normative references\n\n* [[[a,A]]], _ref._")
+      File.write(File.join(sections, "terms.adoc"),
+                 "== Terms and definitions\n\nText.\n")
+
+      out = File.join(dir, "out", "document.adoc")
+      described_class.new(collection: Object.new).preprocess(
+        File.join(dir, "document.adoc"), out_path: out, base_dir: dir,
+      )
+
+      expect(File.read(out)).to include(
+        "* [[[a,A]]], _ref._\n\n== Terms and definitions",
+      )
+    end
+  end
 end
