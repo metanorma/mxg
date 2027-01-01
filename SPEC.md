@@ -1414,6 +1414,20 @@ writes or checks `bindings/typescript/`:
   `GraphCanonical.json`/`digest`, the validation helpers, `NODE_FAMILIES`,
   `COLLECTION_KIND_FAMILIES` and `ARTIFACT_KINDS` injected from the Ruby
   node-family and artifact-kind registries, and `evaluateProjection`.
+- `package.ts`: Node-only signed package verification and registry
+  resolution (the TypeScript runtime counterpart of `SignedPackage` and
+  `PackageRegistry`): `verifyPackage(root, trustPolicy)` (envelope,
+  per-file size/SHA-256, payload checksum, lineage digest, unexpected
+  files, signed digest, allowed algorithms, trusted key, revocation, key
+  validity window at the signing time, HMAC-SHA256 verification, typed
+  `mxg:package/*` diagnostics), `verifyPackageIntegrity(root)` (no-policy
+  integrity), `directorySha256(dir)` (matching
+  `GraphCanonical.directory_sha256`), `resolvePackage(registryRoot, id,
+  version, options)` (registry index read, version/constraint selection
+  with prerelease/deprecated filtering, stored payload checksum,
+  verification against `trustPolicy` or integrity-only, `ResolvedPackage`
+  with `release` and `verification`, typed `PackageError` codes
+  `mxg:registry/*`/`mxg:package/*`).
 - `contract_cli.ts`: runs `evaluateProjection` over a JSON bundle file,
   prints the canonical result, and (with an optional `OUT_DIR` argument)
   writes the serialized output files.

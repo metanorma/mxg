@@ -70,6 +70,7 @@ module NextGraph
           artifact_kinds: ArtifactKinds.all,
         )
         result["runtime.ts"] = emitter.render_runtime
+        result["package.ts"] = emitter.render_package_runtime
         result["contract_cli.ts"] = emitter.render_contract_cli
         result["index.ts"] = index_source(schema_map.keys.sort)
         result

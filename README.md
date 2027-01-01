@@ -908,8 +908,9 @@ falling back to `schemas/*.schema.json` when absent).
 aliases plus `validateDocument` returning typed `mxg:schema/*` diagnostics),
 `runtime.ts` (canonical JSON + SHA-256 matching `GraphCanonical`, schema
 validation helpers, the node-family and artifact-kind registries injected
-from Ruby, and the portable projection evaluator), `contract_cli.ts` and
-`index.ts`.
+from Ruby, and the portable projection evaluator), `package.ts` (Node-only
+signed data package verification and package registry resolution),
+`contract_cli.ts` and `index.ts`.
 
 `NextGraph::ProjectionContract` (`lib/next_graph/projection_contract.rb`)
 is the runtime-neutral projection evaluation contract: a portable `Bundle`
@@ -939,6 +940,37 @@ spec writes both runtimes' output to temporary directories and compares the
 file set, manifest and every file's bytes. Full SiteModel/PDF/DOCX
 serializers remain Ruby-side; the byte-parity surface covers the portable
 OutputModel, route and site-page artifacts.
+
+`bindings/typescript/package.ts` is the Node-only runtime counterpart of
+`SignedPackage` and `PackageRegistry` (M5 exit criterion: packages are
+signed and verified on load; the registry resolves and verifies packages
+per runtime). It reuses `runtime.ts`'s canonical JSON/SHA-256 and adds:
+
+- `verifyPackage(root, trustPolicy)` — offline verification of a signed
+  package directory: envelope parsing, per-file size/SHA-256 and payload
+  checksum against the manifest, lineage digest, unexpected files, the
+  signature's signed digest, allowed algorithms, trusted key lookup,
+  revocation, key validity at the signing time and the HMAC-SHA256 signature
+  value; typed blue diagnostics mirror the Ruby codes
+  (`mxg:package/envelope-missing`, `manifest-missing`, `entry-digest-mismatch`,
+  `payload-manifest-mismatch`, `lineage-mismatch`, `unexpected-file`,
+  `signed-digest-mismatch`, `algorithm-not-allowed`, `unknown-key`,
+  `key-revoked`, `key-not-valid-at-signing`, `signature-invalid`, …).
+- `verifyPackageIntegrity(root)` — the no-trust-policy integrity check
+  (`SignedPackage.verify_integrity`).
+- `resolvePackage(registryRoot, id, version, options)` — reads
+  `registry.json`, selects the release (exact, `latest`/`*`, semver
+  constraints `^`/`~`/`>=`/`<=`/`>`/`<`/`=`, prerelease/deprecated
+  filtering), recomputes the directory checksum (`GraphCanonical` parity),
+  verifies the stored signed package and returns the resolved package; typed
+  `PackageError` codes mirror the registry (`mxg:registry/not-found`,
+  `no-matching-version`, `checksum-mismatch`, `payload-missing`, …).
+
+`spec/next_graph/ts_package_spec.rb` verifies Ruby-signed packages, tamper /
+wrong-key / revoked / expired / unsigned rejection, registry resolution and
+constraint selection, and published living-standard editions (including
+their `publication.json`, `changes.json` and lineage) from Node, with the
+manifest/payload digests matching Ruby byte for byte.
 
 ## Package registry (#50)
 
