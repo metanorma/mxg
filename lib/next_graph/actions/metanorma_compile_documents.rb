@@ -10,9 +10,18 @@ module NextGraph
   # Metanorma HTML (and XML); each compiled child carries its source id,
   # relative path and presentation XML, so a collection's site and PDF
   # steps find the leaf's outputs.
+  #
+  # Independent documents over the bounded Ractor pool are opt-in via
+  # MXG_RACTOR_COMPILE=1 (default sequential). Worker compiles copy their
+  # input models and share the process GC, so they benefit many small
+  # documents (schema docs) while large documents get a larger per-worker
+  # memory share (MXG_RACTOR_COMPILE_WORKER_MB overrides the source-size
+  # estimate) and fewer workers under MXG_MEMORY_BUDGET_MB (default 8 GiB).
+  # Ractor:: failures fall back to the caller Ractor for exact parity.
   class MetanormaCompileDocuments < GraphProcessAction
     method_name "compile-documents"
 
+    COMPILE_ENV = "MXG_RACTOR_COMPILE"
     COMPILE_PER_WORKER_ENV = "MXG_RACTOR_COMPILE_WORKER_MB"
     DEFAULT_COMPILE_PER_WORKER_MB = 1024.0
     COMPILE_PER_WORKER_MAX_MB = 4096.0
@@ -96,6 +105,12 @@ module NextGraph
 
       def reset_ractor_capability!
         @ractor_unavailable_reason = nil
+      end
+
+      # Worker-Ractor compiles are opt-in; an unset or false value keeps
+      # every compile in the caller Ractor.
+      def ractor_compile_enabled?(env = ENV)
+        %w[1 true yes on].include?(env[COMPILE_ENV].to_s.strip.downcase)
       end
     end
 
@@ -390,6 +405,7 @@ module NextGraph
 
     def ractor_compile?(pending)
       return false if pending.length <= 1
+      return false unless self.class.ractor_compile_enabled?
       return false if self.class.ractor_unavailable_reason
       return false unless workspace.compile_enabled?
       return false unless RactorPool.enabled?

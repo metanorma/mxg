@@ -133,3 +133,12 @@ RSpec.describe NextGraph::MetanormaCompileDocuments::CompileRun do
     expect(copy[:output_dir]).not_to equal(options[:output_dir])
   end
 end
+
+RSpec.describe NextGraph::MetanormaCompileDocuments do
+  it "keeps worker-Ractor compiles opt-in via MXG_RACTOR_COMPILE" do
+    expect(described_class.ractor_compile_enabled?({})).to be(false)
+    expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "0" })).to be(false)
+    expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "1" })).to be(true)
+    expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "true" })).to be(true)
+  end
+end
