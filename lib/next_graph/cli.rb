@@ -137,6 +137,8 @@ module NextGraph
                   desc: "verify the build against a lock file (write it when absent)"
     option :parity, type: :boolean, default: false,
                     desc: "run the cross-artifact parity harness after building"
+    option :budget, type: :string,
+                    desc: "performance budget policy file (YAML); the evaluation is recorded in build/report.json and its diagnostics gate a strict budget"
     option :staged, type: :boolean, default: false,
                     desc: "memory-bounded staged build: render each collection member in its own process and reinflate from the content-addressed cache"
     option :staged_workers, type: :numeric, default: 1,
@@ -180,6 +182,7 @@ module NextGraph
         paths, out_root: options[:out_root], targets: target_list,
         cache: options[:cache], strict: options[:strict] ? true : nil,
         lock: options[:lock], parity: options[:parity],
+        budget: options[:budget],
         staged: staged_build,
         compile: options[:compile], ext: options[:ext],
         schemas_all_path: options[:schemas_all_path],

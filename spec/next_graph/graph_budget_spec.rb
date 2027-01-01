@@ -185,6 +185,81 @@ RSpec.describe "NextGraph performance budgets" do
     expect(evaluation.result.incremental).to be(true)
   end
 
+  it "evaluates the build against a budget policy and records it in the build report" do
+    Dir.mktmpdir("mxg-build-budget") do |dir|
+      input = write_config(dir)
+      policy = write(dir, "budget.yml", <<~YAML)
+        schema_version: "1"
+        cold_build_ms: 0
+        incremental_ms: 600000
+        targets:
+          - target: out-a
+            max_ms: 0
+      YAML
+
+      cold = NextGraph::Build.new([input], budget: policy)
+      quiet { cold.run }
+
+      expect(cold.budget).to be_a(NextGraph::GraphBudget)
+      expect(cold.budget_evaluation).not_to be_nil
+      expect(cold.budget_evaluation.exceeded?).to be(true)
+      expect(cold.budget_evaluation.result.violations.map(&:code))
+        .to include("mxg:budget/cold-build-exceeded", "mxg:budget/target-exceeded")
+      expect(cold.all_diagnostics.map(&:code))
+        .to include("mxg:budget/cold-build-exceeded", "mxg:budget/target-exceeded")
+      expect(cold.all_diagnostics.map(&:severity)).to all(eq("warning"))
+
+      report = JSON.parse(File.read(File.join(dir, "build", "report.json")))
+      expect(report["budget"]["policy"]).to include(
+        "cold_build_ms" => 0, "incremental_ms" => 600000,
+      )
+      expect(report["budget"]["result"]["status"]).to eq("exceeded")
+      expect(report["budget"]["result"]["violations"].map { |item| item["code"] })
+        .to include("mxg:budget/cold-build-exceeded", "mxg:budget/target-exceeded")
+      expect(report["diagnostics"]["diagnostics"].map { |item| item["code"] })
+        .to include("mxg:budget/cold-build-exceeded")
+      expect(report["selection"]["selected"].map { |item| item["target"] })
+        .to include("out-a")
+
+      # the warm rebuild serves cache hits, so the incremental limit applies
+      warm_policy = write(dir, "warm-budget.yml", <<~YAML)
+        schema_version: "1"
+        cold_build_ms: 0
+        incremental_ms: 600000
+      YAML
+      warm = NextGraph::Build.new([input], budget: warm_policy)
+      quiet { warm.run }
+      expect(warm.budget_evaluation.passed?).to be(true)
+      expect(warm.budget_evaluation.result.incremental).to be(true)
+      warm_report = JSON.parse(File.read(File.join(dir, "build", "report.json")))
+      expect(warm_report["budget"]["result"]["status"]).to eq("ok")
+      expect(warm_report["diagnostics"]["diagnostics"].map { |item| item["code"] })
+        .not_to include("mxg:budget/cold-build-exceeded")
+    end
+  end
+
+  it "fails a build whose strict budget is exceeded" do
+    Dir.mktmpdir("mxg-build-budget-strict") do |dir|
+      input = write_config(dir)
+      budget = NextGraph::GraphBudget.new(
+        schema_version: "1", cold_build_ms: 0, strict: true,
+      )
+      build = NextGraph::Build.new([input], budget: budget)
+      expect { quiet { build.run } }.to raise_error(
+        NextGraph::GraphValidationError, /1 error\(s\)/
+      )
+
+      report = JSON.parse(File.read(File.join(dir, "build", "report.json")))
+      expect(report["status"]).to eq("failed")
+      expect(report["budget"]["result"]["status"]).to eq("exceeded")
+      expect(report["budget"]["result"]["violations"].map { |item| item["code"] })
+        .to include("mxg:budget/cold-build-exceeded")
+      expect(report["diagnostics"]["summary"]["error"]).to be >= 1
+      expect(build.build_report.diagnostic_report.errors.map(&:code))
+        .to include("mxg:budget/cold-build-exceeded")
+    end
+  end
+
   it "attaches a budget evaluation to a build report through the report API" do
     Dir.mktmpdir("mxg-budget-report") do |dir|
       input = write_config(dir)

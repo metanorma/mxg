@@ -38,7 +38,8 @@ module NextGraph
     private
 
     # write one model: its set children at their relative paths, its
-    # directory, or its file; returns the written paths
+    # directory, or its file (at its declared relative_path when the
+    # producer recorded one, else its basename); returns the written paths
     def write_model(model, dest)
       if model.children.any? { |child| child.attributes["relative_path"] }
         model.children.map { |child| write_child(child, dest) }
@@ -47,8 +48,21 @@ module NextGraph
         [dest]
       else
         src = model.path or raise GraphActionError, "files.write: #{model.kind} model has no file"
-        write_file(src, File.join(dest, File.basename(src)))
+        relative = safe_relative_path(model.attributes["relative_path"].to_s)
+        target = relative.empty? ? File.basename(src) : relative
+        write_file(src, File.join(dest, target))
       end
+    end
+
+    # a declared relative path is used only when it stays inside the
+    # destination (no absolute path, no parent traversal, not the root)
+    def safe_relative_path(relative)
+      return "" if relative.empty?
+      return "" if relative == "."
+      return "" if relative.start_with?("/")
+      return "" if relative.split(%r{[/\\]}).include?("..")
+
+      relative
     end
 
     def write_child(child, dest)

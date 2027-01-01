@@ -33,7 +33,8 @@ module NextGraph
                 :diagnostic_report, :build_report, :artifacts, :lineage_records,
                 :diagnostics, :strict, :config_paths, :projection_plan,
                 :projection_results, :projection_cache, :retain, :history,
-                :build_options, :incremental_plan, :provenance_manifest
+                :build_options, :incremental_plan, :provenance_manifest,
+                :selection, :budget, :budget_evaluation
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil,
@@ -42,7 +43,7 @@ module NextGraph
                    no_valid: false, unresolved_eref_markers: false,
                    jobs: nil, incremental: false, state_file: nil,
                    provenance: nil, sign: nil, sign_key: nil,
-                   options: nil)
+                   budget: nil, options: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @staged = staged
       @staged_steps = []
@@ -88,6 +89,9 @@ module NextGraph
       @artifacts = []
       @lineage_records = {}
       @emission_records = {}
+      @selection = nil
+      @budget = load_budget(budget)
+      @budget_evaluation = nil
     end
 
     def strict?
@@ -96,6 +100,14 @@ module NextGraph
 
     def all_diagnostics
       @diagnostics
+    end
+
+    # the budget policy may be a GraphBudget value or a YAML path
+    def load_budget(budget)
+      return nil if budget.nil?
+      return budget if budget.is_a?(GraphBudget)
+
+      GraphBudget.load(budget.to_s)
     end
 
     def run(check_only: false)
@@ -108,6 +120,8 @@ module NextGraph
 
       puts "validate: ok (#{@resolver.processes.size} steps, #{@resolver.targets.size} targets)"
       dag = @resolver.dag(@targets)
+      @selection = GraphSelection.build(resolver: @resolver, dag: dag,
+                                         targets: @targets)
       puts "plan: #{dag.processes.map(&:output).join(' -> ')}"
       return if check_only
 
@@ -880,10 +894,20 @@ module NextGraph
     # --- report ----------------------------------------------------------
 
     def finish(started)
+      steps = report_steps
+      duration_ms = GraphMetrics.ms_since(started)
+      memory_kb = GraphMetrics.sample_rss!
+      @budget_evaluation = evaluate_budget(steps: steps,
+                                            duration_ms: duration_ms,
+                                            memory_kb: memory_kb)
+      @diagnostics.concat(@budget_evaluation.diagnostics) if @budget_evaluation
       @diagnostic_report = GraphDiagnosticReport.new(
         diagnostics: @diagnostics, config_paths: @config_paths, strict: @strict
       )
-      @build_report = build_report_for(started, @diagnostic_report)
+      @build_report = build_report_for(started, @diagnostic_report,
+                                       steps: steps, duration_ms: duration_ms,
+                                       memory_kb: memory_kb,
+                                       budget: @budget_evaluation)
       @build_report.write(report_path)
       write_diagnostics_artifact
       unless @diagnostic_report.passed?
@@ -892,6 +916,21 @@ module NextGraph
         raise error
       end
       puts "build: ok"
+    end
+
+    # evaluate the build measurements against the configured budget policy
+    # (nil when no budget is given): cache hits make the build incremental
+    def evaluate_budget(steps:, duration_ms:, memory_kb:)
+      return nil unless @budget
+
+      cache = @executor.cache_stats.merge(
+        "projections" => @projection_cache.stats,
+      )
+      incremental = cache["enabled"] == true && cache["hits"].to_i.positive?
+      GraphBudgetHarness.new(budget: @budget).evaluate(
+        duration_ms: duration_ms, memory_kb: memory_kb, steps: steps,
+        incremental: incremental,
+      )
     end
 
     def failure_message
@@ -915,16 +954,18 @@ module NextGraph
       nil
     end
 
-    def build_report_for(started, report, status: nil, error: nil)
+    def build_report_for(started, report, status: nil, error: nil, steps: nil,
+                         duration_ms: nil, memory_kb: nil, budget: nil)
       GraphBuildReport.new(
         config_paths: @config_paths, strict: @strict,
         status: status || (report.passed? ? "ok" : "failed"),
-        steps: report_steps, artifacts: @artifacts,
+        steps: steps || report_steps, artifacts: @artifacts,
         cache: @executor.cache_stats.merge(
           "projections" => @projection_cache.stats,
         ), diagnostic_report: report,
-        duration_ms: GraphMetrics.ms_since(started),
-        memory_kb: GraphMetrics.sample_rss!, error: error,
+        duration_ms: duration_ms || GraphMetrics.ms_since(started),
+        memory_kb: memory_kb.nil? ? GraphMetrics.sample_rss! : memory_kb,
+        error: error, selection: @selection, budget: budget,
         projections: @projection_results, slice: reinflate_slice,
         staged: staged_report,
         incremental: incremental_report,

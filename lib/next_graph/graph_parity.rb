@@ -1408,20 +1408,18 @@ module NextGraph
 
     def audit_pdf_outputs(emissions)
       emissions.select { |emission| emission.kind == "pdf" }.each do |emission|
-        artifact = artifacts_by_output[emission.output_id]
-        files = if artifact
-                  artifact.files.map { |rel| File.join(artifact.root, rel) }
-                else
-                  registry_files(emission.output_id)
-                end
+        root, relative_files = pdf_artifact(emission)
+        files = relative_files.map { |rel| File.join(root.to_s, rel) }
         if files.empty?
           error("PDF output #{emission.output_id}: no emitted PDF files found",
                 code: "mxg:parity/missing-output",
                 params: { "output" => emission.output_id })
           next
         end
+        broken = false
         files.each do |file|
           unless File.file?(file)
+            broken = true
             error("PDF output #{emission.output_id}: missing #{file}",
                   code: "mxg:parity/missing-output",
                   params: { "output" => emission.output_id, "file" => file })
@@ -1430,26 +1428,62 @@ module NextGraph
           header = File.binread(file, 5)
           next if header.to_s.start_with?("%PDF-")
 
+          broken = true
           error("PDF output #{emission.output_id}: #{file} is not a PDF",
                 code: "mxg:parity/invalid-pdf",
                 params: { "output" => emission.output_id, "file" => file })
         end
+        audit_pdf_routes(emission, relative_files) unless broken
       end
     end
 
-    def registry_files(output_id)
-      path = @workspace.registry_path
-      return [] unless File.file?(path)
+    # every emission route is a declared output address: the written PDF
+    # files of the artifact (relative to the destination root, or the
+    # registry's recorded files) must contain it. A route without a file is
+    # an orphan route — links to it would 404 (#19).
+    def audit_pdf_routes(emission, relative_files)
+      written = relative_files.map { |rel| normalize_route(rel) }
+                              .reject(&:empty?).uniq
+      declared = emission.routes.map { |route| normalized_route_of(route) }
+                      .reject(&:empty?).uniq
+      (declared - written).each do |route_path|
+        error(
+          "PDF output #{emission.output_id}: emission route " \
+          "#{route_path.inspect} is not among the written PDF files " \
+          "(#{written.inspect})",
+          code: "mxg:parity/unwritten-route",
+          params: {
+            "output" => emission.output_id, "route" => route_path,
+            "files" => written,
+          },
+          remediation: "align the output destination/layout route with the " \
+                       "written artifact path or drop the route declaration",
+        )
+      end
+    end
 
-      registry = JSON.parse(File.read(path))
-      entry = registry[output_id] || registry[output_id.to_s]
-      return [] unless entry.is_a?(Hash)
+    # the PDF artifact's destination root and written relative file paths:
+    # from the build's artifacts, else the stale-output registry
+    def pdf_artifact(emission)
+      artifact = artifacts_by_output[emission.output_id]
+      return [artifact.root, artifact.files] if artifact
+
+      entry = registry_entries[emission.output_id] ||
+              registry_entries[emission.output_id.to_s]
+      return [nil, []] unless entry.is_a?(Hash)
 
       destination = entry["destination"].to_s
-      root = @workspace.destination(destination)
-      Array(entry["files"]).map { |relative| File.join(root, relative) }
-    rescue JSON::ParserError, SystemCallError
-      []
+      [@workspace.destination(destination),
+       Array(entry["files"]).map(&:to_s)]
+    end
+
+    def registry_entries
+      @registry_entries ||= begin
+        path = @workspace.registry_path
+        File.file?(path) ? JSON.parse(File.read(path)) : {}
+      rescue JSON::ParserError, SystemCallError
+        {}
+      end
     end
   end
 end

@@ -882,7 +882,7 @@ validate, discover by manifest id and resolve through a rendering
 configuration's `source: flavor` profile from that copy alone. The OIML
 package spec proves the same theme/branding surface. Remaining gaps: both
 packages' PDF profiles (`outputs/pdf/pdf.xsl` for ISO, `pdf.xsl` for IHO)
-still `xsl:import` their stylesheet from the gem's `lib/isodoc/<flavor>/`
+still `xsl:import` their stylesheet from the gem's `lib/metanorma/<flavor>/xsl/`
 tree, and the ISO DOCX template data stays under the gem's
 `data/iso-dis/` beside the package (declared `docx: ../../data/iso-dis`).
 
@@ -1227,7 +1227,16 @@ additively, by the generated LML JSON Schema + `LmlSchemaVersionPolicy`
 content-addressed target cache (`build/cache/`, per-source and per-process
 content keys), records each step's status (`built`/`cached`/`source`),
 duration, memory and cache key in `build/report.json` together with node
-counts, cache hits/misses and artifact file checksums. Each output gets a
+counts, cache hits/misses and artifact file checksums. The report's
+`selection` block (`GraphSelection`) records the requested targets, every
+selected DAG node with its reason (`requested`, `required-by-output`,
+`dependency`), the omitted targets and artifacts with their reason
+(`not-requested`, `unreferenced`) and the selected outputs with their
+reason (`default`, `requested`, `required-target`). `mxg build --budget
+FILE` evaluates the build against a `GraphBudget` policy
+(`GraphBudgetHarness`) and records the policy, result, violations and
+per-target measurements in the report's `budget` block; violations are
+warning diagnostics (errors under a `strict: true` budget). Each output gets a
 lineage record `build/lineage/<output>.json`: artifact checksum/files,
 engine version, projection definition (rendering configuration path +
 sha256, view/layout/output/profile), input target hashes, the exact
@@ -1353,7 +1362,15 @@ WebSite URL agreement (`mxg:site/missing-structured-data`,
 index reports `mxg:site/missing-view-entries`,
 `mxg:site/unresolved-view-entry` and `mxg:site/duplicate-view-entry`.
 Builds write emission summaries to `build/collection/emissions/<output>.json`
-so parity can be re-run on existing outputs.
+so parity can be re-run on existing outputs. A PDF emission's declared
+route file paths are checked against the written PDF artifact files (relative
+to the output destination root, or the registry's recorded files): a route
+without a written file is an orphan route reported as
+`mxg:parity/unwritten-route` with the route and the written files. The
+`metanorma.collection-pdf` action records a single emitted PDF's path
+relative to its output destination on the model (`relative_path`) so
+`files.write` places it at the route's file path (the route and the written
+artifact agree).
 
 **Pilot parity leg (#19)** (`pilot_parity.rb`, `script/pilot_parity.rb`,
 `spec/next_graph/fixtures/parity-pilot/`, `spec/next_graph/pilot_parity_spec.rb`).
@@ -1627,8 +1644,12 @@ config model composes `input.yml`, `processes.yml`, `output.yml` (or one
 file) with `include:` and typed sections: sources, views, layouts, profiles,
 variants/parameters, transforms, projections, outputs, site block;
 `mxg validate`, `mxg plan --json`, `mxg build`, `mxg config show --resolved`
-run over it. The four legacy JSON Schemas under `schemas/` are generated
-from one Ruby definition (`script/generate_schemas.rb`).
+run over it. `mxg plan --json` also prints the declared projection
+definitions (the composed config's own and those declared by rendering
+configuration data sources) with their resolved parameter bindings and
+emits, without evaluating them. The four legacy JSON Schemas under
+`schemas/` are generated from one Ruby definition
+(`script/generate_schemas.rb`).
 
 **LML SSOT schemas and version policy (#33)**
 (`lml_schema.rb`, `lml_schema_generator.rb`, `lml_schema_validator.rb`,

@@ -858,7 +858,11 @@ strict flag, status, duration_ms, memory_kb, summary (targets, sources,
 built, cached, failed, artifacts, files, diagnostic counts), cache stats
 (enabled, hits, misses, uncacheable, entries), per-step records (status,
 duration_ms, memory_kb, cache_key), artifacts (id/kind/destination/files with
-sha256 and checksum), diagnostic summary and error. The lineage record per
+sha256 and checksum), selection (requested targets, selected DAG nodes and
+selected outputs with their reasons, omitted targets and outputs with their
+reasons), budget (the `GraphBudget` policy, result, violations and per-target
+measurements when `--budget FILE` or a `GraphBudget` is given), diagnostic
+summary and error. The lineage record per
 artifact carries: artifact checksum/files, engine, projection definition
 (configuration path + sha256, collection/edition/view/layout/output/profile,
 config document hashes), inputs (target/kind/sha256), node_set (collection
@@ -1148,6 +1152,16 @@ the build (`mxg build --parity`) and the CLI (`mxg parity CONFIG... [--json]
   entries; emission links and entry routes resolve
   (`mxg:parity/unresolved-link`, `mxg:parity/unresolved-route`,
   `mxg:parity/unresolved-anchor`, `mxg:parity/unresolved-asset`).
+- **PDF outputs** — the artifact's written PDF files exist and start with
+  `%PDF-` (`mxg:parity/missing-output`, `mxg:parity/invalid-pdf`), and
+  every declared emission route file path is among the written files
+  relative to the output destination root (or the registry's recorded
+  files): a route without a written file is an orphan route reported as
+  `mxg:parity/unwritten-route` with the route and the written files.
+  `metanorma.collection-pdf` records a single emitted PDF's path relative to
+  its output destination (`relative_path`) and `files.write` places a model
+  carrying `relative_path` at that path under the destination, so the
+  emission route and the written artifact agree.
 - **SPA output audit** — required files (`index.html`, `404.html`,
   `sitemap.xml`, `robots.txt`, `_redirects`), duplicate routes
   (`mxg:parity/duplicate-route`), data chunks exist and parse
@@ -1363,7 +1377,7 @@ precedence order and the winner, and `merged` the deep merge of all layers.
   theme and branding surface.
 - Remaining conversion gaps (`#34`): both packages' publication PDF profiles
   (`outputs/pdf/pdf.xsl` for ISO, `pdf.xsl` for IHO) still `xsl:import` the
-  flavor's stylesheet from the gem's `lib/isodoc/<flavor>/` tree, and the
+  flavor's stylesheet from the gem's `lib/metanorma/<flavor>/xsl/` tree, and the
   ISO DOCX template data stays under the gem's `data/iso-dis/` beside the
   package (declared `docx: ../../data/iso-dis`). The flavor gems do not yet
   render HTML/DOCX/PDF from package data only, and the package data is not

@@ -548,6 +548,43 @@ RSpec.describe NextGraph::GraphParity do
     end
   end
 
+  it "reports a PDF emission route that no written artifact file carries" do
+    Dir.mktmpdir("mxg-parity") do |dir|
+      input = write_config(dir)
+      write_site(dir)
+      healthy_emissions(dir)
+      route = "editions/demo-en/demo-complete-edition.pdf"
+      write_emission(
+        dir, "pdf-out", "complete_edition", view: "leaf-pages",
+        routes: [{ "path" => "/#{route}", "file_path" => route,
+                   "title" => "Complete edition", "kind" => "pdf",
+                   "entry_ids" => ["doc-1"] }],
+        entries: [site_entry("doc-1", "/#{route}", "section", "Doc 1")],
+      )
+      write(dir, "build/registry.json", JSON.pretty_generate(
+        "pdf-out" => { "destination" => ".", "files" => ["demo-complete-edition.pdf"] },
+      ))
+      write(dir, "demo-complete-edition.pdf", "%PDF-1.7\n")
+
+      diagnostics = parity(dir, input).diagnostics
+      unwritten = diagnostics.find do |item|
+        item.code == "mxg:parity/unwritten-route"
+      end
+      expect(unwritten).not_to be_nil
+      expect(unwritten.params["output"]).to eq("pdf-out")
+      expect(unwritten.params["route"]).to eq(route)
+      expect(unwritten.params["files"]).to eq(["demo-complete-edition.pdf"])
+
+      # writing the PDF at the declared route path resolves the diagnostic
+      write(dir, route, "%PDF-1.7\n")
+      write(dir, "build/registry.json", JSON.pretty_generate(
+        "pdf-out" => { "destination" => ".", "files" => [route] },
+      ))
+      fixed = parity(dir, input).diagnostics
+      expect(fixed.map(&:code)).not_to include("mxg:parity/unwritten-route")
+    end
+  end
+
   it "does not route-compare a whole-publication PDF that shares the site view" do
     Dir.mktmpdir("mxg-parity") do |dir|
       input = write_config(dir)

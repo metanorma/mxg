@@ -140,6 +140,36 @@ RSpec.describe NextGraph::CLI do
       end
     end
 
+    it "prints the declared projections with their bindings in plan --json" do
+      Dir.mktmpdir("mxg-cli") do |dir|
+        fixture = File.expand_path("fixtures/projection-pilot", __dir__)
+        FileUtils.cp_r(Dir.glob(File.join(fixture, "*")), dir)
+        input = File.join(dir, "build.yml")
+
+        output, error = run_cli("plan", input, "--json",
+                                "--target", "collection-graph")
+
+        expect(error).to be_nil
+        document = JSON.parse(output)
+        expect(document["plan"]).to eq(%w[demo-doc parsed-document rendering
+                                          collection-graph])
+        expect(document["projections"].map { |item| item["name"] })
+          .to eq(["pilot-pages"])
+        projection = document["projections"].first
+        expect(projection["source"]).to eq("config")
+        expect(projection["bindings"]).to include("edition" => "1")
+        expect(projection["definition"]["emit"].map { |emit| emit["kind"] })
+          .to eq(%w[site-spa site-static pdf])
+        expect(projection["definition"]["fidelity"]["preserves"])
+          .to include("anchors", "links", "semantics")
+
+        text, text_error = run_cli("plan", input, "--target", "collection-graph")
+        expect(text_error).to be_nil
+        expect(text).to include("projections:")
+        expect(text).to include("pilot-pages (config): emits site-spa, site-static, pdf")
+      end
+    end
+
     it "emits a machine-readable failure document and raises on errors" do
       Dir.mktmpdir("mxg-cli") do |dir|
         input = scaffold(dir)

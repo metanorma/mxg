@@ -34,7 +34,7 @@ RSpec.describe NextGraph::MetanormaCollectionPdf do
     NextGraph::GraphWorkspace.new(sample: dir, source_root: dir, out_root: dir)
   end
 
-  def action(configuration:, children: [])
+  def action(configuration:, children: [], ws: workspace)
     inputs = NextGraph::GraphPortValues.new([
       ["configuration",
        NextGraph::GraphModel.new(id: "config", path: configuration)],
@@ -43,7 +43,7 @@ RSpec.describe NextGraph::MetanormaCollectionPdf do
                                  children: children)],
     ])
     described_class.new(
-      process({ "output" => "pdf" }), inputs, workspace
+      process({ "output" => "pdf" }), inputs, ws
     )
   end
 
@@ -167,5 +167,62 @@ RSpec.describe NextGraph::MetanormaCollectionPdf do
     expect(policy.per_entry_layout?(configuration, "pdf-envelope")).to eq(false)
     expect(policy.per_entry_layout?(configuration, "pdf-grouped")).to eq(false)
     expect(policy.per_entry_layout?(configuration, "missing")).to be_nil
+  end
+
+  it "records the output-destination-relative path of a single emitted PDF" do
+    configuration = write("pdf.yaml", <<~YAML)
+      schema_version: "1"
+      collection: demo
+      edition: current
+      outputs:
+        - name: pdf
+          kind: pdf
+          view: documents
+          layout: complete-edition-envelopes
+          destination: editions
+    YAML
+    extracted = workspace
+    extracted.build_options = NextGraph::BuildOptions.new(compile: false)
+    step = extracted.step_dir("pdf")
+    emitted = File.join(step, "editions", "s4-en", "demo-complete-edition.pdf")
+    FileUtils.mkdir_p(File.dirname(emitted))
+    File.binwrite(emitted, "%PDF-1.7\n")
+
+    result = action(configuration: configuration, ws: extracted).call
+    expect(result.path).to eq(emitted)
+    expect(result.root).to be_nil
+    expect(result.attributes["relative_path"])
+      .to eq("s4-en/demo-complete-edition.pdf")
+  end
+
+  it "keeps each per-document PDF's relative path when several are emitted" do
+    configuration = write("pdf.yaml", <<~YAML)
+      schema_version: "1"
+      collection: demo
+      edition: current
+      outputs:
+        - name: pdf
+          kind: pdf
+          view: documents
+          layout: documents
+          destination: build/pdf
+    YAML
+    extracted = workspace
+    extracted.build_options = NextGraph::BuildOptions.new(compile: false)
+    step = extracted.step_dir("pdf")
+    first = File.join(step, "build", "pdf", "demo.pdf")
+    second = File.join(step, "build", "pdf", "notes.pdf")
+    FileUtils.mkdir_p(File.dirname(first))
+    File.binwrite(first, "%PDF-1.7\n")
+    File.binwrite(second, "%PDF-1.7\n")
+
+    result = action(configuration: configuration, ws: extracted).call
+    expect(result.root).to eq(File.join(step, "build", "pdf"))
+    children = result.children.each_with_object({}) do |child, map|
+      map[child.attributes["relative_path"]] = child.path
+    end
+    expect(children).to eq(
+      "demo.pdf" => first, "notes.pdf" => second
+    )
   end
 end

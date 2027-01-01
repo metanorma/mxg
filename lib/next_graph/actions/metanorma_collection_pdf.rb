@@ -85,15 +85,20 @@ module NextGraph
     private
 
     # The produced model wrapping the PDF files: the single file itself, or
-    # a directory model with one child per PDF.
+    # a directory model with one child per PDF. The single file carries its
+    # path relative to the output destination root as `relative_path` so
+    # files.write places it at the route's file path (the emission route and
+    # the written artifact agree, #19).
     def pdf_model(paths, root, emission)
       if paths.size == 1
+        relative = relative_to(paths.first, root)
+        attributes = relative ? GraphRecord.new([["relative_path", relative]]) : nil
         GraphModel.new(id: result_id, kind: result_kind,
                        path: paths.first, emission: emission,
-                       provenance: provenance)
+                       attributes: attributes, provenance: provenance)
       else
         children = paths.map do |path|
-          relative = Pathname.new(path).relative_path_from(Pathname.new(root)).to_s
+          relative = relative_to(path, root)
           GraphModel.new(id: "#{result_id}/#{relative}",
                          kind: result_kind, path: path,
                          attributes: GraphRecord.new([["relative_path", relative]]),
@@ -103,6 +108,16 @@ module NextGraph
                        path: root, root: root, children: children,
                        emission: emission, provenance: provenance)
       end
+    end
+
+    # the file path relative to the output destination root (nil when the
+    # file is not inside the root)
+    def relative_to(path, root)
+      Pathname.new(File.expand_path(path))
+              .relative_path_from(Pathname.new(File.expand_path(root)))
+              .to_s
+    rescue ArgumentError
+      nil
     end
 
     # the output's layout strategy: per-entry layouts deliver one PDF per

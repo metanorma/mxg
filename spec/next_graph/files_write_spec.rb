@@ -61,4 +61,42 @@ RSpec.describe "NextGraph::FilesWrite" do
         .to eq("title: Changed\n")
     end
   end
+
+  def write_at(dir, process, relative_path)
+    workspace = NextGraph::GraphWorkspace.new(
+      sample: dir, source_root: dir, out_root: dir,
+    )
+    source = NextGraph::GraphModel.new(
+      id: "source", kind: "file:yaml", path: File.join(dir, "page.yaml"),
+      attributes: NextGraph::GraphRecord.new([["relative_path", relative_path]]),
+    )
+    inputs = NextGraph::GraphPortValues.new([["model", source]])
+    NextGraph::FilesWrite.new(process, inputs, workspace).call
+  end
+
+  it "writes a single model at its declared relative_path under the destination" do
+    Dir.mktmpdir("mxg-files-write-relative") do |dir|
+      File.write(File.join(dir, "page.yaml"), "title: Demo\n")
+      process = write_process
+      result = write_at(dir, process, "editions/demo-en/page.yaml")
+
+      expect(File.read(File.join(dir, "out", "editions", "demo-en", "page.yaml")))
+        .to eq("title: Demo\n")
+      expect(File.exist?(File.join(dir, "out", "page.yaml"))).to be(false)
+      expect(result.attributes["written_paths"])
+        .to eq(["editions/demo-en/page.yaml"])
+    end
+  end
+
+  it "falls back to the basename for a relative_path that escapes the destination" do
+    Dir.mktmpdir("mxg-files-write-unsafe") do |dir|
+      File.write(File.join(dir, "page.yaml"), "title: Demo\n")
+      process = write_process
+      result = write_at(dir, process, "../escape/page.yaml")
+
+      expect(File.read(File.join(dir, "out", "page.yaml"))).to eq("title: Demo\n")
+      expect(File.exist?(File.join(dir, "escape", "page.yaml"))).to be(false)
+      expect(result.attributes["written_paths"]).to eq(["page.yaml"])
+    end
+  end
 end

@@ -28,6 +28,14 @@ module NextGraph
       @dag.each { |node| lines << node_line(node) }
       lines << "artifacts:"
       @artifacts.each { |output| lines << artifact_line(output) }
+      unless projections.empty?
+        lines << "projections:"
+        projections.each do |projection|
+          lines << "  #{projection['name']} (#{projection['source']}): " \
+                   "emits #{Array(projection.dig('definition', 'emit'))
+                                 .map { |emit| emit['kind'] }.join(', ')}"
+        end
+      end
       lines.join("\n")
     end
 
@@ -90,7 +98,18 @@ module NextGraph
         "nodes" => @dag.map { |node| node_report(node) },
         "processes" => @dag.processes.map { |process| process_report(process) },
         "artifacts" => @artifacts.map { |output| artifact_report(output) },
+        "projections" => projections,
       }
+    end
+
+    # the projection definitions the resolved configuration declares (the
+    # composed config's own projections and those declared by rendering
+    # configuration data sources), with their resolved parameter bindings:
+    # printed by `mxg plan` without evaluating or executing them
+    def projections
+      @projections ||= Projection::Plan.new(resolver: @resolver).declarations.map do |declaration|
+        declaration.report.merge("bindings" => declaration.bindings)
+      end
     end
 
     def node_report(node)
