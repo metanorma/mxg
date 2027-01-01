@@ -218,6 +218,44 @@ RSpec.describe NextGraph::MetanormaProcessor::CollectionGraph do
       expect(clauses.map(&:title)).to eq(%w[Scope Scope])
       expect(built.relations.count { |rel| rel.role == "section" }).to eq(2)
     end
+
+    it "matches a part by a descriptor segment, not a substring of another part" do
+      iso = lambda do |identifier|
+        Relaton::Bib::Bibdata.from_yaml(<<~YAML)
+          title:
+            - language: en
+              type: title-main
+              content: Part #{identifier}
+          type: collection
+          docidentifier:
+            - type: iso
+              primary: true
+              content: #{identifier}
+          language:
+            - en
+        YAML
+      end
+      built = described_class.new(
+        bibdata: iso.call("SRL"),
+        parts: [iso.call("10303-50"), iso.call("10303-501")],
+        documents: [
+          spine_document(source_id: "iso-10303-50/document", title: "Part 50"),
+          spine_document(source_id: "iso-10303-501/document", title: "Part 501"),
+        ],
+        collection: "srl", edition: "12",
+      ).build
+
+      parts = built.nodes.select { |node| node.kind == "part" }
+      clause_relations = built.relations.select { |rel| rel.role == "clause" }
+
+      aggregate_failures do
+        expect(parts.map(&:id)).to eq(%w[part-50-en part-501-en])
+        expect(clause_relations.map(&:from)).to eq(%w[part-50-en part-501-en])
+        expect(built.nodes.map(&:id).uniq.size).to eq(built.nodes.size)
+        expect(parts.map { |node| node.payload.ref })
+          .to eq(%w[iso-10303-50/document iso-10303-501/document])
+      end
+    end
   end
 
   describe "schema sets (#91)" do

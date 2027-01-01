@@ -11,7 +11,7 @@ module NextGraph
     # #call(index, total, report); NullProgress is the default no-op.
     class Scanner
       # metanorma-standoc ships the operative metanorma profile by path;
-      # when that gem is not in the bundle, svg_conform's bundled
+      # when that gem is not in the bundle, eikogram-svg's bundled
       # metanorma-sample profile is the fallback (never its bare engine
       # name).
       STANDOC_PROFILE_PATH =
@@ -22,8 +22,8 @@ module NextGraph
         standoc = standoc_profile
         return standoc if standoc
 
-        require "svg_conform"
-        File.join(SvgConform::Profile::PROFILES_DIR,
+        require "eikogram/svg/conform"
+        File.join(Eikogram::Svg::Conform::Profile::PROFILES_DIR,
                   "#{SAMPLE_PROFILE_NAME}.yml")
       end
 
@@ -63,9 +63,9 @@ module NextGraph
       private
 
       def build_validator
-        require "svg_conform"
+        require "eikogram/svg/conform"
 
-        SvgConform::Validator.new
+        Eikogram::Svg::Conform::Validator.new
       end
 
       def scan_one(validator, path, index, total)

@@ -1209,6 +1209,10 @@ module NextGraph
           if anchor.strip.empty? && !address.empty? && address != identity
             anchor = address
           end
+          # collection graph nodes without an authored anchor use their node
+          # id as the anchor (the document-collection graph's anchor_for
+          # semantics)
+          anchor = node_id if anchor.strip.empty? && !node_id.to_s.strip.empty?
           raw_direction = variants["direction"].to_s
           raw_direction = attrs["direction"].to_s if raw_direction.empty?
           vertical = attrs["vertical_layout"] == true ||

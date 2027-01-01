@@ -62,6 +62,10 @@ RSpec.describe NextGraph::Delivery::Expectations do
     manifest = described_class.load(
       File.join(NextGraph::ROOT, "expectations", "smol-expectations.yaml")
     )
+    expect(manifest.sections_min).to eq(0)
+    expect(manifest.index_pages).to eq(0)
+    expect(manifest.schema_attachments_min).to eq(48)
+    expect(manifest.schema_docs_min).to eq(48)
     expect(manifest.missing_express_max).to eq(0)
     expect(manifest.broken_links_max).to eq(0)
     expect(manifest.build_dir_references_max).to eq(1)
@@ -69,7 +73,7 @@ RSpec.describe NextGraph::Delivery::Expectations do
     expect(manifest.missing_schema_remarks_max).to eq(0)
     expect(manifest.asciidoc_leaks_max).to eq(0)
     expect(manifest.hotspots_min).to eq(6588)
-    expect(manifest.hotspots_broken_max).to eq(966)
+    expect(manifest.hotspots_broken_max).to eq(0)
     expect(manifest.keyed_remarks_max).to eq(0)
   end
 

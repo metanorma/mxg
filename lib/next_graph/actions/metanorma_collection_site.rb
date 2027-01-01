@@ -18,6 +18,14 @@ module NextGraph
       workspace&.reinflate_slice
     end
 
+    # The leaf output content digests folded into the site cache key
+    # (#131): the compiled HTML sets and schema sets the site renders
+    # from. Replacing a leaf's outputs (or its cache entry) invalidates a
+    # previously rendered site even when the upstream key is unchanged.
+    def self.cache_input_digest(workspace, process)
+      CollectionAction.leaf_output_digest(workspace, process)
+    end
+
     def call
       require_metanorma!
 
@@ -61,6 +69,13 @@ module NextGraph
       nav = process.args["nav"]
       attachments = SchemaAttachments.from_inputs(inputs).site_files
       builder_options = { payloads: payloads, payload_roots: roots }
+      builder_options.merge!(
+        CollectionLocaleVariants.new(
+          configuration_path: inputs.fetch("configuration").path,
+          graph: inputs.fetch("graph").content,
+          kind: kind,
+        ).builder_options,
+      )
       serializer_options = {}
       serializer_options[:asset_files] = attachments unless attachments.empty?
       slice_option = nil
@@ -141,12 +156,16 @@ module NextGraph
 
     # The site freshness gate: the source tree under the sample root (the
     # work tree excluded) plus the render toolchain, recorded beside the
-    # site in <site>/.suma-site-build.json.
+    # site in <site>/.suma-site-build.json. The leaf targets' output files
+    # are inputs too: the site renders from the compiled leaves, so a
+    # replaced leaf output invalidates the recorded site even though the
+    # source tree did not change (#131).
     def site_build_for(root)
       SiteBuild.new(
         root: workspace.sample,
         output_directory: root,
         exclude: [workspace.work],
+        inputs: CollectionAction.leaf_output_files(workspace, process),
       )
     end
 

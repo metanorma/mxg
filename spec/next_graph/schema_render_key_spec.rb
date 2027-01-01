@@ -261,6 +261,38 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
         .not_to eq(base)
     end
 
+    it "includes the staged figure contents so a changed figure is not reused" do
+      adoc = File.join(dir, "doc_demo.adoc")
+      File.write(adoc, "= Demo\n\nimage::fig.svg[]\n")
+      documents = document_set
+      snapshot = File.join(dir, "fig.snapshot")
+      File.write(snapshot, "<svg>v1</svg>")
+      destination = File.join(dir, "images/fig.svg")
+      records = [NextGraph::GraphRecord.new([
+        ["destination", destination], ["snapshot", snapshot],
+      ])]
+      with_figures = NextGraph::GraphModel.new(
+        id: "documents/demo", kind: "file:metanorma+adoc", path: adoc,
+        attributes: NextGraph::GraphRecord.new([
+          ["schema_id", "demo"], ["relative_path", "demo/doc_demo.adoc"],
+          ["staged_figures", records],
+        ]),
+      )
+      plain = NextGraph::GraphModel.new(
+        id: "documents/demo", kind: "file:metanorma+adoc", path: adoc,
+        attributes: NextGraph::GraphRecord.new([
+          ["schema_id", "demo"], ["relative_path", "demo/doc_demo.adoc"],
+        ]),
+      )
+      ws = workspace
+      base = key_for(ws, with_figures, documents, adoc)
+      expect(base).not_to eq(key_for(ws, plain, documents, adoc))
+      expect(key_for(ws, with_figures, documents, adoc)).to eq(base)
+
+      File.write(snapshot, "<svg>v2</svg>")
+      expect(key_for(ws, with_figures, documents, adoc)).not_to eq(base)
+    end
+
     it "embeds the model front end in the render key" do
       adoc = File.join(dir, "doc_demo.adoc")
       File.write(adoc, "= Demo\n")

@@ -12,7 +12,7 @@ module NextGraph
       document = inputs.fetch("document")
       path = document.path or
         raise GraphActionError, "metanorma.preprocess: document has no file"
-      collection = inputs.fetch("collection").content or
+      collection = ExpressirCollection.rehydrate(inputs.fetch("collection")) or
         raise GraphActionError, "metanorma.preprocess: collection has no content"
       base_dir = if process.args["base_dir"]
                    File.expand_path(process.args["base_dir"], workspace.sample)

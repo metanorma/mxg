@@ -59,3 +59,86 @@ RSpec.describe NextGraph::MetanormaCompileDocuments::IncludeTree do
     expect(tree.in_tree?).to be(true)
   end
 end
+
+RSpec.describe NextGraph::MetanormaCompileDocuments::CompileRun do
+  let(:dir) { Dir.mktmpdir("compile-run") }
+
+  after { FileUtils.remove_entry(dir) }
+
+  def write(relative, content)
+    path = File.join(dir, relative)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+    path
+  end
+
+  def compile_job(src, expected, options = {})
+    { child_id: "doc-1", src: src, expected: expected, plugins: false,
+      options: { frontend: "model", extension_keys: [:html], novalid: true,
+                 install_fonts: false, output_dir: dir, base_dir: dir,
+                 agree_to_terms: true, continue_without_fonts: true,
+                 **options } }
+  end
+
+  it "compiles a document in the caller Ractor and verifies the outputs" do
+    require "metanorma"
+    require "metanorma/standoc"
+    src = write("document.adoc", <<~ADOC)
+      = Example
+      :mn-document-class: standoc
+      :docfile: document.adoc
+      :novalid:
+      :no-isobib:
+
+      == Scope
+
+      A paragraph.
+    ADOC
+    expected = [File.join(dir, "document.html")]
+
+    expect(described_class.call(compile_job(src, expected))).to be(true)
+    expect(File.file?(expected.first)).to be(true)
+    expect(File.read(expected.first)).to include("Scope")
+  end
+
+  it "raises the GraphActionError for a missing expected output" do
+    require "metanorma"
+    require "metanorma/standoc"
+    src = write("document.adoc", <<~ADOC)
+      = Example
+      :mn-document-class: standoc
+      :docfile: document.adoc
+      :novalid:
+      :no-isobib:
+
+      == Scope
+
+      A paragraph.
+    ADOC
+    expected = [File.join(dir, "document.html"),
+                File.join(dir, "document.missing.xml")]
+
+    expect { described_class.call(compile_job(src, expected)) }
+      .to raise_error(NextGraph::GraphActionError,
+                      /missing document\.missing\.xml for doc-1/)
+  end
+
+  it "deep-copies the compile options for the compiler" do
+    options = { extension_keys: [:html], output_dir: "out", base_dir: "base" }
+    copy = described_class.mutable_options(options)
+
+    expect(copy).to eq(options)
+    expect(copy).not_to equal(options)
+    expect(copy[:extension_keys]).not_to equal(options[:extension_keys])
+    expect(copy[:output_dir]).not_to equal(options[:output_dir])
+  end
+end
+
+RSpec.describe NextGraph::MetanormaCompileDocuments do
+  it "keeps worker-Ractor compiles opt-in via MXG_RACTOR_COMPILE" do
+    expect(described_class.ractor_compile_enabled?({})).to be(false)
+    expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "0" })).to be(false)
+    expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "1" })).to be(true)
+    expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "true" })).to be(true)
+  end
+end

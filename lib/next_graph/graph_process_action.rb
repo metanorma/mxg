@@ -33,6 +33,26 @@ module NextGraph
       def cache_variant(_workspace)
         nil
       end
+
+      # The content digest material of the input targets' output files
+      # this action reads in addition to its input keys (a site rendered
+      # from the leaf output files): a canonical value the executor folds
+      # into the process cache key, so replacing an upstream output under
+      # an unchanged upstream key invalidates this target. nil when the
+      # action's output is a function of its inputs' keys, args and build
+      # variant only.
+      def cache_input_digest(_workspace, _process)
+        nil
+      end
+
+      # Whether the action may run in a worker Ractor for an independent
+      # DAG node. The executor builds a shareable job from the process,
+      # its resolved inputs and a workspace descriptor and runs it through
+      # RactorPool; a Ractor::* failure falls back to the caller Ractor.
+      def ractor_parallel(flag = nil)
+        @ractor_parallel = flag unless flag.nil?
+        @ractor_parallel == true
+      end
     end
 
     attr_reader :process, :inputs, :workspace

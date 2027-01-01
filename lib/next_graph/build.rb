@@ -125,6 +125,18 @@ module NextGraph
       puts "plan: #{dag.processes.map(&:output).join(' -> ')}"
       return if check_only
 
+      # the LutaML plugin's staged figure copies stay in place for the
+      # build's later processes via its deferred-cleanup manifest and are
+      # consumed when this build ends, however it ends (#131)
+      StagedFigures.with_build(@workspace,
+                               manifest: staged_figures_manifest) do
+        run_with_cache(dag, started)
+      end
+    end
+
+    private
+
+    def run_with_cache(dag, started)
       cache = GraphCache.new(@workspace.cache_dir, enabled: @cache_enabled)
       @executor = executor_for(cache)
       prepare_incremental_plan if @build_options.incremental?
@@ -170,7 +182,34 @@ module NextGraph
       write_provenance
     end
 
-    private
+    # The staged-figures manifest of this build leg: the leg's own manifest
+    # file under the work dir (parallel shard/isolate legs never share
+    # one), or the manifest named by METANORMA_LUTAML_STAGED_FIGURES_MANIFEST
+    # when the caller already set one (figures pre-staged for this build
+    # are recorded there and consumed with the rest at the end).
+    def staged_figures_manifest
+      from_env = ENV.fetch(StagedFigures::ENV_VAR, nil).to_s
+      return from_env unless from_env.empty?
+
+      StagedFigures.leg_manifest_path(@workspace, staged_manifest_suffix)
+    end
+
+    # The manifest suffix of a partial staged leg: a render shard, an
+    # isolate leg or a reinflate shard writes its own manifest beside its
+    # report so concurrent legs over one store never consume each other's
+    # recorded copies.
+    def staged_manifest_suffix
+      return nil unless @staged
+
+      if @staged.shard
+        "stage-shard-#{@staged.shard[0]}-of-#{@staged.shard[1]}"
+      elsif @staged.isolate
+        "stage-isolate-#{@staged.isolate.to_s.gsub(/[^A-Za-z0-9._-]+/, '_')}"
+      elsif @staged.reinflate_shard
+        index, total = @staged.reinflate_shard
+        "reinflate-shard-#{index}-of-#{total}"
+      end
+    end
 
     # the staged reinflate slice of this run ({ "index", "total",
     # "members" }) or nil for a full build

@@ -143,7 +143,8 @@ module NextGraph
     def write(key, model, allow_content_omission: false)
       return false unless enabled?
 
-      descriptor = encode_model(model, allow_content_omission: allow_content_omission)
+      descriptor = encode_model(model, allow_content_omission: allow_content_omission,
+                                       memo: {}.compare_by_identity)
       return false if descriptor.nil?
 
       FileUtils.mkdir_p(@dir)
@@ -258,10 +259,11 @@ module NextGraph
       path_ok = model.path.nil? || File.exist?(model.path)
       root_ok = model.root.nil? || File.exist?(model.root)
       listed_ok = written_paths_exist?(model)
+      staged_ok = StagedFigures.snapshots_exist?(model.attributes)
       children_ok = model.children.all? do |child|
         child.is_a?(GraphObject) ? files_exist?(child) : true
       end
-      path_ok && root_ok && listed_ok && children_ok
+      path_ok && root_ok && listed_ok && staged_ok && children_ok
     end
 
     # a model that lists its written paths must still have them
@@ -281,14 +283,15 @@ module NextGraph
 
     # --- encoding --------------------------------------------------------
 
-    def encode_model(model, allow_content_omission:)
+    def encode_model(model, allow_content_omission:, memo: nil)
       return nil unless model.is_a?(GraphModel)
 
       children = []
       model.children.each do |child|
         return nil unless child.is_a?(GraphModel)
 
-        encoded = encode_model(child, allow_content_omission: allow_content_omission)
+        encoded = encode_model(child, allow_content_omission: allow_content_omission,
+                                     memo: memo)
         return nil if encoded.nil?
 
         children << encoded
@@ -300,7 +303,7 @@ module NextGraph
 
       content, content_ok = encode_content(
         model.content, model.children,
-        allow_content_omission: allow_content_omission,
+        allow_content_omission: allow_content_omission, memo: memo,
       )
       return nil if !content_ok && !allow_content_omission
       content = nil unless content_ok
@@ -364,20 +367,27 @@ module NextGraph
         reference.instance_of?(NextGraph::MetanormaProcessor::BibEntry)
     end
 
-    def encode_content(content, children, allow_content_omission: false)
+    def encode_content(content, children, allow_content_omission: false, memo: nil)
       if content.is_a?(Array) && !children.empty? &&
           content.all? { |item| children.any? { |child| child.equal?(item) } }
         return [{ "$children" => true }, true]
       end
       return [nil, true] if allow_content_omission
 
-      encoded = encode_value(content)
+      unless content.nil? || children.empty?
+        shared = children.index do |child|
+          child.is_a?(GraphModel) && child.content.equal?(content)
+        end
+        return [{ "$child_content" => shared }, true] if shared
+      end
+
+      encoded = encode_value(content, memo)
       return [nil, false] if encoded.equal?(UNENCODABLE)
 
       [encoded, true]
     end
 
-    def encode_value(content)
+    def encode_value(content, memo = nil)
       case content
       when nil, true, false, String, Integer, Float
         content
@@ -388,6 +398,8 @@ module NextGraph
       when Hash
         { "$hash" => encode_json_value(content) }
       when Lutaml::Model::Serializable
+        return memo.fetch(content) { memo[content] = encode_lutaml(content) } if memo
+
         encode_lutaml(content)
       else
         UNENCODABLE
@@ -420,28 +432,20 @@ module NextGraph
       end
     end
 
-    # serialize a LUTAML model through its own mapping; the stored YAML is
-    # the restored object's serialization (a fixed point), so a cache read
-    # reproduces exactly what was written and the round trip cannot silently
-    # lose attributes
+    # Serialize a LUTAML model through its own YAML mapping. The earlier
+    # fixed-point check (to_yaml -> from_yaml -> to_yaml -> from_yaml ->
+    # to_yaml) cost five full model passes — ~34 s for the 6.8 MB Ceradoc
+    # document model of ISO 10303-41 — and is unnecessary: a cache read
+    # reconstructs the model with from_yaml and rejects an entry it cannot
+    # reconstruct as InvalidEntry.
     def encode_lutaml(content)
       yaml = content.to_yaml
       return UNENCODABLE unless yaml.is_a?(String)
 
-      klass = content.class
-      restored = klass.from_yaml(yaml)
-      return UNENCODABLE unless restored.is_a?(klass)
-
-      canonical = restored.to_yaml
-      return UNENCODABLE unless canonical.is_a?(String)
-
-      check = klass.from_yaml(canonical)
-      return UNENCODABLE unless check.is_a?(klass) && check.to_yaml == canonical
-
       {
         "$lutaml" => {
-          "class" => klass.name,
-          "yaml" => canonical,
+          "class" => content.class.name,
+          "yaml" => yaml,
         },
       }
     rescue StandardError
@@ -543,6 +547,12 @@ module NextGraph
 
       if value.is_a?(Hash)
         return children if value["$children"] == true
+        if value.key?("$child_content")
+          index = value["$child_content"]
+          return nil unless index.is_a?(Integer) && index >= 0 && index < children.size
+
+          return children[index].content
+        end
         if value.key?("$record")
           return GraphRecord.new(value["$record"].map { |key, item| [key, decode_json_value(item)] })
         end

@@ -11,7 +11,7 @@ module NextGraph
 
     def call
       documents = inputs.fetch("documents")
-      collection = inputs.fetch("collection").content or
+      collection = ExpressirCollection.rehydrate(inputs.fetch("collection")) or
         raise GraphActionError, "metanorma.preprocess-documents: collection has no content"
       children = Array(documents.children)
       raise GraphActionError, "metanorma.preprocess-documents: document set is empty" if children.empty?

@@ -451,7 +451,8 @@ module NextGraph
       # the part a document set belongs to: the descriptor id prefixing its
       # documents' target ids (part-a/a-100 → part-a), else the expansion
       # instance's member segment; a part matches by its key or by its
-      # identifier being a segment of that descriptor id
+      # identifier being a segment of that descriptor id (a segment match,
+      # so part "50" does not claim the descriptor "iso-10303-501")
       def part_key_for(set)
         first = documents_of(set).first
         prefix = first&.attributes&.[]("source_id").to_s.split("/").first.to_s
@@ -461,9 +462,10 @@ module NextGraph
 
       def find_part(set, part_nodes)
         key = part_key_for(set)
+        segments = key.split(/[^A-Za-z0-9.]+/)
         part_nodes.find do |node|
           part = node.metadata["part"].to_s
-          !part.empty? && (key == part || key.include?(part))
+          !part.empty? && (key == part || segments.include?(part))
         end
       end
 

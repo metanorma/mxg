@@ -10,10 +10,75 @@ module NextGraph
   class SchemaSourceListing < Lutaml::Model::Serializable
     attribute :lines, SchemaSourceLine, collection: true
 
-    def self.build(schema, link_resolver:)
+    XREF_PATTERN = /<<([^,>]+)(?:,([^>]*))?>>/
+    ANCHOR_PATTERN = /\[\[([^\[\]\s,|]+)(?:[|,][^\]]*)?\]\]/
+
+    # +anchor_ids+ are the document anchor ids the template emits (defaults
+    # to the schema's emitted anchors): raw remark xrefs in the listing
+    # text are normalized against them so the rendered document's xrefs
+    # resolve.
+    def self.build(schema, link_resolver:, anchor_ids: nil)
       source = source_bytes(schema).force_encoding(Encoding::UTF_8)
+      ids = ((anchor_ids || anchor_ids_for(schema)) +
+             source.scan(ANCHOR_PATTERN).flatten).uniq
       spans = reference_spans(schema, link_resolver)
-      new(lines: build_lines(source, spans))
+      lines = build_lines(source, spans).map do |line|
+        normalize_line(line, schema, ids)
+      end
+      new(lines: lines)
+    end
+
+    def self.anchor_ids_for(schema, text = nil)
+      ids = ExpressirSchemaAnchors.new(schema).emitted_anchor_names +
+            [schema.id, "#{schema.id}_funds"]
+      ids + text.to_s.scan(ANCHOR_PATTERN).flatten
+    end
+
+    # Raw remark cross-references in the source listing are not Expressir
+    # model references (the listing passes their text through verbatim):
+    # normalize them to the forms the document resolves — a same-schema
+    # `express:S.L` xref to the emitted anchor, a cross-schema one to the
+    # sibling schema document, and any other unresolved target to its
+    # visible link text (the bracket form metanorma renders).
+    def self.normalize_xrefs(text, schema, ids)
+      text.gsub(XREF_PATTERN) do |match|
+        target = Regexp.last_match(1).to_s.strip
+        label = Regexp.last_match(2)
+        if target.include?("/") || target.include?("#") || ids.include?(target)
+          match
+        else
+          resolve_xref(target, label, schema, ids)
+        end
+      end
+    end
+
+    def self.resolve_xref(target, label, schema, ids)
+      unless target.start_with?("express:")
+        return label.to_s.empty? ? "[#{target}]" : label
+      end
+
+      reference = target.delete_prefix("express:")
+      namespace, local = reference.split(".", 2)
+      text = label.to_s.empty? ? (local || reference) : label
+      if namespace == schema.id
+        ids.include?(reference) ? "<<#{reference},#{text}>>" : text
+      elsif !namespace.to_s.empty?
+        "link:../#{namespace}/doc_#{namespace}.html##{reference}[#{text}]"
+      else
+        label.to_s.empty? ? "[#{target}]" : label
+      end
+    end
+
+    def self.normalize_line(line, schema, ids)
+      segments = line.segments.map do |segment|
+        next segment unless segment.link.nil?
+
+        text = normalize_xrefs(segment.text.to_s, schema, ids)
+        next segment if text == segment.text
+
+        SchemaSourceSegment.new(text: text)
+      end
+      SchemaSourceLine.new(segments: segments)
     end
 
     def self.source_bytes(schema)

@@ -11,6 +11,33 @@ module NextGraph
   class ExpressirCollection < GraphProcessAction
     method_name "collection"
 
+    # A collection restored from the content-addressed cache carries the
+    # schema model without the parser's transient source spans
+    # (source_offset/source_length live only in the parsing process):
+    # consumers that render the schema source (the LutaML preprocess
+    # templates, the schema-documents source listing) would lose it.
+    # Re-parse the manifest from its files when the positions are missing.
+    def self.rehydrate(collection)
+      repository = collection&.content
+      return repository unless repository
+
+      missing = repository.schemas.any? do |schema|
+        schema.respond_to?(:source_offset) && schema.source_offset.nil?
+      end
+      return repository unless missing
+
+      manifest_path = collection.path.to_s
+      return repository if manifest_path.empty? || !File.file?(manifest_path)
+
+      require "expressir"
+      entries = Expressir::SchemaManifest.from_file(manifest_path).schemas
+      return repository if entries.empty?
+
+      Expressir::Express::Parser.from_files(entries.map { |entry| entry.path.to_s })
+    rescue StandardError
+      repository
+    end
+
     def call
       require "expressir"
 

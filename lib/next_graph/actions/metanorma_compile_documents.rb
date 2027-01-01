@@ -10,8 +10,111 @@ module NextGraph
   # Metanorma HTML (and XML); each compiled child carries its source id,
   # relative path and presentation XML, so a collection's site and PDF
   # steps find the leaf's outputs.
+  #
+  # Independent documents over the bounded Ractor pool are opt-in via
+  # MXG_RACTOR_COMPILE=1 (default sequential). Worker compiles copy their
+  # input models and share the process GC, so they benefit many small
+  # documents (schema docs) while large documents get a larger per-worker
+  # memory share (MXG_RACTOR_COMPILE_WORKER_MB overrides the source-size
+  # estimate) and fewer workers under MXG_MEMORY_BUDGET_MB (default 8 GiB).
+  # Ractor:: failures fall back to the caller Ractor for exact parity.
   class MetanormaCompileDocuments < GraphProcessAction
     method_name "compile-documents"
+
+    COMPILE_ENV = "MXG_RACTOR_COMPILE"
+    COMPILE_PER_WORKER_ENV = "MXG_RACTOR_COMPILE_WORKER_MB"
+    DEFAULT_COMPILE_PER_WORKER_MB = 1024.0
+    COMPILE_PER_WORKER_MAX_MB = 4096.0
+    COMPILE_PER_WORKER_BYTES_FACTOR = 2500
+
+    # One document's compile plan: everything the compiler needs, prepared
+    # on the caller Ractor (source selection, render key, output paths)
+    # before the compiles run in parallel.
+    CompilePlan = Struct.new(
+      :child, :documents, :relative, :out_dir, :base_dir, :src,
+      :extensions, :base, :expected, :key, :reused, keyword_init: true,
+    )
+
+    # The compile worker: runs on a Ractor worker (or on the caller
+    # Ractor for the sequential/fallback path). A shareable job carries
+    # plain data; the compiler errors and missing outputs raise the same
+    # GraphActionError text as the sequential path.
+    module CompileRun
+      module_function
+
+      def call(job)
+        worker = !::Ractor.current.equal?(::Ractor.main)
+        NextGraph::Plugins.install! if job[:plugins] && worker
+        if worker && defined?(Metanorma::Context)
+          # One Context per worker Ractor, reused across its documents like
+          # the main Ractor does; resetting it per document re-runs the
+          # per-document context/bootstrap work.
+          Metanorma::Context.current
+        end
+        compiler = Metanorma::Compile.new
+        begin
+          compiler.compile(job[:src].to_s, mutable_options(job[:options]))
+        rescue SystemExit => e
+          unless e.success?
+            raise GraphActionError,
+                  "metanorma.compile-documents failed for #{job[:child_id]}: " \
+                  "#{e.message.to_s.strip}"
+          end
+        end
+        unless compiler.errors.empty?
+          raise GraphActionError,
+                "metanorma.compile-documents failed for #{job[:child_id]}: " \
+                "#{compiler.errors.inspect}"
+        end
+        missing = Array(job[:expected]).reject { |path| File.file?(path) }
+        unless missing.empty?
+          raise GraphActionError,
+                "metanorma.compile-documents: missing " \
+                "#{missing.map { |path| File.basename(path) }.join(', ')} " \
+                "for #{job[:child_id]}"
+        end
+        true
+      end
+
+      # The job's options are shareable (deep-frozen); the compiler
+      # consumes and mutates its options hash.
+      def mutable_options(value)
+        case value
+        when Hash
+          value.each_with_object({}) do |(key, item), acc|
+            acc[key] = mutable_options(item)
+          end
+        when Array then value.map { |item| mutable_options(item) }
+        when String then value.dup
+        else value
+        end
+      end
+    end
+
+    class << self
+      # A Ractor compile capability failure is remembered for the
+      # process so later compile steps of the same build stay sequential
+      # instead of paying the failed worker startup again.
+      def ractor_unavailable_reason
+        @ractor_unavailable_reason
+      end
+
+      def ractor_unavailable!(reason)
+        @ractor_unavailable_reason = reason.to_s
+      end
+
+      def reset_ractor_capability!
+        @ractor_unavailable_reason = nil
+      end
+
+      # Worker-Ractor compiles are opt-in; an unset or false value keeps
+      # every compile in the caller Ractor.
+      def ractor_compile_enabled?(env = ENV)
+        %w[1 true yes on].include?(env[COMPILE_ENV].to_s.strip.downcase)
+      end
+    end
+
+    attr_reader :ractor_stats
 
     # the model front end is the compile identity: a cache entry from
     # another compile front end can never be reused for a model compile
@@ -31,7 +134,9 @@ module NextGraph
       raise GraphActionError, "metanorma.compile-documents: document set is empty" if children.empty?
 
       load_document_flavors!(children)
-      output_children = children.map { |child| compile(child, documents) }
+      plans = children.map { |child| prepare_compile(child, documents) }
+      run_compiles(plans)
+      output_children = plans.map { |plan| finalize_compile(plan) }
       GraphModel.new(id: result_id, kind: result_kind,
                      root: step_dir, content: output_children,
                      children: output_children,
@@ -229,15 +334,15 @@ module NextGraph
 
     private
 
-    # compile the document where it lives (its include:: directives and
-    # images resolve against its own directory) and write the outputs under
-    # the step directory at the document's relative path.
-    #
-    # A document whose per-schema render key is unchanged and whose outputs
-    # are present is reused without recompiling; an incremental build's
-    # schema documents outside the rebuild selection and a --no-compile
-    # build reuse whatever is already on disk.
-    def compile(child, documents)
+    # Prepare one document's compile on the caller Ractor: resolve the
+    # source selection (its include:: directives and images resolve
+    # against its own directory), the output paths, the render key and
+    # whether existing outputs may be reused. A document whose per-schema
+    # render key is unchanged and whose outputs are present is reused
+    # without recompiling; an incremental build's schema documents outside
+    # the rebuild selection and a --no-compile build reuse whatever is
+    # already on disk.
+    def prepare_compile(child, documents)
       relative = relative_path(child, documents)
       out_dir = File.join(step_dir, File.dirname(relative))
       FileUtils.mkdir_p(out_dir)
@@ -251,38 +356,124 @@ module NextGraph
       expected = extensions.map { |ext| File.join(out_dir, "#{base}.#{ext}") }
       key = render_key(child, documents, src, base_dir, extensions)
       reused = reuse_render?(child, out_dir, key, expected)
-      unless reused
-        run_compile!(child, src, out_dir, base_dir, extensions, expected)
-        SchemaRenderKey.write(out_dir, key)
+      CompilePlan.new(
+        child: child, documents: documents, relative: relative,
+        out_dir: out_dir, base_dir: base_dir, src: src,
+        extensions: extensions, base: base, expected: expected,
+        key: key, reused: reused,
+      )
+    end
+
+    # Run every document that needs compiling: over the bounded Ractor
+    # pool when the runtime and the stack support it, sequentially
+    # otherwise. Results are used in child order; a Ractor capability
+    # failure inside the pool falls back to the caller Ractor. The stem
+    # math cache directory is exposed for the duration of the compile.
+    def run_compiles(plans)
+      pending = plans.reject(&:reused)
+      return if pending.empty?
+
+      MathCache.with_dir(workspace) { compile_pending(pending) }
+    end
+
+    def compile_pending(pending)
+      if ractor_compile?(pending)
+        pending.each { |plan| restore_staged_figures!(plan) }
+        jobs = pending.map { |plan| compile_job(plan) }
+        pool = RactorPool.new(
+          worker: CompileRun,
+          requested: workspace.build_options.jobs,
+          per_worker_kb: compile_per_worker_kb(pending),
+          memory_budget_kb: RactorPool.memory_budget_kb(env: ENV),
+          env: ENV,
+        )
+        pool.map(jobs)
+        @ractor_stats = pool.stats
+        if pool.fallback?
+          self.class.ractor_unavailable!(pool.fallback_reason ||
+                                        "Ractor compile fallback")
+        end
+        pending.each { |plan| SchemaRenderKey.write(plan.out_dir, plan.key) }
+        return
       end
 
-      primary = expected.find { |path| File.file?(path) && path.end_with?(".html") } ||
-                expected.find { |path| File.file?(path) }
-      unless primary
-        raise GraphActionError,
-              "metanorma.compile-documents: missing output for #{child.id} under #{out_dir}"
+      pending.each do |plan|
+        run_compile!(plan)
+        SchemaRenderKey.write(plan.out_dir, plan.key)
+      end
+    end
+
+    def ractor_compile?(pending)
+      return false if pending.length <= 1
+      return false unless self.class.ractor_compile_enabled?
+      return false if self.class.ractor_unavailable_reason
+      return false unless workspace.compile_enabled?
+      return false unless RactorPool.enabled?
+      return false unless defined?(Metanorma::Compile::RactorSeal)
+      return false unless seal_metanorma_for_ractors!
+
+      RactorCompat.prepare_metanorma!
+      NextGraph::Plugins.prepare_ractors!
+      # Resolve the constants a worker references before spawning it (a
+      # worker of the pinned Ruby runtime does not autoload).
+      [GraphActionError, CompileRun].size == 2
+    rescue StandardError
+      false
+    end
+
+    def seal_metanorma_for_ractors!
+      return true if Metanorma::Compile::RactorSeal.sealed?
+
+      Metanorma::Compile::RactorSeal.seal!
+      true
+    rescue StandardError => e
+      self.class.ractor_unavailable!("#{e.class}: #{e.message}")
+      false
+    end
+
+    # a cached upstream preprocessed document carries the staged figure
+    # copies it needs: restore any copy missing from its destination from
+    # the recorded snapshot before the compile reads the source (#131)
+    def restore_staged_figures!(plan)
+      StagedFigures.restore(plan.child.attributes)
+    end
+
+    def compile_job(plan)
+      {
+        child_id: plan.child.id.to_s,
+        src: plan.src,
+        expected: plan.expected,
+        plugins: NextGraph::Plugins.installed?,
+        options: compile_options(out_dir: plan.out_dir,
+                                 base_dir: plan.base_dir,
+                                 extensions: plan.extensions,
+                                 child: plan.child),
+      }
+    end
+
+    # Each compile worker's memory share: the explicit env override, else
+    # an estimate from the largest pending source (the 6.8 MB Ceradoc model
+    # / 13 MB presentation XML of a 1.2 MB preprocessed ISO document costs
+    # ~3 GB of compile memory). Small schema documents get a small share so
+    # a batch of 24 compiles can use several workers under the 8 GiB
+    # process budget; large documents get a large share and fewer workers.
+    def compile_per_worker_kb(pending)
+      value = ENV[COMPILE_PER_WORKER_ENV]
+      unless value.to_s.strip.empty?
+        return (Float(value) * 1024).to_i
       end
 
-      output_relative = if File.extname(relative).empty?
-                          relative
-                        else
-                          relative.sub(/\.[^.]+\z/, File.extname(primary))
-                        end
-      presentation = File.join(out_dir, "#{base}.presentation.xml")
-      presentation = primary.sub(/\.(html|xml)\z/, ".presentation.xml") unless File.exist?(presentation)
-      flavor = MetanormaFlavors.document_flavor(child.content, path: child.path)
-      attrs = child.attributes.map { |k, v| [k, v] } +
-              [["relative_path", output_relative], ["presentation_xml", presentation],
-               ["base_dir", base_dir],
-               ["source_id", child.attributes["source_id"].to_s.empty? ? child.id : child.attributes["source_id"]],
-               ["render_reused", reused], ["render_key", key]]
-      attrs << ["flavor", flavor] unless flavor.empty?
-      GraphModel.new(id: "#{result_id}/#{child.id}",
-                     kind: "file:metanorma+html", path: primary,
-                     content: presentation_model(presentation, flavor),
-                     attributes: GraphRecord.new(attrs),
-                     aliases: child.aliases,
-                     provenance: provenance)
+      max_bytes = Array(pending).map do |plan|
+        File.file?(plan.src) ? File.size(plan.src) : 0
+      rescue SystemCallError
+        0
+      end.max.to_i
+      base = (DEFAULT_COMPILE_PER_WORKER_MB * 1024).to_i
+      estimate = base + (max_bytes * COMPILE_PER_WORKER_BYTES_FACTOR / 1024)
+      max = (COMPILE_PER_WORKER_MAX_MB * 1024).to_i
+      [[estimate, base].max, max].min
+    rescue ArgumentError, TypeError
+      (DEFAULT_COMPILE_PER_WORKER_MB * 1024).to_i
     end
 
     # Whether a document's existing render outputs may be reused: the
@@ -298,35 +489,53 @@ module NextGraph
     end
 
     # Invoke Metanorma for one document and verify every expected output
-    # was written.
-    def run_compile!(child, src, out_dir, base_dir, extensions, expected)
+    # was written (the sequential path; the worker runs the same job).
+    def run_compile!(plan)
       unless workspace.compile_enabled?
         raise GraphActionError,
               "metanorma.compile-documents: --no-compile has no existing " \
-              "output for #{child.id} under #{out_dir}"
+              "output for #{plan.child.id} under #{plan.out_dir}"
       end
-      compiler = Metanorma::Compile.new
-      begin
-        compiler.compile(src, **compile_options(out_dir: out_dir,
-                                                base_dir: base_dir,
-                                                extensions: extensions))
-      rescue SystemExit => e
-        unless e.success?
-          raise GraphActionError,
-                "metanorma.compile-documents failed for #{child.id}: " \
-                "#{e.message.to_s.strip}"
-        end
-      end
-      unless compiler.errors.empty?
-        raise GraphActionError, "metanorma.compile-documents failed for #{child.id}: #{compiler.errors.inspect}"
-      end
-      missing = expected.reject { |path| File.file?(path) }
-      return if missing.empty?
+      restore_staged_figures!(plan)
+      CompileRun.call(compile_job(plan))
+    end
 
-      raise GraphActionError,
-            "metanorma.compile-documents: missing " \
-            "#{missing.map { |path| File.basename(path) }.join(', ')} " \
-            "for #{child.id}"
+    def finalize_compile(plan)
+      child = plan.child
+      out_dir = plan.out_dir
+      expected = plan.expected
+      primary = expected.find { |path| File.file?(path) && path.end_with?(".html") } ||
+                expected.find { |path| File.file?(path) }
+      unless primary
+        raise GraphActionError,
+              "metanorma.compile-documents: missing output for #{child.id} under #{out_dir}"
+      end
+
+      output_relative = if File.extname(plan.relative).empty?
+                          plan.relative
+                        else
+                          plan.relative.sub(/\.[^.]+\z/, File.extname(primary))
+                        end
+      presentation = File.join(out_dir, "#{plan.base}.presentation.xml")
+      presentation = primary.sub(/\.(html|xml)\z/, ".presentation.xml") unless File.exist?(presentation)
+      flavor = MetanormaFlavors.document_flavor(child.content, path: child.path)
+      attrs = child.attributes.map { |k, v| [k, v] } +
+              [["relative_path", output_relative], ["presentation_xml", presentation],
+               ["base_dir", plan.base_dir],
+               ["source_id", child.attributes["source_id"].to_s.empty? ? child.id : child.attributes["source_id"]],
+               ["render_reused", plan.reused], ["render_key", plan.key]]
+      attrs << ["flavor", flavor] unless flavor.empty?
+      # The compiled presentation model is not parsed here: downstream
+      # payload consumers load it from presentation_xml on demand
+      # (CollectionAction#leaf_payloads), and a cached compile output
+      # already omits it (cache_content_omission). Parsing it eagerly made
+      # a compile-documents step pay a full 13 MB ISO model parse even when
+      # no consumer needs the typed model (e.g. a staged isolate render).
+      GraphModel.new(id: "#{result_id}/#{child.id}",
+                     kind: "file:metanorma+html", path: primary,
+                     attributes: GraphRecord.new(attrs),
+                     aliases: child.aliases,
+                     provenance: provenance)
     end
 
     # the output extensions of one compiled document: the --ext build flag
@@ -369,11 +578,12 @@ module NextGraph
     public :compile_options
 
     # The per-schema render reuse key: the generated adoc, the compile
-    # configuration (formats, validation, markers, template), the schema
-    # source and the rendering toolchain.
+    # configuration (formats, validation, markers, template), the staged
+    # figure copies the source resolves (their content digests), the
+    # schema source and the rendering toolchain.
     def render_key(child, documents, src, base_dir,
                    extensions = compile_extensions(child))
-      config = GraphCanonical.json(
+      config_data = {
         "extensions" => extensions.map(&:to_s),
         "frontend" => "model",
         "validate" => process.args.fetch("validate"),
@@ -381,7 +591,13 @@ module NextGraph
         "no_valid" => workspace.build_options.no_valid?,
         "unresolved_eref_markers" => workspace.build_options.unresolved_eref_markers?,
         "template" => template_digest(documents),
-      )
+      }
+      # a document whose figures were staged includes their content:
+      # changing, restoring or losing a figure invalidates the rendered
+      # outputs (a document with no staged figures keeps the same key)
+      figures = StagedFigures.content_digests(child.attributes)
+      config_data["staged_figures"] = figures unless figures.empty?
+      config = GraphCanonical.json(config_data)
       source = child.attributes["schema_source"].to_s
       SchemaRenderKey.digest(
         adoc: File.file?(src) ? File.binread(src) : "",
@@ -398,20 +614,6 @@ module NextGraph
       File.file?(path) ? Digest::SHA256.file(path).hexdigest : path
     end
     public :reuse_render?, :render_key
-
-    # The compiled presentation XML parsed into its typed Metanorma document
-    # model. Downstream site/PDF steps emit from this resolved model instead
-    # of re-reading and re-parsing the XML per emission.
-    def presentation_model(xml_path, flavor)
-      return nil unless File.file?(xml_path)
-
-      name = flavor.to_s
-      name = "standoc" if name.empty?
-      step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
-      step.flavor_class(name).from_xml(File.read(xml_path))
-    rescue StandardError
-      nil
-    end
 
     # a document set's children are its documents; any other model (a
     # ceradoc document with attachments as children) is the document itself

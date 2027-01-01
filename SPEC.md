@@ -1141,6 +1141,38 @@ changes (the content-addressed cache under `build/cache/`); a cached target
 is rehydrated without re-running the action and the build remains
 byte-identical.
 
+A process target's cache key carries the cache schema, engine/catalogue
+digests, the processor method, args, output and build variant, its input
+target keys, and the content digest material the action declares for its
+input targets' output files (`cache_input_digest`; `metanorma.collection-site`
+includes the leaf target output directories, so replacing a leaf's outputs
+or cache entry under an unchanged upstream key invalidates the rendered
+site). Keys are computed in dependency order as the run proceeds — after
+the inputs' outputs exist — so a cold build and the warm build that follows
+produce identical target keys. The site freshness state
+(`_site/.suma-site-build.json`, `SiteBuild`) keys on the same leaf output
+files in addition to the source tree.
+
+Staged EXPRESS-G figure copies (the LutaML plugin's `StagedCopies`) are
+orchestrated across build processes with
+`METANORMA_LUTAML_STAGED_FIGURES_MANIFEST`: the build sets it to its leg's
+manifest under `build/` (`build/staged-figures.manifest`, or a
+leg-suffixed manifest for staged shards/isolates/reinflate shards) unless
+the caller set it; the plugin records the copies it stages there instead
+of removing them at process exit; the executor snapshots each recorded copy
+beside the target's outputs (`build/targets/<target>/.staged-figures/`) and
+records it on the model (`staged_figures`: destination + snapshot);
+preprocess targets carry the `staged-figures-1` cache variant; a cache entry
+whose recorded snapshot is gone is invalid and its step re-runs; and a
+compile restores missing copies from the snapshots before compiling,
+rejecting a stale record whose snapshot is gone. The build consumes the
+manifest at its end (success or failure) through the plugin's
+`remove_staged_copies(manifest:)`, removing the recorded copies, the
+directories staging created when empty and the manifest; repeated cleanup
+is safe, and files already in place before the build are never recorded or
+removed. The compile render reuse key includes the staged figures' content
+digests.
+
 ## 3.6 Determinism and collisions
 
 - Same inputs → same bytes: canonical JSON (sorted keys), no timestamps.
