@@ -33,6 +33,17 @@ module NextGraph
       def cache_variant(_workspace)
         nil
       end
+
+      # The content digest material of the input targets' output files
+      # this action reads in addition to its input keys (a site rendered
+      # from the leaf output files): a canonical value the executor folds
+      # into the process cache key, so replacing an upstream output under
+      # an unchanged upstream key invalidates this target. nil when the
+      # action's output is a function of its inputs' keys, args and build
+      # variant only.
+      def cache_input_digest(_workspace, _process)
+        nil
+      end
     end
 
     attr_reader :process, :inputs, :workspace

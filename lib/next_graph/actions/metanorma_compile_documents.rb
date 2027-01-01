@@ -301,6 +301,10 @@ module NextGraph
               "metanorma.compile-documents: --no-compile has no existing " \
               "output for #{child.id} under #{out_dir}"
       end
+      # a cached upstream preprocessed document carries the staged figure
+      # copies it needs: restore any copy missing from its destination from
+      # the recorded snapshot before the compile reads the source (#131)
+      StagedFigures.restore(child.attributes)
       compiler = Metanorma::Compile.new
       begin
         compiler.compile(src, **compile_options(out_dir: out_dir,
@@ -365,11 +369,12 @@ module NextGraph
     public :compile_options
 
     # The per-schema render reuse key: the generated adoc, the compile
-    # configuration (formats, validation, markers, template), the schema
-    # source and the rendering toolchain.
+    # configuration (formats, validation, markers, template), the staged
+    # figure copies the source resolves (their content digests), the
+    # schema source and the rendering toolchain.
     def render_key(child, documents, src, base_dir,
                    extensions = compile_extensions(child))
-      config = GraphCanonical.json(
+      config_data = {
         "extensions" => extensions.map(&:to_s),
         "frontend" => "model",
         "validate" => process.args.fetch("validate"),
@@ -377,7 +382,13 @@ module NextGraph
         "no_valid" => workspace.build_options.no_valid?,
         "unresolved_eref_markers" => workspace.build_options.unresolved_eref_markers?,
         "template" => template_digest(documents),
-      )
+      }
+      # a document whose figures were staged includes their content:
+      # changing, restoring or losing a figure invalidates the rendered
+      # outputs (a document with no staged figures keeps the same key)
+      figures = StagedFigures.content_digests(child.attributes)
+      config_data["staged_figures"] = figures unless figures.empty?
+      config = GraphCanonical.json(config_data)
       source = child.attributes["schema_source"].to_s
       SchemaRenderKey.digest(
         adoc: File.file?(src) ? File.binread(src) : "",

@@ -105,9 +105,16 @@ module NextGraph
       out.puts shard_log(selected.size, all.size, cache.dir)
       dag_keys = keys_for(resolver, workspace, cache, dag)
       pending = warm_skip(selected, resolver, workspace, cache, dag, dag_keys, out)
-      render_batches(pending, workspace: workspace,
-                               config_paths: config_paths,
-                               cache_enabled: cache_enabled, out: out)
+      begin
+        render_batches(pending, workspace: workspace,
+                                 config_paths: config_paths,
+                                 cache_enabled: cache_enabled, out: out)
+      ensure
+        # the children's staged figure copies are snapshotted beside their
+        # targets' outputs; a later compile restores them from there, so
+        # this leg consumes its manifest as soon as its renders finish (#131)
+        StagedFigures.cleanup(StagedFigures.manifest_path(workspace))
+      end
       selected
     end
 

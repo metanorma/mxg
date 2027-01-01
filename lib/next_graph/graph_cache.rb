@@ -258,10 +258,11 @@ module NextGraph
       path_ok = model.path.nil? || File.exist?(model.path)
       root_ok = model.root.nil? || File.exist?(model.root)
       listed_ok = written_paths_exist?(model)
+      staged_ok = StagedFigures.snapshots_exist?(model.attributes)
       children_ok = model.children.all? do |child|
         child.is_a?(GraphObject) ? files_exist?(child) : true
       end
-      path_ok && root_ok && listed_ok && children_ok
+      path_ok && root_ok && listed_ok && staged_ok && children_ok
     end
 
     # a model that lists its written paths must still have them

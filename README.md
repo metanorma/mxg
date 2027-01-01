@@ -1438,6 +1438,58 @@ registry `build/registry.json` lets a build remove files a previous build
 wrote that the current artifacts no longer own (foreign files are left
 alone).
 
+**Staged figure copies across processes (#131).** The LutaML plugin stages
+a schema's EXPRESS-G remark figures into the document's imagesdir directory
+while preprocessing the document, and removes them when that process ends; a
+cached preprocessed document compiled by a later process then lost its
+figures (empty image blocks with validation off). The runner runs the
+plugin's deferred-cleanup manifest: `METANORMA_LUTAML_STAGED_FIGURES_MANIFEST`
+is set for the whole build to the leg's manifest file under `build/`
+(`build/staged-figures.manifest`; `build/staged-figures-stage-shard-I-of-T.manifest`,
+`build/staged-figures-stage-isolate-SLUG.manifest` and
+`build/staged-figures-reinflate-shard-I-of-T.manifest` for partial staged
+legs, so concurrent legs over one store never share a manifest), unless the
+caller already set the variable — the caller's path is used and consumed
+with the rest. Every process action runs with the manifest in force, so the
+plugin's `StagedCopies` appends the copies it stages instead of removing
+them at exit; after each action the executor snapshots the copies recorded
+since it started beside the target's outputs
+(`build/targets/<target>/.staged-figures/`) and records them on the produced
+model under `staged_figures` (`destination` + `snapshot`, also on child
+documents that reference the figure). Preprocess targets carry the
+`staged-figures-1` cache variant, so entries produced before the records
+existed re-preprocess rather than feed a cached-upstream compile; a cache
+entry whose recorded snapshot is gone is invalid and its step re-runs. A
+compile (`metanorma.compile-documents`, `metanorma.html`) reading a cached
+upstream document restores every recorded copy missing from its destination
+from the snapshot through the plugin's `StagedCopies.stage` (recording it in
+the build manifest) before compiling; a record whose snapshot is missing is
+rejected (`GraphActionError`, stale cached upstream) instead of compiling
+empty figures. The compile render reuse key includes the staged figures'
+content digests. When the build ends — success or failure — the runner
+calls
+`Metanorma::Plugin::Lutaml::ExpressRemarkFigures.remove_staged_copies(manifest:)`
+to remove the recorded copies, the directories staging created when empty
+and the manifest; calling `remove_recorded` again on the consumed manifest
+is a safe no-op, and a pre-existing file at a destination is never recorded
+or removed.
+
+**Content-sensitive target cache keys (#131).** The executor computes each
+node's key in dependency order as the run proceeds, after its inputs'
+outputs exist, so a cold build and the warm build that follows key
+identically. A process key is the cache schema, engine/catalogue digests,
+step, processor, method, args, output, build `variant` (`cache_variant`:
+the model front end for compile, the reinflate slice for a sliced site), its
+input target keys and — when the action declares one — an `input_content`
+digest (`cache_input_digest`). `metanorma.collection-site` declares the
+content digests of its leaf targets' output directories (the `html` sets,
+the compiled schema documents and the plain schema sets), so replacing a
+leaf's compiled output files (or its cache entry) under an unchanged
+upstream key changes the site's cache key and re-renders `site-spa` /
+`site-static`; the site freshness state (`SiteBuild`) keys on the same leaf
+output files in addition to the source tree. An unchanged warm cache still
+hits.
+
 **Staged collection build (#70)** (`staged_build.rb`; `mxg build CONFIG
 --staged [--staged-workers N] [--staged-batch-size N] [--staged-shard
 I/T] [--staged-shard-isolate SLUG] [--staged-shard-exclude S1,S2]

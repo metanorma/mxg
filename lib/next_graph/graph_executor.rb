@@ -66,11 +66,16 @@ module NextGraph
 
     def run(dag)
       prepare_consumers(dag)
-      compute_keys(dag)
+      @node_keys = {}
       @skipped = lazy_cache_skips(dag)
       @skipped_targets = @skipped.keys.sort
       begin
         dag.each do |node|
+          # keys are computed in dependency order as the run proceeds: the
+          # inputs' outputs exist by the time a content-sensitive consumer's
+          # key is computed (its input target output digests are read), so a
+          # cold build keys exactly like the warm build that follows it (#131)
+          @node_keys[node.id] = node_key(node)
           if @skipped[node.id.to_s]
             skip_cached_node(node)
           else
@@ -144,6 +149,27 @@ module NextGraph
     def compute_keys(dag)
       @node_keys = {}
       dag.each { |node| @node_keys[node.id] = node_key(node) }
+    end
+
+    # the key of a target on demand, computing its inputs' keys first: the
+    # pre-run lazy-skip probe may visit targets before the dependency-order
+    # run walk; the run loop recomputes every node's key once its inputs
+    # have been built
+    def ensure_key(dag, name)
+      return @node_keys[name] if @node_keys.key?(name)
+
+      node = dag.node(name)
+      return nil if node.nil?
+
+      if node.source?
+        @node_keys[name] = source_key(node.target)
+      else
+        ref_list(node.process.required_targets).each do |ref|
+          ensure_key(dag, ref.to_s)
+        end
+        @node_keys[name] = process_key(node)
+      end
+      @node_keys[name]
     end
 
     def node_key(node)
@@ -247,6 +273,8 @@ module NextGraph
       }
       variant = variant_key(process)
       data["variant"] = GraphCanonical.value(variant) unless variant.nil?
+      content = input_digest_key(process)
+      data["input_content"] = GraphCanonical.value(content) unless content.nil?
       GraphCanonical.digest(data)
     end
 
@@ -256,6 +284,15 @@ module NextGraph
     def variant_key(process)
       action = process.method.action
       action ? action.cache_variant(@workspace) : nil
+    end
+
+    # the content digest material the action declares for its input
+    # targets' output files: a site rendered from leaf outputs folds the
+    # leaf output digests into its key, so replacing a leaf's outputs (or
+    # its cache entry) invalidates the site render (#131)
+    def input_digest_key(process)
+      action = process.method.action
+      action ? action.cache_input_digest(@workspace, process) : nil
     end
 
     def ref_list(refs)
@@ -350,7 +387,10 @@ module NextGraph
       cache_hit = lambda do |node|
         return false unless node.process
 
-        meta = @cache.read_meta(@node_keys[node.id])
+        key = ensure_key(dag, node.id.to_s)
+        return false if key.nil?
+
+        meta = @cache.read_meta(key)
         return false unless meta
         return false unless node.kind.nil? ||
                             meta["kind"].to_s == node.kind.to_s
@@ -441,7 +481,9 @@ module NextGraph
         return
       end
 
-      model = action_class.new(process, port_values(process), workspace).call
+      model = StagedFigures.track(@workspace, node.id.to_s) do
+        action_class.new(process, port_values(process), workspace).call
+      end
       apply_target_aliases(model, node.target)
       @cache_built += 1
       cache_status = store_in_cache(node, action_class, key, model)

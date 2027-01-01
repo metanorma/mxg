@@ -10,6 +10,51 @@ module NextGraph
     # warning, never a failing error of a collection output
     UNRESOLVED_LINK_CODE = "unresolved_internal_link"
 
+    # The input ports whose leaf outputs a collection step renders from:
+    # the compiled HTML sets and the schema sets.
+    LEAF_OUTPUT_PORTS = %w[html schema_html schema_documents schema_sets
+                           plain_schemas].freeze
+
+    # The leaf target names a collection process consumes on the leaf
+    # output ports, in canonical order.
+    def self.leaf_output_targets(process)
+      return [] if process.nil?
+
+      LEAF_OUTPUT_PORTS.flat_map { |port| process.input_refs(port) }
+                       .map(&:to_s).reject(&:empty?).uniq.sort
+    end
+
+    # The content fingerprint of the leaf targets' output files: target id
+    # => output directory digest ("missing" when the target has written
+    # nothing yet). Folded into the site target's cache key and the site
+    # freshness key, so replacing a leaf's output files invalidates the
+    # rendered site (#131).
+    def self.leaf_output_digest(workspace, process)
+      targets = leaf_output_targets(process)
+      return nil if workspace.nil? || targets.empty?
+
+      targets.each_with_object({}) do |target, digests|
+        digests[target] = GraphSourceDigest.digest(workspace.target_dir(target))
+      end
+    end
+
+    # The leaf targets' output files: every file under each leaf target's
+    # output directory. The site freshness gate keys on these files, so a
+    # replaced leaf output re-renders the site even when the source tree
+    # did not change.
+    def self.leaf_output_files(workspace, process)
+      return [] if workspace.nil?
+
+      leaf_output_targets(process).flat_map do |target|
+        dir = workspace.target_dir(target)
+        next [] unless File.directory?(dir)
+
+        GraphCanonical.directory_files(dir).map do |relative|
+          File.join(dir, relative)
+        end
+      end.select { |path| File.file?(path) }.sort
+    end
+
     private
 
     def require_metanorma!

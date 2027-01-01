@@ -33,6 +33,10 @@ module NextGraph
         return GraphModel.new(id: result_id, kind: result_kind, path: html,
                               provenance: provenance)
       end
+      # a document preprocessed by an earlier process carries the staged
+      # figure copies it needs: restore any copy missing from its
+      # destination from the recorded snapshot before compiling (#131)
+      StagedFigures.restore(document.attributes)
       compiler = Metanorma::Compile.new
       compiler.compile(src, **compile_options(out_dir: dir, base_dir: base_dir))
       raise GraphActionError, "metanorma.html failed: #{compiler.errors.inspect}" unless compiler.errors.empty?

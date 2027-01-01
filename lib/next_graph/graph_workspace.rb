@@ -59,9 +59,15 @@ module NextGraph
       @incremental_rebuild[schema_id.to_s.downcase] == true
     end
 
+    # the work directory path of a produced target (not created): cache
+    # key computation reads a target's output files without side effects
+    def target_dir(name)
+      File.join(@work, "targets", name)
+    end
+
     # the work directory of a produced target (created on demand)
     def step_dir(name)
-      dir = File.join(@work, "targets", name)
+      dir = target_dir(name)
       FileUtils.mkdir_p(dir)
       dir
     end
