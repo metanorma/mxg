@@ -281,7 +281,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-jcgm.git
-  revision: 075df4c4bfbb9a72c494e74b3a1438a417615bbc
+  revision: 6d725d5cf10ea629319aa1b4d74963f239e02016
   branch: feat/mxg-stack
   specs:
     metanorma-jcgm (0.1.6)
@@ -490,7 +490,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: ff584c5e877b808309aa56dfd4ff7caaf3da7fde
+  revision: 453e70d577bb2b1a8eb034ed6e42dacbbbfcb790
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
