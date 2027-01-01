@@ -44,6 +44,15 @@ module NextGraph
       def cache_input_digest(_workspace, _process)
         nil
       end
+
+      # Whether the action may run in a worker Ractor for an independent
+      # DAG node. The executor builds a shareable job from the process,
+      # its resolved inputs and a workspace descriptor and runs it through
+      # RactorPool; a Ractor::* failure falls back to the caller Ractor.
+      def ractor_parallel(flag = nil)
+        @ractor_parallel = flag unless flag.nil?
+        @ractor_parallel == true
+      end
     end
 
     attr_reader :process, :inputs, :workspace

@@ -210,6 +210,7 @@ module NextGraph
   autoload :GraphDrop,           "next_graph/graph_drop"
   autoload :GraphError,          "next_graph/graph_error"
   autoload :GraphExecutionError, "next_graph/graph_error"
+  autoload :GraphActionRunner,   "next_graph/graph_action_runner"
   autoload :GraphExecutor,       "next_graph/graph_executor"
   autoload :GraphInput,          "next_graph/graph_input"
   autoload :GraphKind,           "next_graph/graph_kind"

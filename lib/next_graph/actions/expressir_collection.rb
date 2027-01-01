@@ -10,6 +10,19 @@ module NextGraph
   # parser, and a warm build parses nothing.
   class ExpressirCollection < GraphProcessAction
     method_name "collection"
+    ractor_parallel true
+
+    # Resolve Expressir's lazy autoloads and native parser state in the
+    # main Ractor before parallel collection workers spawn.
+    def self.ractor_prepare!
+      require "expressir"
+      if defined?(::Expressir) && ::Expressir.respond_to?(:warm_for_ractors!)
+        ::Expressir.warm_for_ractors!
+      end
+      true
+    rescue StandardError, ::Ractor::Error
+      false
+    end
 
     def call
       require "expressir"

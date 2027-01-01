@@ -18,7 +18,7 @@ module NextGraph
   # only the targets that depend on it. Every step's timing, memory, cache
   # status and key are recorded for the build report.
   class GraphExecutor
-    attr_reader :resolver, :workspace, :store, :artifacts, :steps,
+    attr_reader :resolver, :workspace, :store, :artifacts, :steps, :ractor_stats,
                 :output_models, :cache, :cache_hits, :cache_misses,
                 :cache_built, :cache_uncacheable, :cache_invalid, :node_keys,
                 :retain, :remaining_consumers, :retain_targets,
@@ -70,21 +70,244 @@ module NextGraph
       @skipped = lazy_cache_skips(dag)
       @skipped_targets = @skipped.keys.sort
       begin
-        dag.each do |node|
-          # keys are computed in dependency order as the run proceeds: the
-          # inputs' outputs exist by the time a content-sensitive consumer's
-          # key is computed (its input target output digests are read), so a
-          # cold build keys exactly like the warm build that follows it (#131)
-          @node_keys[node.id] = node_key(node)
-          if @skipped[node.id.to_s]
-            skip_cached_node(node)
-          else
-            build(node)
-          end
+        if dag_ractor_enabled? && RactorPool.enabled?
+          run_scheduled(dag)
+        else
+          run_sequential_dag(dag)
         end
       ensure
         @cache&.flush_index
       end
+    end
+
+    # The default deterministic DAG walk (unchanged from the sequential
+    # executor): keys computed in dependency order as the run proceeds.
+    def run_sequential_dag(dag)
+      dag.each do |node|
+        # keys are computed in dependency order as the run proceeds: the
+        # inputs' outputs exist by the time a content-sensitive consumer's
+        # key is computed (its input target output digests are read), so a
+        # cold build keys exactly like the warm build that follows it (#131)
+        @node_keys[node.id] = node_key(node)
+        if @skipped[node.id.to_s]
+          skip_cached_node(node)
+        else
+          build(node)
+        end
+      end
+    end
+
+    # Run the DAG in dependency order while allowing independent ready
+    # nodes whose action opts into +ractor_parallel+ (the Expressir schema
+    # collections) to run together in the bounded Ractor pool. Keys are
+    # computed when a node becomes ready — the inputs' outputs exist by
+    # then — and every result is applied in main in DAG order: store,
+    # cache, consumer counts, history callbacks and report steps.
+    def run_scheduled(dag)
+      order = {}
+      dag.nodes.each_with_index { |node, index| order[node.id.to_s] = index }
+      @pending_nodes = {}
+      dag.nodes.each { |node| @pending_nodes[node.id.to_s] = node }
+      @completed_nodes = {}
+      @ractor_actions_unavailable = nil
+
+      until @pending_nodes.empty?
+        ready = @pending_nodes.values.select do |node|
+          node.requires.all? { |ref| @completed_nodes[ref.to_s] }
+        end
+        if ready.empty?
+          raise GraphExecutionError,
+                "dependency cycle while scheduling #{@pending_nodes.keys.sort.join(', ')}"
+        end
+        ready.sort_by! { |node| order[node.id.to_s] }
+
+        source = ready.find(&:source?)
+        if source
+          process_scheduled_source(source)
+          next
+        end
+
+        skipped = ready.find { |node| @skipped[node.id.to_s] }
+        if skipped
+          process_scheduled_skip(skipped)
+          next
+        end
+
+        parallel = ready.select { |node| parallel_candidate?(node) }
+        if parallel.length > 1 && run_parallel_nodes(parallel)
+          next
+        end
+
+        process_scheduled_node(ready.first)
+      end
+    end
+
+    def process_scheduled_source(node)
+      @node_keys[node.id] = node_key(node)
+      build(node)
+      mark_scheduled_complete(node)
+    end
+
+    def process_scheduled_skip(node)
+      @node_keys[node.id] = node_key(node)
+      skip_cached_node(node)
+      mark_scheduled_complete(node)
+    end
+
+    def process_scheduled_node(node)
+      # keys are computed in dependency order as the run proceeds: the
+      # inputs' outputs exist by the time a content-sensitive consumer's
+      # key is computed (its input target output digests are read), so a
+      # cold build keys exactly like the warm build that follows it (#131)
+      @node_keys[node.id] = node_key(node)
+      build(node)
+      mark_scheduled_complete(node)
+    end
+
+    def mark_scheduled_complete(node)
+      id = node.id.to_s
+      @pending_nodes.delete(id)
+      @completed_nodes[id] = true
+    end
+
+    # Ready-node Ractor execution is opt-in (MXG_RACTOR_DAG=1): on the
+    # pinned stack Expressir's worker-side parse pays a per-Ractor warmup
+    # and runs at ~2x the CPU of the main Ractor (measured on the 44 SRL
+    # schema collections), so the default keeps the deterministic sequential
+    # walk while the bounded scheduler and fallback remain ready for the
+    # workloads/runtime where it wins.
+    def dag_ractor_enabled?
+      %w[1 true yes on].include?(ENV.fetch("MXG_RACTOR_DAG", "").to_s.strip.downcase)
+    end
+
+    def parallel_candidate?(node)
+      return false if node.source? || node.process.nil?
+      return false if @skipped[node.id.to_s]
+      return false if @ractor_actions_unavailable
+      return false unless dag_ractor_enabled?
+      return false unless RactorPool.enabled?
+
+      action_class = node.process.method.action
+      action_class && action_class.ractor_parallel
+    rescue StandardError
+      false
+    end
+
+    def run_parallel_nodes(nodes)
+      action_classes = nodes.map { |node| node.process.method.action }
+      unless GraphActionRunner.prepare!(action_classes)
+        @ractor_actions_unavailable = "worker preparation failed"
+        return false
+      end
+
+      plans = nodes.map do |node|
+        process = node.process
+        action_class = action_for(process)
+        key = node_key(node)
+        @node_keys[node.id] = key
+        cached = read_cached(node, key)
+        { node: node, process: process, action_class: action_class,
+          key: key, cached: cached }
+      end
+      pending_plans = plans.reject { |plan| plan[:cached] }
+      jobs = pending_plans.map do |plan|
+        plan[:started] = GraphMetrics.now
+        {
+          action: plan[:action_class],
+          process: plan[:process],
+          inputs: port_values(plan[:process]),
+          workspace: workspace_payload,
+        }
+      end
+
+      results = []
+      unless jobs.empty?
+        pool = RactorPool.new(
+          worker: GraphActionRunner,
+          requested: workspace.build_options.jobs,
+          per_worker_kb: graph_worker_per_worker_kb,
+          memory_budget_kb: RactorPool.memory_budget_kb(env: ENV),
+          env: ENV,
+        )
+        results = pool.map(jobs)
+        @ractor_stats = pool.stats
+        @ractor_actions_unavailable = pool.fallback_reason if pool.fallback?
+      end
+      by_node = {}
+      pending_plans.each_with_index do |plan, index|
+        by_node[plan[:node].id.to_s] = results[index]
+      end
+
+      plans.each do |plan|
+        node = plan[:node]
+        if plan[:cached]
+          apply_cached_process_model(node, plan[:cached], plan[:key])
+        else
+          result = by_node[node.id.to_s]
+          unless result.is_a?(Hash) && result[:ok]
+            error = rebuild_action_error(result)
+            record_failed_step(node, plan[:started], error)
+            raise error
+          end
+          apply_built_process_model(node, plan[:action_class], result[:model],
+                                    plan[:key], plan[:started],
+                                    result[:duration_ms])
+        end
+        mark_scheduled_complete(node)
+      end
+      true
+    end
+
+    def workspace_payload
+      {
+        sample: workspace.sample,
+        source_root: workspace.source_root,
+        out_root: workspace.out_root,
+        build_options: workspace.build_options,
+        reinflate_slice: workspace.reinflate_slice,
+        incremental_rebuild: workspace.incremental_rebuild,
+      }
+    end
+
+    def graph_worker_per_worker_kb
+      value = ENV["MXG_RACTOR_GRAPH_WORKER_MB"]
+      mb = value.nil? || value.to_s.strip.empty? ? 768.0 : Float(value)
+      (mb * 1024).to_i
+    rescue ArgumentError, TypeError
+      (768.0 * 1024).to_i
+    end
+
+    def rebuild_action_error(result)
+      class_name = result.is_a?(Hash) ? result[:error_class] : nil
+      message = result.is_a?(Hash) ? result[:message].to_s : "graph action failed"
+      backtrace = result.is_a?(Hash) ? result[:backtrace] : nil
+      RactorPool.rebuild_error(class_name, message, backtrace)
+    end
+
+    def apply_cached_process_model(node, model, key)
+      process = node.process
+      apply_target_aliases(model, node.target)
+      @cache_hits += 1
+      @store << model
+      model_built(model)
+      record_step(node, GraphMetrics.now, status: "cached",
+                  cache_status: "hit", cache_key: key)
+      consume_refs(process.required_targets)
+      puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{model.kind} [cached]"
+    end
+
+    def apply_built_process_model(node, action_class, model, key, started,
+                                  duration_ms)
+      process = node.process
+      apply_target_aliases(model, node.target)
+      @cache_built += 1
+      cache_status = store_in_cache(node, action_class, key, model)
+      @store << model
+      model_built(model)
+      record_step(node, started, status: "built", cache_status: cache_status,
+                                  cache_key: key, duration_ms: duration_ms)
+      consume_refs(process.required_targets)
+      puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{model.kind}"
     end
 
     # run the output processes (files.write): the requested artifact ids,
@@ -528,13 +751,14 @@ module NextGraph
                                   cache_key: @node_keys[node.id])
     end
 
-    def record_step(node, started, status:, cache_key:, cache_status:)
+    def record_step(node, started, status:, cache_key:, cache_status:,
+                    duration_ms: nil)
       process = node.process
       @steps << GraphStep.new(
         target: node.id, kind: node.kind, source: process.nil?,
         processor: process&.processor&.name, method: process&.method&.name,
         status: status, cache_status: cache_status,
-        duration_ms: GraphMetrics.ms_since(started),
+        duration_ms: duration_ms || GraphMetrics.ms_since(started),
         cache_key: cache_key, memory_kb: step_memory_kb,
       )
     end
