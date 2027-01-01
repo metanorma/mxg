@@ -352,11 +352,16 @@ module NextGraph
     # Run every document that needs compiling: over the bounded Ractor
     # pool when the runtime and the stack support it, sequentially
     # otherwise. Results are used in child order; a Ractor capability
-    # failure inside the pool falls back to the caller Ractor.
+    # failure inside the pool falls back to the caller Ractor. The stem
+    # math cache directory is exposed for the duration of the compile.
     def run_compiles(plans)
       pending = plans.reject(&:reused)
       return if pending.empty?
 
+      MathCache.with_dir(workspace) { compile_pending(pending) }
+    end
+
+    def compile_pending(pending)
       if ractor_compile?(pending)
         pending.each { |plan| restore_staged_figures!(plan) }
         jobs = pending.map { |plan| compile_job(plan) }

@@ -271,6 +271,7 @@ module NextGraph
   autoload :LutamlJsonschema,    "next_graph/actions/lutaml_jsonschema"
   autoload :LutamlProcessor,     "next_graph/processors/lutaml_processor"
   autoload :LutamlXsd,           "next_graph/actions/lutaml_xsd"
+  autoload :MathCache,           "next_graph/math_cache"
   autoload :MetanormaCompileDocuments, "next_graph/actions/metanorma_compile_documents"
   autoload :MetanormaHtml,       "next_graph/actions/metanorma_html"
   autoload :MetanormaDocumentPreprocessor, "next_graph/metanorma_document_preprocessor"

@@ -38,7 +38,9 @@ module NextGraph
       # destination from the recorded snapshot before compiling (#131)
       StagedFigures.restore(document.attributes)
       compiler = Metanorma::Compile.new
-      compiler.compile(src, **compile_options(out_dir: dir, base_dir: base_dir))
+      MathCache.with_dir(workspace) do
+        compiler.compile(src, **compile_options(out_dir: dir, base_dir: base_dir))
+      end
       raise GraphActionError, "metanorma.html failed: #{compiler.errors.inspect}" unless compiler.errors.empty?
 
       raise GraphActionError, "metanorma.html: missing #{html}" unless File.exist?(html)
