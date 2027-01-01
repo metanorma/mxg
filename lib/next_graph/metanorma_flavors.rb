@@ -139,6 +139,7 @@ module NextGraph
     end
 
     FLAVOR_MODULES = {
+      "metanorma" => "generic",
       "iso-standard" => "iso",
       "iso" => "iso",
       "iho" => "iho",
@@ -151,7 +152,7 @@ module NextGraph
       Array(document.element_attributes).each do |attribute|
         next unless attribute.name.to_s == "use"
 
-        name = attribute.value.to_s.strip.delete_prefix("metanorma-")
+        name = attribute.value.to_s.strip.split("@", 2).first.delete_prefix("metanorma-")
         flavor = FLAVOR_MODULES[name]
         return flavor if flavor
       end
