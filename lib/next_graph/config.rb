@@ -20,6 +20,7 @@ module NextGraph
     autoload :Port,           "next_graph/config/port"
     autoload :Process,        "next_graph/config/process"
     autoload :Profile,        "next_graph/config/profile"
+    autoload :SelagraphLoader, "next_graph/config/selagraph_loader"
     autoload :Redirect,       "next_graph/config/site"
     autoload :Site,           "next_graph/config/site"
     autoload :View,           "next_graph/config/view"

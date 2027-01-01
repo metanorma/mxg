@@ -629,6 +629,21 @@ kind; `InformationNodeNeed` / `InformationNodeProvide` are roles over that
 shared `GraphReference`. `GraphLinker` matches a need to a provide of the
 same reference class and id.
 
+### 2.9.1 Selagraph config documents
+
+`input`, `processes`, `output` and composed config documents may be authored in
+Selagraph (`.sel`). A config document is one top-level `mxg.config` typed
+block; nested typed blocks name the config sections (`mxg.data-source`,
+`mxg.model`, `mxg.process`, `mxg.output`, `mxg.view`, `mxg.layout`,
+`mxg.profile`, `mxg.parameter`, `mxg.transform`, `mxg.projection`, `mxg.site`,
+`mxg.variants`, `mxg.component`, `mxg.expansion`). Scalar entries fill fields,
+`key { ... }` entries fill map fields, and nested typed blocks fill collection
+fields. `include: ["base.sel"]` or the Ceradoc `include "base.sel"` directive
+composes another config file. The syntax adapter constructs the key/value hash
+and `Config::File.from_hash` materializes the typed config through lutaml-model;
+the resulting `Config::File` feeds the same validator, resolver and executor as
+the YAML path.
+
 ## 2.10 Components and expansions — parameterized subgraphs
 
 A workflow shared by the members of a collection (its parts, its schema

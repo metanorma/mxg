@@ -212,7 +212,12 @@ module NextGraph
       root_document = @documents.find { |doc| doc.path == root }
       return unless root_document && input_only?(root_document)
 
-      %w[processes.yml output.yml].each do |name|
+      siblings = if File.extname(root_document.path.to_s).downcase == ".sel"
+                   %w[processes.sel output.sel]
+                 else
+                   %w[processes.yml output.yml]
+                 end
+      siblings.each do |name|
         sibling = File.join(root_document.dir, name)
         load_file(sibling) if File.exist?(sibling)
       end
@@ -238,10 +243,14 @@ module NextGraph
       @visiting << path
       text = read_config(path)
       declaration = parse_config(path, text)
-      @schema_diagnostics.concat(GraphConfigSchema.new(path, text).diagnostics)
       document = GraphConfigDocument.new(path: path, declaration: declaration)
-      positions = GraphConfigPositions.new(path, text)
-      positions.assign(document)
+      positions = if selagraph_config_file?(path)
+                    Config::SelagraphLoader.assign_origins(declaration, path, text)
+                    nil
+                  else
+                    @schema_diagnostics.concat(GraphConfigSchema.new(path, text).diagnostics)
+                    GraphConfigPositions.new(path, text).tap { |p| p.assign(document) }
+                  end
       record_source_root_origin(path, declaration, positions)
       Array(document.declaration.includes).each do |include_path|
         load_file(File.expand_path(include_path, document.dir))
@@ -251,6 +260,10 @@ module NextGraph
       @visiting.delete(path)
     end
 
+    def selagraph_config_file?(path)
+      File.extname(path.to_s).downcase == ".sel"
+    end
+
     def read_config(path)
       File.read(path)
     rescue SystemCallError => e
@@ -258,6 +271,10 @@ module NextGraph
     end
 
     def parse_config(path, text)
+      if selagraph_config_file?(path)
+        return Config::SelagraphLoader.parse(text, path: path)
+      end
+
       Config::File.from_yaml(text)
     rescue Psych::SyntaxError => e
       origin = GraphOrigin.new(path: path, line: e.line)
@@ -292,7 +309,7 @@ module NextGraph
       return unless declaration.source_root && @source_root_origin.nil?
 
       @source_root_origin = GraphOrigin.new(
-        path: path, line: positions.line_of_key("source_root"),
+        path: path, line: positions&.line_of_key("source_root"),
         section: "source_root"
       )
     end

@@ -116,6 +116,39 @@ data_sources:
 - No `position` in data sources — ordering is handled on the output side.
 - **No YAML anchors / aliases / merge keys.**
 
+## Selagraph configuration documents
+
+Configuration documents may also be authored in Selagraph (`.sel`) and passed to
+`mxg validate`, `mxg plan` and `mxg build`. A config is one top-level
+`mxg.config` typed block; each declaration is a nested typed block named by its
+section (`mxg.data-source`, `mxg.component`, `mxg.expansion`, `mxg.model`,
+`mxg.process`, `mxg.output`, `mxg.view`, `mxg.layout`, `mxg.profile`,
+`mxg.parameter`, `mxg.transform`, `mxg.projection`, `mxg.site`,
+`mxg.variants`). Scalar entries fill fields, `key { ... }` entries fill map
+fields, and nested typed blocks fill collection fields (`mxg.model` children,
+component models/processes, `mxg.redirect`, projection parameters/derives/
+present/emit). `include: ["base.sel"]` (or the Ceradoc `include "base.sel"`
+directive) composes other config files.
+
+```sel
+{
+type: mxg.config
+schema_version: "1"
+id: demo
+
+{
+type: mxg.data-source
+id: doc
+file: doc.sel
+kind: "file:metanorma+selagraph"
+}
+}
+```
+
+The adapter (`NextGraph::Config::SelagraphLoader`) builds the hash shape and
+`Config::File.from_hash` constructs the typed declaration through
+lutaml-model; YAML remains the compatibility carrier.
+
 ## Fixed rules
 
 - **`kind` — the model type.** `kind` is what something is — the type of the
