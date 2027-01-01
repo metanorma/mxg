@@ -342,3 +342,11 @@ module NextGraph
   autoload :SvgQuality,          "next_graph/svg_quality"
   autoload :WorkerPool,          "next_graph/worker_pool"
 end
+
+# The content-extensible projection extensions register their output models,
+# artifact kinds and derive transforms on load (interop-map, interop-* and
+# adhoc-*). Load them with the library so projection definitions can declare
+# those emit kinds and derives without an explicit require.
+NextGraph::Interop
+NextGraph::AdhocLml
+

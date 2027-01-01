@@ -233,10 +233,7 @@ module NextGraph
       STALE_CODE = "mxg:revision/pin-stale"
       IDENTITY_CODE = "mxg:revision/pin-identity-mismatch"
 
-      FORMULA_FIELDS = %w[
-        id address source_node target presentation semantic type dimension
-        unit numeric_semantics symbols contract
-      ].freeze
+      FORMULA_FIELDS = Formula::PAYLOAD_FIELDS
 
       SYMBOL_FIELDS = %w[
         symbol kind concept type dimension unit value description
@@ -525,33 +522,9 @@ module NextGraph
       def formula_from_node(node)
         return nil unless node.is_a?(Node) || node.is_a?(NodeContract)
 
-        attrs = attributes_of(node)
-        candidate = attrs["formula"]
-        if candidate.is_a?(Formula::FormulaNode)
-          return candidate
-        elsif candidate.is_a?(Hash)
-          formula = coerce_formula(candidate)
-          return formula if formula
-        end
-        return nil unless formula_attributes?(node, attrs)
-
-        data = attrs.each_with_object({}) do |(key, value), map|
-          map[key.to_s] = value if FORMULA_FIELDS.include?(key.to_s)
-        end
-        data["id"] = node.id.to_s if data["id"].to_s.empty?
-        if data["address"].to_s.empty? && !node.address.to_s.empty?
-          data["address"] = node.address.to_s
-        end
-        Formula::FormulaNode.from_hash(data)
-      rescue Lutaml::Model::Error, ArgumentError
-        nil
-      end
-
-      def formula_attributes?(node, attrs)
-        return true if node.kind.to_s.match?(/formula/i)
-
-        attrs.key?("presentation") || attrs.key?("semantic") ||
-          (attrs.key?("contract") && (attrs.key?("symbols") || attrs.key?("source_node")))
+        Formula.extract_node(attributes_of(node), id: node.id,
+                                                  address: node.address,
+                                                  kind: node.kind)
       end
 
       # --- vocabulary pins ---------------------------------------------------

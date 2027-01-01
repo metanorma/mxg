@@ -397,6 +397,31 @@ RSpec.describe NextGraph::Projection::AmendmentFold::Evaluate do
         .to include("mxg:amendment/invalid-pagination")
     end
 
+    it "builds an empty RoU artifact without records or identity" do
+      result =
+        NextGraph::Projection::AmendmentFold::RecordsOfUpdatesBuilder.call(
+          records: [],
+        )
+      expect(result).to be_valid
+      expect(result.artifact.records).to eq([])
+      expect(result.artifact.pages).to eq([])
+      expect(result.artifact.pagination.page_count).to eq(0)
+      expect(result.artifact.identity)
+        .to eq(NextGraph::Projection::AmendmentFold::DEFAULT_ROUTE_PREFIX)
+    end
+
+    it "folds an empty state without records when no identity is given" do
+      result = NextGraph::Projection::AmendmentFold::Artifacts.call(
+        base: [], records: [], identity: "", per_page: 25,
+      )
+      expect(result).to be_valid
+      expect(result.state.nodes).to eq([])
+      expect(result.records_of_updates.records).to eq([])
+      expect(result.records_of_updates.pages).to eq([])
+      expect(result.records_of_updates.identity)
+        .to eq(NextGraph::Projection::AmendmentFold::DEFAULT_ROUTE_PREFIX)
+    end
+
     it "is deterministic across repeated builds" do
       first = artifacts.to_report
       second = artifacts.to_report

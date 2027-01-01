@@ -75,6 +75,7 @@ module NextGraph
           stages: stages,
           amendments: derived_views&.amendments,
           locale_variants: derived_views&.locale_variants,
+          formulas: derived_views&.formulas,
         )
         Result.new(
           output_model: output_model, diagnostics: diagnostics,
@@ -509,7 +510,8 @@ module NextGraph
       end
 
       # collect the OutputModel-level derived views contributed by transforms
-      # (amendment-state fold / RoU, locale-variant routing and parity)
+      # (amendment-state fold / RoU, locale-variant routing and parity,
+      # formula evaluations at usage)
       def collect_derived_views(diagnostics)
         results = Array(@derived_view_results)
         return nil if results.empty?

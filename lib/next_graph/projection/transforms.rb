@@ -16,6 +16,7 @@ module NextGraph
             IndexByKind::NAME => IndexByKind,
             AmendmentFold::Transform::NAME => AmendmentFold::Transform,
             LocaleVariants::Transform::NAME => LocaleVariants::Transform,
+            Formula::Transform::NAME => Formula::Transform,
           }
         end
 

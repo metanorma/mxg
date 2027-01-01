@@ -1074,6 +1074,41 @@ key_value mapping (hash/JSON/YAML).
   diagnostics (`resolved` / `edition-mismatch` / `identity-mismatch` /
   `stale` / `unresolved`).
 
+### 3.4.5 Evaluable formula values at usage (#41)
+
+`NextGraph::Projection::Formula` (`projection/formula.rb`) declares formula
+nodes (presentation plus semantic expression tree), numeric semantics
+(exact rational arithmetic with optional precision/rounding/guard digits, or
+IEEE 754 binary64), the evaluation contract tiers (core operators/constants,
+UnitsML quantities, versioned domain vocabulary symbols with Glossarist
+concept bindings) and instance bindings as lutaml-model classes.
+
+- **Evaluation** — `Formula::Evaluate.call(formula:, environment:, contract:)`
+  evaluates numeric, quantity/unit and boolean formulas deterministically,
+  checking declared types, dimensions and unit conversions (Plurimath +
+  UnitsML), and returns a typed `Result` with a canonical `FormulaValue`,
+  numeric semantics and typed `mxg:formula/*` diagnostics
+  (`unbound-symbol`, `binding-type-mismatch`, `binding-dimension-mismatch`,
+  `dimension-mismatch`, `type-mismatch`, `division-by-zero`, `unit-error`,
+  `evaluation-deferred`, …).
+- **Projection hook** — the derive transform `evaluate-formulas`
+  (`environment`, `contract`, `attribute`) evaluates every selected entry
+  carrying a formula payload (a `formula:` attribute, or the formula fields
+  carried directly by a formula node) at usage: the transform's `environment`
+  supplies instance bindings (a per-entry `environment` attribute merges over
+  it), the formula's declared numeric semantics and contract apply, the typed
+  result report is attached to the entry as derived
+  `formula_evaluation` data, and the transform contributes the OutputModel
+  `formulas` view (`evaluations`, `valid`) with its diagnostics reported on
+  the projection.
+- **Standalone / agent** — `DerivedViews.build(nodes:/entries:, formulas:
+  {environment:, contract:, attribute:})` evaluates the same view from
+  NodeContracts or entries; `Agent::EvaluateOperation` (`mxg agent evaluate`)
+  evaluates a formula request with instance bindings.
+- **Formula node payloads** — `Formula.extract_node(attributes, id:, address:,
+  kind:)` is the shared extraction of a `FormulaNode` from a node/entry
+  payload (used by the transform and `RevisionPinResolver`).
+
 ## 3.5 Target records and artifacts
 
 `build/targets/<target-name>/` holds a target's working outputs. Artifact

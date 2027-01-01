@@ -232,9 +232,19 @@ module NextGraph
         registry[kind.name] = kind
       end
 
-      # replace the registry with the defaults (tests / reset)
+      # replace the registry with the defaults (tests / reset); the artifact
+      # kinds of the content-extensible output models (AdhocLmlModel,
+      # InteropModel) stay registered when their definitions are in the
+      # catalogue
       def reset!
         @registry = defaults.dup
+        if NextGraph::OutputModels.lookup("InteropModel")
+          NextGraph::Interop::Registration.register_artifact_kinds!
+        end
+        if NextGraph::OutputModels.lookup("AdhocLmlModel")
+          NextGraph::AdhocLml::Registration.register_artifact_kinds!
+        end
+        @registry
       end
     end
   end

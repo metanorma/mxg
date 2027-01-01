@@ -48,6 +48,72 @@ module NextGraph
 
       WARN_SYMBOL_CONCEPT_MISSING = "mxg:formula/symbol-concept-missing"
 
+      # The formula declaration fields carried directly by a formula node
+      # payload (or nested under `formula:`).
+      PAYLOAD_FIELDS = %w[
+        id address source_node target presentation semantic type dimension
+        unit numeric_semantics symbols contract
+      ].freeze
+
+      class << self
+        # Extracts a typed FormulaNode from a node/entry payload: an explicit
+        # `formula:` attribute (FormulaNode or hash) or the formula fields
+        # carried directly by a formula node. Returns nil when the payload is
+        # not a formula. Shared by the evaluate-formulas derive transform and
+        # the revision pin resolver.
+        def extract_node(attributes, id: nil, address: nil, kind: nil)
+          attrs = normalize_payload(attributes)
+          candidate = attrs["formula"]
+          if candidate.is_a?(FormulaNode)
+            return candidate
+          elsif candidate.is_a?(Hash)
+            formula = coerce_node(candidate)
+            return formula if formula
+          end
+          return nil unless payload?(attrs, kind)
+
+          data = attrs.each_with_object({}) do |(key, value), map|
+            map[key.to_s] = value if PAYLOAD_FIELDS.include?(key.to_s)
+          end
+          data["id"] = id.to_s if data["id"].to_s.empty? && !id.to_s.empty?
+          if data["address"].to_s.empty? && !address.to_s.empty?
+            data["address"] = address.to_s
+          end
+          coerce_node(data)
+        end
+
+        def payload?(attributes, kind = nil)
+          attrs = normalize_payload(attributes)
+          return true if kind.to_s.match?(/formula/i)
+          return true if attrs.key?("presentation") || attrs.key?("semantic")
+
+          attrs.key?("contract") &&
+            (attrs.key?("symbols") || attrs.key?("source_node"))
+        end
+
+        def coerce_node(value)
+          return value if value.is_a?(FormulaNode)
+          return nil unless value.is_a?(Hash)
+
+          FormulaNode.from_hash(value)
+        rescue Lutaml::Model::Error, ArgumentError
+          nil
+        end
+
+        def normalize_payload(attributes)
+          case attributes
+          when nil then {}
+          when Hash
+            attributes.each_with_object({}) do |(key, value), map|
+              map[key.to_s] = value
+            end
+          else
+            converted = GraphCanonical.value(attributes)
+            converted.is_a?(Hash) ? converted : {}
+          end
+        end
+      end
+
       # Typed formula evaluation errors. Each maps to one namespaced
       # GraphDiagnostic on the formula channel.
       class EvaluationError < StandardError
@@ -1797,6 +1863,158 @@ module NextGraph
             target: target,
             contract: contract,
           )
+        end
+      end
+
+      # The derive-stage transform for formula evaluation at usage: evaluates
+      # every selected entry carrying a formula payload (the declared
+      # numeric semantics, UnitsML units and evaluation contract apply) and
+      # attaches the typed Result report as derived `formula_evaluation` data,
+      # contributing the OutputModel-level `formulas` derived view. Bindings
+      # come from the transform's `environment` parameter, with an optional
+      # per-entry `environment` attribute merged over it.
+      class Transform
+        include DerivedViewTransform
+
+        NAME = "evaluate-formulas"
+        PARAMETERS = %w[environment contract attribute].freeze
+
+        Subject = Struct.new(:id, :address, :kind, :attributes, :entry,
+                             keyword_init: true)
+
+        def initialize(parameters: {})
+          params = stringify(parameters)
+          @environment = params["environment"]
+          @contract = params["contract"]
+          attribute = params["attribute"].to_s
+          @attribute = attribute.empty? ? "formula_evaluation" : attribute
+          @applied = false
+          @subjects = []
+          @evaluations = []
+          @diagnostics = []
+        end
+
+        def apply(entries, _context)
+          entries = Array(entries)
+          @applied = true
+          @subjects = entries.map { |entry| subject_from(entry) }
+          @evaluations, @diagnostics = evaluate(@subjects)
+          entries
+        end
+
+        # The OutputModel-level formulas view: every evaluated formula's
+        # typed report (status, canonical value, numeric semantics, target and
+        # diagnostics) alongside the transform's diagnostics.
+        def derived_view(entries, context)
+          if @applied
+            evaluations = @evaluations
+            diagnostics = @diagnostics
+          else
+            evaluations, diagnostics = evaluate(subjects_for(entries, context))
+          end
+          DerivedViewResult.new(
+            kind: "formulas",
+            report: {
+              "evaluations" => evaluations,
+              "valid" => diagnostics.none?(&:error?),
+            },
+            diagnostics: diagnostics,
+          )
+        end
+
+        private
+
+        def stringify(value)
+          case value
+          when GraphRecord
+            value.each_with_object({}) do |(key, item), map|
+              map[key.to_s] = stringify(item)
+            end
+          when Hash
+            value.each_with_object({}) do |(key, item), map|
+              map[key.to_s] = stringify(item)
+            end
+          when Array
+            value.map { |item| stringify(item) }
+          else
+            value
+          end
+        end
+
+        def subject_from(entry)
+          Subject.new(
+            id: entry.id.to_s, address: entry.address.to_s,
+            kind: entry.kind.to_s,
+            attributes: Formula.normalize_payload(entry.attributes),
+            entry: entry,
+          )
+        end
+
+        def subjects_for(entries, context)
+          list = Array(entries)
+          list = Array(context&.entries) if list.empty?
+          return list.map { |entry| subject_from(entry) } unless list.empty?
+
+          Array(context&.nodes).filter_map { |node| subject_from_node(node) }
+        end
+
+        def subject_from_node(node)
+          contract =
+            case node
+            when NextGraph::NodeContract then node
+            when NextGraph::Projection::Node then node.contract
+            end
+          return nil if contract.nil?
+
+          Subject.new(
+            id: contract.id.to_s, address: contract.address.to_s,
+            kind: contract.kind.to_s,
+            attributes: Formula.normalize_payload(contract.attributes),
+            entry: nil,
+          )
+        end
+
+        def evaluate(subjects)
+          evaluations = []
+          diagnostics = []
+          subjects.each do |subject|
+            formula = Formula.extract_node(
+              subject.attributes, id: subject.id, address: subject.address,
+              kind: subject.kind,
+            )
+            next if formula.nil?
+
+            result = Evaluate.call(
+              formula: formula,
+              environment: environment_for(subject.attributes),
+              contract: @contract,
+            )
+            subject.entry&.set_derived(@attribute, result.to_report)
+            evaluations << {
+              "entry_id" => subject.id,
+              "address" => subject.address,
+              "formula_id" => formula.id.to_s,
+              "report" => result.to_report,
+            }
+            diagnostics.concat(result.diagnostics)
+          end
+          [evaluations, diagnostics]
+        end
+
+        def environment_for(attributes)
+          base = Environment.from_value(@environment)
+          extra_raw = attributes["environment"]
+          return base if extra_raw.nil?
+
+          extra = Environment.from_value(extra_raw)
+          merged = {}
+          Array(base.bindings).each do |binding|
+            merged[binding.symbol.to_s] = binding
+          end
+          Array(extra.bindings).each do |binding|
+            merged[binding.symbol.to_s] = binding
+          end
+          Environment.new(bindings: merged.values)
         end
       end
     end

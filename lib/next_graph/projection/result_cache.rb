@@ -177,6 +177,7 @@ module NextGraph
           stages: Array(data["stages"]),
           amendments: data["amendments"],
           locale_variants: data["locale_variants"],
+          formulas: data["formulas"],
         )
       end
 

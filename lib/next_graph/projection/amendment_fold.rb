@@ -1340,7 +1340,10 @@ module NextGraph
             candidate = selected.map { |record| record.edition.to_s }
                                 .find { |value| !value.empty? }
           end
-          candidate = selected.first.address.to_s if candidate.nil? || candidate.empty?
+          if candidate.nil? || candidate.empty?
+            candidate = selected.first&.address.to_s
+          end
+          candidate = candidate.to_s
           candidate = AmendmentFold::DEFAULT_ROUTE_PREFIX if candidate.strip.empty?
           candidate
         end
@@ -1438,8 +1441,10 @@ module NextGraph
           diagnostics = fold.diagnostics.dup
           diff = ChangePackageDiff.call(from: fold.base_state, to: fold.state)
           diagnostics.concat(diff.diagnostics)
-          identity ||= edition || fold.state.edition ||
-            fold.base_state.nodes.first&.id ||
+          identity = [identity, edition, fold.state.edition,
+                      fold.base_state.nodes.first&.id]
+                     .map { |value| value.to_s.strip }
+                     .find { |value| !value.empty? } ||
             AmendmentFold::DEFAULT_ROUTE_PREFIX
           rou = RecordsOfUpdatesBuilder.call(
             records: fold.records,
@@ -1487,23 +1492,9 @@ module NextGraph
         end
 
         def apply(entries, _context)
-          entries = Array(entries)
-          records = []
-          record_entries = []
-          base_entries = []
-          entries.each do |entry|
-            record = Extractor.record_from_entry(entry)
-            if record
-              records << record
-              record_entries << entry
-            else
-              base_entries << entry
-            end
-          end
-
-          base_nodes = base_entries.map do |entry|
-            Extractor.state_node_from_entry(entry)
-          end
+          base_nodes, base_entries, records, record_entries =
+            partition_entries(entries)
+          @applied = true
           @last_base_nodes = base_nodes
           @last_records = records
           result = Evaluate.call(
@@ -1535,22 +1526,17 @@ module NextGraph
 
         # The OutputModel-level amendments view: the folded state, the
         # identity-derived Records of Updates artifact and the change package.
-        def derived_view(_entries, context)
-          nodes = Array(context&.nodes)
-          artifacts = if nodes.empty?
-                        Artifacts.call(
-                          base: @last_base_nodes || [],
-                          records: @last_records || [],
-                          through: @through, per_page: @per_page,
-                          identity: @identity, route_prefix: @route_prefix,
-                        )
-                      else
-                        Artifacts.call(
-                          nodes: nodes, through: @through,
-                          per_page: @per_page, identity: @identity,
-                          route_prefix: @route_prefix,
-                        )
-                      end
+        # The fold is scoped to the entries the projection selected (so
+        # variant bindings, kind filters and compose scope the derived state
+        # the same way they scope the entries); a standalone
+        # DerivedViews.build falls back to its entries or nodes.
+        def derived_view(entries, context)
+          base_nodes, records = extracted_scope(entries, context)
+          artifacts = Artifacts.call(
+            base: base_nodes, records: records, through: @through,
+            per_page: @per_page, identity: @identity,
+            route_prefix: @route_prefix,
+          )
           DerivedViewResult.new(
             kind: "amendments",
             report: {
@@ -1564,6 +1550,49 @@ module NextGraph
         end
 
         private
+
+        # splits the entries into the state-node entries and the update-record
+        # entries, returning [base_nodes, base_entries, records,
+        # record_entries]
+        def partition_entries(entries)
+          records = []
+          record_entries = []
+          base_entries = []
+          Array(entries).each do |entry|
+            record = Extractor.record_from_entry(entry)
+            if record
+              records << record
+              record_entries << entry
+            else
+              base_entries << entry
+            end
+          end
+          base_nodes = base_entries.map do |entry|
+            Extractor.state_node_from_entry(entry)
+          end
+          [base_nodes, base_entries, records, record_entries]
+        end
+
+        # the base nodes and update records the derived view folds: the
+        # projection scope captured by apply, else the supplied entries, else
+        # the supplied graph nodes
+        def extracted_scope(entries, context)
+          if @applied
+            return [@last_base_nodes || [], @last_records || []]
+          end
+
+          [Array(entries), Array(context&.entries)].each do |list|
+            next if list.empty?
+
+            base_nodes, _base_entries, records, = partition_entries(list)
+            return [base_nodes, records]
+          end
+          nodes = Array(context&.nodes)
+          return [[], []] if nodes.empty?
+
+          extracted = Extractor.from_nodes(nodes)
+          [extracted.base_nodes, extracted.records]
+        end
 
         def parse_per_page(value)
           return AmendmentFold::DEFAULT_PER_PAGE if value.nil? || value.to_s.strip.empty?

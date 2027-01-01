@@ -528,3 +528,217 @@ RSpec.describe NextGraph::Projection::Formula::Evaluate do
     end
   end
 end
+
+RSpec.describe "evaluate-formulas derive transform" do
+  def formula_payload(**overrides)
+    payload = {
+      "id" => "velocity",
+      "address" => "anchor:formula-velocity",
+      "target" => "v",
+      "presentation" => { "notation" => "asciimath", "text" => "v = d / t" },
+      "type" => "number",
+      "numeric_semantics" => {
+        "representation" => "exact-rational", "precision" => 4,
+        "rounding" => "half-even",
+      },
+      "symbols" => [
+        { "symbol" => "d", "kind" => "variable", "type" => "number" },
+        { "symbol" => "t", "kind" => "variable", "type" => "number" },
+      ],
+    }
+    payload.merge(overrides)
+  end
+
+  def graph_object(id:, kind:, canonical:, title:, metadata: {},
+                   variants: {})
+    attributes = {
+      "title" => title,
+      "canonical" => canonical,
+      "content_hash" => "hash-#{id}",
+    }
+    metadata.each { |key, value| attributes[key.to_s] = value }
+    attributes["variant"] = NextGraph::GraphRecord.from(variants)
+    NextGraph::GraphObject.new(
+      id: id, kind: kind,
+      attributes: NextGraph::GraphRecord.from(attributes),
+    )
+  end
+
+  def evaluate_yaml(yaml, nodes, parameters: {})
+    NextGraph::Projection::Evaluator.new(
+      definition: NextGraph::Projection::Definition.from_yaml(yaml),
+      nodes: nodes, parameters: parameters,
+    ).evaluate
+  end
+
+  let(:definition_yaml) do
+    <<~YAML
+      schema_version: "1"
+      name: formula-evaluation
+      select:
+        predicates:
+          - {field: kind, operator: in, values: [formula, clause]}
+      derive:
+        - name: evaluate-formulas
+          parameters:
+            environment:
+              d: "1000"
+              t: "40"
+    YAML
+  end
+
+  let(:nodes) do
+    [
+      graph_object(
+        id: "formula-velocity-en", kind: "formula",
+        canonical: "urn:collection:s4#formula:velocity",
+        title: "Velocity", metadata: { "formula" => formula_payload },
+        variants: { "edition" => "4.10.0", "locale" => "en" },
+      ),
+      graph_object(
+        id: "clause-a-101-en", kind: "clause",
+        canonical: "urn:collection:s4#clause:A-101",
+        title: "A-101 Purpose",
+        variants: { "edition" => "4.10.0", "locale" => "en" },
+      ),
+    ]
+  end
+
+  it "is registered as evaluate-formulas" do
+    expect(NextGraph::Projection::Transforms.lookup("evaluate-formulas"))
+      .to eq(NextGraph::Projection::Formula::Transform)
+  end
+
+  it "evaluates formula nodes at usage and attaches the typed value to entries" do
+    result = evaluate_yaml(definition_yaml, nodes)
+    expect(result).to be_valid
+    expect(result.diagnostics).to eq([])
+    expect(result.output_model.stages).to include("derive")
+
+    entry = result.output_model.entries
+                  .find { |item| item.id == "formula-velocity-en" }
+    evaluation = entry.derived["formula_evaluation"]
+    expect(evaluation["status"]).to eq("evaluated")
+    expect(evaluation["target"]).to eq("v")
+    expect(evaluation["value"]).to include(
+      "type" => "number", "kind" => "integer", "value" => "25",
+      "exact" => true, "precision" => 4, "rounded" => "25",
+    )
+    expect(evaluation["numeric_semantics"]).to include(
+      "representation" => "exact-rational", "precision" => 4,
+      "rounding" => "half-even",
+    )
+    expect(evaluation["formula"]["address"]).to eq("anchor:formula-velocity")
+
+    clause = result.output_model.entries
+                   .find { |item| item.id == "clause-a-101-en" }
+    expect(clause.derived).not_to have_key("formula_evaluation")
+
+    view = result.output_model.formulas
+    expect(result.output_model.report["formulas"]).to eq(view)
+    expect(view["valid"]).to be(true)
+    expect(view["evaluations"].map { |item| item["entry_id"] })
+      .to eq(["formula-velocity-en"])
+    expect(view["evaluations"].first["report"]["value"]["value"]).to eq("25")
+  end
+
+  it "evaluates the formula payload carried directly by a formula node" do
+    direct = formula_payload.reject do |key, _|
+      %w[id address].include?(key)
+    end
+    direct["environment"] = { "d" => "60", "t" => "4" }
+    direct_nodes = [
+      graph_object(
+        id: "formula-direct-en", kind: "formula",
+        canonical: "urn:collection:s4#formula:direct",
+        title: "Direct", metadata: direct,
+        variants: { "edition" => "4.10.0", "locale" => "en" },
+      ),
+    ]
+    yaml = <<~YAML
+      schema_version: "1"
+      name: formula-direct
+      select:
+        predicates:
+          - {field: kind, operator: in, values: [formula]}
+      derive:
+        - name: evaluate-formulas
+    YAML
+    result = evaluate_yaml(yaml, direct_nodes)
+    expect(result).to be_valid
+    entry = result.output_model.entries.first
+    evaluation = entry.derived["formula_evaluation"]
+    expect(evaluation["status"]).to eq("evaluated")
+    expect(evaluation["value"]["value"]).to eq("15")
+    expect(evaluation["formula"]["address"])
+      .to eq("urn:collection:s4#formula:direct")
+  end
+
+  it "scopes formula evaluation to the selected variant entries" do
+    editioned = nodes + [
+      graph_object(
+        id: "formula-velocity-4.9-en", kind: "formula",
+        canonical: "urn:collection:s4#formula:velocity-old",
+        title: "Velocity (4.9.0)",
+        metadata: { "formula" => formula_payload("address" => "anchor:formula-velocity-old") },
+        variants: { "edition" => "4.9.0", "locale" => "en" },
+      ),
+    ]
+    yaml = definition_yaml.sub(
+      "select:",
+      "parameters:\n  - {name: edition, type: variant}\nselect:",
+    )
+    result = evaluate_yaml(yaml, editioned, parameters: { "edition" => "4.10.0" })
+    expect(result).to be_valid
+    expect(result.output_model.entries.map(&:id))
+      .to contain_exactly("formula-velocity-en", "clause-a-101-en")
+    expect(result.output_model.formulas["evaluations"].map { |item| item["entry_id"] })
+      .to eq(["formula-velocity-en"])
+  end
+
+  it "reports formula evaluation errors through the derived view and diagnostics" do
+    yaml = <<~YAML
+      schema_version: "1"
+      name: formula-unbound
+      select:
+        predicates:
+          - {field: kind, operator: in, values: [formula]}
+      derive:
+        - name: evaluate-formulas
+          parameters:
+            environment:
+              d: "1000"
+    YAML
+    result = evaluate_yaml(yaml, nodes)
+    expect(result).not_to be_valid
+    expect(result.diagnostics.map(&:code)).to include("mxg:formula/unbound-symbol")
+    entry = result.output_model.entries.first
+    evaluation = entry.derived["formula_evaluation"]
+    expect(evaluation["status"]).to eq("error")
+    expect(evaluation["diagnostics"].map { |item| item["code"] })
+      .to include("mxg:formula/unbound-symbol")
+    expect(result.output_model.formulas["valid"]).to be(false)
+  end
+
+  it "builds the formulas derived view from nodes through DerivedViews.build" do
+    contract = NextGraph::NodeContract.new(
+      id: "formula-velocity-en", kind: "formula", family: "math",
+      address: "urn:collection:s4#formula:velocity",
+      title: "Velocity",
+      attributes: {
+        "canonical" => "urn:collection:s4#formula:velocity",
+        "formula" => formula_payload,
+      },
+      variants: { "edition" => "4.10.0", "locale" => "en" },
+    )
+    views = NextGraph::Projection::DerivedViews.build(
+      nodes: [contract],
+      formulas: { environment: { "d" => "1000", "t" => "40" } },
+    )
+    expect(views).to be_valid
+    expect(views.formulas["valid"]).to be(true)
+    evaluation = views.formulas["evaluations"].first
+    expect(evaluation["entry_id"]).to eq("formula-velocity-en")
+    expect(evaluation["report"]["value"]["value"]).to eq("25")
+  end
+end

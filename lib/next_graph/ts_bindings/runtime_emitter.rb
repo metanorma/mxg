@@ -1828,7 +1828,7 @@ module NextGraph
             "namespaces" => Array(family.namespaces).map(&:to_s),
           )
         end
-        kinds = @artifact_kinds.map do |kind|
+        kinds = @artifact_kinds.sort_by { |kind| kind.name.to_s }.map do |kind|
           JSON.generate(
             "name" => kind.name.to_s,
             "model_kind" => kind.model_kind&.to_s,

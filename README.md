@@ -1429,7 +1429,9 @@ pipeline: `select` (typed `Query`: kinds, ids, ancestor kinds, depth,
 metadata/predicates with eq/ne/in/exists/prefix/contains, variant fields) →
 `compose` (spine/source order, include/exclude, collapse, context) →
 `derive` (registered transforms with typed parameters; `fold-amendments`,
-`index-by-kind`) → `label` (LADL profile binding) → `present` (profile
+`index-by-kind`, `fold-amendment-state`, `locale-variant-routing`,
+`evaluate-formulas`, `interop-map`) → `label` (LADL profile binding) →
+`present` (profile
 binding per artifact kind) → `emit` (artifact kind, layout destination,
 route path template). `Evaluator#evaluate` is pure —
 (graph, definition, parameter bindings, profiles) → OutputModel + Diagnostics
@@ -1479,7 +1481,12 @@ reconstructs the edition state at amendment N from the base edition + update
 records, rewrites entries from the state, drops update-record entries and
 contributes the OutputModel-level `amendments` view (folded state, RoU,
 change package); `through`, `per_page`, `identity` and `route_prefix` are
-transform parameters. Fold, change package and RoU are pure operations
+transform parameters. The fold is scoped to the entries the projection
+selected (variant bindings, kind filters and compose scope the derived state
+the same way they scope the entries); `DerivedViews.build(entries:, …)` folds
+supplied entries without graph nodes, and an empty selection without an
+identity/edition falls back to the identity-derived default route prefix.
+Fold, change package and RoU are pure operations
 (`AmendmentFold::Evaluate`, `ChangePackageDiff`, `RecordsOfUpdatesBuilder`,
 `Artifacts`) with identity-derived RoU pagination routes
 (`records-of-updates/<identity>.html` or
@@ -1508,6 +1515,27 @@ variant/capability/policy, missing render profile, capability
 direction/bidi/vertical/punctuation/script, route collision, anchor
 mismatch/collision, duplicate variant, parity-missing-locale).
 
+**Evaluable formula values at usage (#41)** (`projection/formula.rb`).
+Lutaml-model declarations for a formula node (presentation and semantic
+expression tree), numeric semantics (exact rational arithmetic with
+precision/rounding or IEEE 754), the evaluation contract tiers (core
+operators/constants, UnitsML quantities, versioned domain vocabulary symbols
+with Glossarist concept bindings) and instance bindings; `Formula::Evaluate`
+evaluates numeric, quantity/unit and boolean formulas with deterministic
+reports, dimension and type checks and typed `mxg:formula/*` diagnostics.
+The `evaluate-formulas` derive transform evaluates every selected entry
+carrying a formula payload (a `formula:` attribute, or the formula fields
+carried directly by a formula node) at usage — with the formula's declared
+numeric semantics, UnitsML units and evaluation contract, and the
+transform's `environment` bindings (an entry's `environment` attribute
+merges over them) — attaching the typed evaluation report as derived
+`formula_evaluation` data and contributing the OutputModel `formulas` view
+(`evaluations`, `valid`); evaluation errors become projection diagnostics.
+`DerivedViews.build(nodes:/entries:, formulas: {environment:, contract:,
+attribute:})` evaluates the same view standalone, and
+`Agent::EvaluateOperation` (`mxg agent evaluate`) evaluates a formula request
+with instance bindings.
+
 **Interop projections** (`interop.rb`, `interop/*`). Declarative mappings from
 the projection OutputModel to external vocabularies — RDF/JSON-LD/Turtle/
 N-Triples over SKOS (`concepts → skos:Concept`), QUDT/OM (`units → qudt:Unit`
@@ -1526,7 +1554,10 @@ variants of one address merge on the shared subject IRI.
 `Interop.emitter` / `Interop.emit_artifact` emit through the registered
 artifact kinds (`interop-jsonld`, `interop-turtle`, `interop-ntriples`,
 `InteropModel`), and the `interop-map` derive transform maps entries inside a
-projection definition. Reference fixtures live under
+projection definition. The interop and adhoc LML output models, artifact
+kinds and derive transforms register when the library loads (and survive an
+artifact-kind registry reset), so projections accept them in the `emit` and
+`derive` stages without an explicit require. Reference fixtures live under
 `spec/next_graph/fixtures/interop/`.
 
 **Federated source file adapter (#56).** `Federation::FileAdapter`
