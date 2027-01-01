@@ -53,7 +53,14 @@ extension functions used, whether the native Leptris XSLT compiler accepts
 the stylesheet, and the runtime-independence blockers (`blockers`). The
 current legacy stylesheets are XSLT 1.0 and depend on Xalan Java extension
 functions; the audit is the migration inventory towards XSLT 2.0/3.0
-stylesheets with no Java extensions.
+stylesheets with no Java extensions. The audit of the pinned flavor gems
+currently finds 38 unique stylesheets, 35 accepted by the native Leptris
+XSLT compiler; the 3 compile failures are the two relative-`xsl:import`
+profile stylesheets (`data/iho/pdf.xsl`, `data/iso/outputs/pdf/pdf.xsl` —
+`parse_file` does not resolve their relative import) and the IEEE
+amendment/standard stylesheet, whose XPath literal contains a `$`
+(`'...@#$%^...'`) that the native parser rejects ("Expected variable name
+after $"). Those are engine gaps to report upstream, not stylesheet errors.
 
 ## FO → PDF interface (`NextGraph::RuntimePath::FoPdf`)
 
