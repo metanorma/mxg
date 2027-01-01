@@ -450,7 +450,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-plugin-plantuml.git
-  revision: e9ec6b25c2b392233e65c6686361debd9e848db8
+  revision: d8ade3613e5b4e2c949a134a5229db60f77c2619
   branch: feat/mxg-stack
   specs:
     metanorma-plugin-plantuml (1.0.18)
