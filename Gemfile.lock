@@ -226,7 +226,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iho.git
-  revision: a2bc61dce914b88b21aa6c2a8a078394607918ca
+  revision: 8cb8877a7d4f1fbf04416439365711f8c9534c1d
   branch: feat/mxg-stack
   specs:
     metanorma-iho (1.4.24)
@@ -491,7 +491,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: 399327ee31484421a7d1949454aaa7ed5cfc58f5
+  revision: 3cf4439b56cb1f13670a35858d04546459e380c4
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
