@@ -195,6 +195,39 @@ RSpec.describe NextGraph::Projection::LocaleVariants::LocaleParityEvaluator do
       expect(two).to be_green
       expect(two.group("urn:s4#section-100").locales).to eq(%w[en fr])
     end
+
+    it "falls back to the node id anchor on collection graph nodes without authored anchors" do
+      collection = Metanorma::Document::Collection
+      graph = collection::Graph.new(nodes: [
+        collection::InformationNode.new(
+          id: "s4-part-a-en", kind: "part", title: "Part A",
+          identity: collection::Identity.new(
+            canonical: "urn:collection:s4#part:a", aliases: [],
+            content_hash: "hash-part-a",
+          ),
+          variant: collection::Variant.new(
+            edition: "4.10.0", locale: "en", language: "en",
+            script: "Latn", stage: "in-force", direction: "ltr",
+          ),
+          metadata: {},
+        ),
+      ])
+      nodes = graph.nodes.map do |node|
+        NextGraph::Projection::Node.new(node, graph: graph)
+      end
+      extracted = NextGraph::Projection::LocaleVariants::Extractor
+                  .from_nodes(nodes)
+      expect(extracted.map(&:anchor)).to eq(["s4-part-a-en"])
+      expect(extracted.flat_map(&:validation_errors)).to be_empty
+
+      report = described_class.call(
+        nodes: nodes,
+        policy: parity_policy(required_locales: %w[en]),
+      )
+      expect(report).to be_green
+      expect(report.group("urn:collection:s4#part:a").anchor)
+        .to eq("s4-part-a-en")
+    end
   end
 
   describe "script/direction render capabilities" do

@@ -61,6 +61,13 @@ module NextGraph
       nav = process.args["nav"]
       attachments = SchemaAttachments.from_inputs(inputs).site_files
       builder_options = { payloads: payloads, payload_roots: roots }
+      builder_options.merge!(
+        CollectionLocaleVariants.new(
+          configuration_path: inputs.fetch("configuration").path,
+          graph: inputs.fetch("graph").content,
+          kind: kind,
+        ).builder_options,
+      )
       serializer_options = {}
       serializer_options[:asset_files] = attachments unless attachments.empty?
       slice_option = nil

@@ -273,6 +273,7 @@ module NextGraph
   autoload :MetanormaFlavors,    "next_graph/metanorma_flavors"
   autoload :CleanPinAudit,       "next_graph/clean_pin_audit"
   autoload :CollectionAction,    "next_graph/collection_action"
+  autoload :CollectionLocaleVariants, "next_graph/collection_locale_variants"
   autoload :SchemaAttachments,   "next_graph/schema_attachments"
   autoload :MetanormaCollectionGraph, "next_graph/actions/metanorma_collection_graph"
   autoload :MetanormaCollectionSite, "next_graph/actions/metanorma_collection_site"

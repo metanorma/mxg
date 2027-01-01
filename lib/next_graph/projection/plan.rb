@@ -15,6 +15,39 @@ module NextGraph
     class Plan
       attr_reader :resolver, :workspace
 
+      # binds a definition's declared parameters from the configuration's
+      # variants, then the configuration's parameter defaults; a parameter
+      # with no bound value resolves from its own declared default in the
+      # evaluator. Variant-axis aliases (amendment_state ↔ amendment) bind
+      # either spelling of the configuration variant. Shared with the
+      # collection-site locale-variant bridge so both bind identically.
+      def self.bindings_for(definition, variants, defaults)
+        Array(definition.parameters).each_with_object({}) do |parameter, map|
+          name = parameter.name.to_s
+          next if name.empty?
+
+          value = variant_axis_value(name, variants)
+          if value.nil? || value.to_s.empty?
+            value = variant_axis_value(name, defaults)
+          end
+          map[name] = value.to_s unless value.nil? || value.to_s.empty?
+        end
+      end
+
+      def self.variant_axis_value(name, source)
+        value = source[name]
+        return value unless value.nil? || value.to_s.empty?
+
+        axis = VariantAxes.canonical_field(name)
+        return nil unless axis
+
+        VariantAxes.names_for(axis).each do |candidate|
+          candidate_value = source[candidate]
+          return candidate_value unless candidate_value.nil? || candidate_value.to_s.empty?
+        end
+        nil
+      end
+
       def initialize(resolver:, workspace: nil)
         @resolver = resolver
         @workspace = workspace
@@ -80,7 +113,7 @@ module NextGraph
           Declaration.new(
             definition: definition,
             source: Declaration::SOURCE_CONFIG,
-            bindings: bindings_for(definition, variants, defaults),
+            bindings: self.class.bindings_for(definition, variants, defaults),
             profiles: profiles,
           )
         end
@@ -96,7 +129,7 @@ module NextGraph
             Declaration.new(
               definition: definition,
               source: Declaration::SOURCE_RENDERING,
-              bindings: bindings_for(definition, variants, defaults),
+              bindings: self.class.bindings_for(definition, variants, defaults),
               profiles: profiles,
             )
           end
@@ -252,36 +285,8 @@ module NextGraph
       end
 
       # a definition's declared parameters bound from the configuration's
-      # variants, then the configuration's parameter defaults; a parameter
-      # with no bound value resolves from its own declared default in the
-      # evaluator. Variant-axis aliases (amendment_state ↔ amendment) bind
-      # either spelling of the configuration variant.
-      def bindings_for(definition, variants, defaults)
-        Array(definition.parameters).each_with_object({}) do |parameter, map|
-          name = parameter.name.to_s
-          next if name.empty?
-
-          value = variant_axis_value(name, variants)
-          if value.nil? || value.to_s.empty?
-            value = variant_axis_value(name, defaults)
-          end
-          map[name] = value.to_s unless value.nil? || value.to_s.empty?
-        end
-      end
-
-      def variant_axis_value(name, source)
-        value = source[name]
-        return value unless value.nil? || value.to_s.empty?
-
-        axis = VariantAxes.canonical_field(name)
-        return nil unless axis
-
-        VariantAxes.names_for(axis).each do |candidate|
-          candidate_value = source[candidate]
-          return candidate_value unless candidate_value.nil? || candidate_value.to_s.empty?
-        end
-        nil
-      end
+      # variants, then the configuration's parameter defaults; see
+      # Plan.bindings_for
 
       def duplicate_diagnostic(declaration, first)
         GraphDiagnostic.error(
