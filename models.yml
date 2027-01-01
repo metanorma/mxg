@@ -138,6 +138,15 @@ kinds:
     (.adoc) with its include:: tree (sections, blocks, needs, provides); was metanorma:source-file@1'
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4; ~/src/mn/next-graph/processors.yml"
   mime: text/vnd.metanorma.asciidoc
+- kind: file:metanorma+selagraph
+  namespace: file
+  name: metanorma+selagraph
+  category: file-model
+  description: 'Metanorma Selagraph source file model — a Metanorma document source
+    (.sel) authored in Selagraph; the same CoreModel and document profile as the
+    AsciiDoc source file model'
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4; ~/src/mn/next-graph/processors.yml"
+  mime: text/vnd.selagraph
 - kind: file:metanorma+xml
   namespace: file
   name: metanorma+xml

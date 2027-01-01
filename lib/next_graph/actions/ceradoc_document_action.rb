@@ -19,11 +19,12 @@ module NextGraph
       require "ceradoc"
 
       path = source.path or raise GraphActionError, "ceradoc: source model has no file"
+      format = source_document_format(source, path)
       resolved = NextGraph::Plugins.with_context(
         base_dir: File.dirname(path), docfile: path,
         defer_postprocess: true,
       ) do
-        doc = parse_ceradoc_file(path)
+        doc = parse_ceradoc_file(path, format: format)
         resolved = if process.args.fetch("resolve_includes")
                      Ceradoc.resolve_includes(doc,
                                               base_dir: File.dirname(path),
@@ -34,7 +35,7 @@ module NextGraph
                    else
                      doc
                    end
-        NextGraph::Plugins.postprocess_core(resolved, :asciidoc, final: true)
+        NextGraph::Plugins.postprocess_core(resolved, format, final: true)
       end
       needs, provides = document_needs_provides(resolved)
       provides = (provides + document_alias_provides(resolved, source.aliases))
@@ -129,12 +130,25 @@ module NextGraph
       [needs, provides]
     end
 
-    def parse_ceradoc_file(path)
+    # The source syntax is declared on the data source kind; a source that
+    # declares a Selagraph kind is read by the Selagraph spoke, every other
+    # document source by the AsciiDoc spoke.
+    def source_document_format(source, path)
+      kind = source.kind.to_s
+      return :selagraph if kind.include?("metanorma+selagraph")
+      return :selagraph if File.extname(path.to_s).downcase == ".sel"
+
+      :asciidoc
+    end
+
+    def parse_ceradoc_file(path, format: :asciidoc)
       require "ceradoc"
 
-      Ceradoc.parse_file(path)
+      Ceradoc.parse_file(path, format: format)
     rescue Lutaml::Model::InvalidFormatError
-      Ceradoc.parse_file(commentless_parse_source(path))
+      raise unless format == :asciidoc
+
+      Ceradoc.parse_file(commentless_parse_source(path), format: format)
     end
 
     # Ceradoc's rich-model materializer currently emits a scalar child for

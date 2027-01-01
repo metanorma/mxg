@@ -86,18 +86,41 @@ module NextGraph
     end
 
     # the :mn-document-class: declared by a parsed ceradoc document model
-    # (its CoreModel attributes) or a source file's AsciiDoc header
+    # (its CoreModel attributes) or a source file's own header: the AsciiDoc
+    # header for .adoc, the CoreModel metadata block for .sel
     def document_flavor(content, path: nil)
       if defined?(Ceradoc::CoreModel::DocumentElement) &&
           content.is_a?(Ceradoc::CoreModel::DocumentElement)
-        header_attribute(content, %w[mn-document-class document-class flavor])
+        header_attribute(content,
+                         %w[mn-document-class document-class mn-flavor flavor])
       elsif content.is_a?(String) && !content.empty?
-        flavor_from_text(content)
+        if selagraph_path?(path)
+          flavor_from_selagraph(content)
+        else
+          flavor_from_text(content)
+        end
       elsif path && File.file?(path)
-        flavor_from_text(File.read(path))
+        if selagraph_path?(path)
+          flavor_from_selagraph(File.read(path))
+        else
+          flavor_from_text(File.read(path))
+        end
       else
         ""
       end
+    end
+
+    def selagraph_path?(path)
+      !path.nil? && File.extname(path.to_s).downcase == ".sel"
+    end
+
+    def flavor_from_selagraph(text)
+      require "ceradoc"
+      core = Ceradoc.parse(text, format: :selagraph)
+      header_attribute(core,
+                       %w[mn-document-class document-class mn-flavor flavor])
+    rescue StandardError
+      ""
     end
 
     def header_attribute(document, keys)
@@ -106,7 +129,9 @@ module NextGraph
 
       entries = Array(attrs.entries)
       keys.each do |key|
-        entry = entries.find { |item| item.key.to_s == key }
+        entry = entries.find do |item|
+          item.key.to_s == key || item.key.to_s == "meta.#{key}"
+        end
         next unless entry
 
         value = entry.value.to_s.strip
@@ -118,7 +143,15 @@ module NextGraph
     def flavor_from_text(text)
       return "" unless defined?(Metanorma::Input::Header)
 
-      Metanorma::Input::Header.extract_metanorma_options(text)[:type].to_s.strip
+      options = Metanorma::Input::Header.extract_metanorma_options(text)
+      flavor = options[:type].to_s.strip
+      return flavor unless flavor.empty?
+
+      if text.match?(/^(?:meta\s*\{|use\s+|~~|:[\w-]+:|\{)/)
+        return flavor_from_selagraph(text)
+      end
+
+      ""
     rescue StandardError
       ""
     end

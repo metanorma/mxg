@@ -321,8 +321,8 @@
           include:: tree is spliced in.
         input:
           source:
-            kind: file:metanorma+adoc
-            description: the .adoc source file
+            kind: [file:metanorma+adoc, file:metanorma+selagraph]
+            description: the .adoc or .sel source file
         output:
           document:
             kind: ceradoc:document@1
@@ -353,8 +353,8 @@
           each document keeps its needs and provides.
         input:
           sources:
-            kind: [file:metanorma+adoc]
-            description: the .adoc source files
+            kind: [file:metanorma+adoc, file:metanorma+selagraph]
+            description: the .adoc or .sel source files
         output:
           documents:
             kind: metanorma:document-set@1
@@ -404,7 +404,7 @@
             kind: ceradoc:document@1
             description: the document model to attach to
           attachments:
-            kind: [file:metanorma+adoc, ceradoc:document@1]
+            kind: [file:metanorma+adoc, file:metanorma+selagraph, ceradoc:document@1]
             description: the generated attachment model(s)
         output:
           document:
@@ -1293,11 +1293,11 @@
           Write the input file model's file at the destination as it is.
         input:
           model:
-            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+selagraph, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
             description: "the file or directory model to write"
         output:
           artifact:
-            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+selagraph, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
             description: the written file or directory model at the destination
         args:
           destination:
