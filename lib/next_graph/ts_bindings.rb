@@ -71,6 +71,7 @@ module NextGraph
         )
         result["runtime.ts"] = emitter.render_runtime
         result["package.ts"] = emitter.render_package_runtime
+        result["package_cli.ts"] = emitter.render_package_cli
         result["contract_cli.ts"] = emitter.render_contract_cli
         result["index.ts"] = index_source(schema_map.keys.sort)
         result

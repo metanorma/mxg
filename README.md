@@ -965,12 +965,17 @@ per runtime). It reuses `runtime.ts`'s canonical JSON/SHA-256 and adds:
   verifies the stored signed package and returns the resolved package; typed
   `PackageError` codes mirror the registry (`mxg:registry/not-found`,
   `no-matching-version`, `checksum-mismatch`, `payload-missing`, …).
+- `package_cli.ts` — Node CLI over the package runtime:
+  `node bindings/typescript/package_cli.ts verify ROOT [POLICY.json]` and
+  `node bindings/typescript/package_cli.ts resolve REGISTRY ID [VERSION]
+  [POLICY.json]` print the JSON result and exit non-zero on an invalid
+  package or resolution error (typed `{error: {code, message, diagnostics}}`).
 
 `spec/next_graph/ts_package_spec.rb` verifies Ruby-signed packages, tamper /
 wrong-key / revoked / expired / unsigned rejection, registry resolution and
-constraint selection, and published living-standard editions (including
-their `publication.json`, `changes.json` and lineage) from Node, with the
-manifest/payload digests matching Ruby byte for byte.
+constraint selection, the package CLI, and published living-standard
+editions (including their `publication.json`, `changes.json` and lineage)
+from Node, with the manifest/payload digests matching Ruby byte for byte.
 
 ## Package registry (#50)
 

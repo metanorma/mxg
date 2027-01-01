@@ -81,6 +81,12 @@ RSpec.describe "TypeScript package verification and registry resolution (#49/#50
     JSON.parse(stdout)
   end
 
+  def node_cli(*args)
+    cli = File.join(NextGraph::TsBindings::DEFAULT_OUT_DIR, "package_cli.ts")
+    stdout, stderr, status = Open3.capture3("node", cli, *args)
+    [JSON.parse(stdout), status.exitstatus, stderr]
+  end
+
   it "verifies a Ruby-signed package in TypeScript with matching digests" do
     Dir.mktmpdir("mxg-ts-package") do |dir|
       package_dir = build_package(File.join(dir, "package"),
@@ -364,6 +370,55 @@ RSpec.describe "TypeScript package verification and registry resolution (#49/#50
         .to eq("demo-standard@1.1.0")
       expect(result["latest"]["lineage"].first["previous_version"])
         .to eq("1.0.0")
+    end
+  end
+
+  it "runs the TypeScript package CLI for verification and resolution" do
+    Dir.mktmpdir("mxg-ts-cli") do |dir|
+      package_dir = build_package(File.join(dir, "package"),
+                                  id: "iho", version: "1.0.0")
+      policy_path = policy_json(trust_policy, File.join(dir, "policy.json"))
+      registry = NextGraph::PackageRegistry.new(File.join(dir, "registry"))
+      publish_version(registry, package_dir, id: "iho", version: "1.0.0")
+
+      result, status, stderr = node_cli("verify", package_dir, policy_path)
+      expect(stderr).to eq("")
+      expect(status).to eq(0)
+      expect(result).to include(
+        "valid" => true, "signed" => true, "package_id" => "iho@1.0.0",
+        "key_id" => "k1",
+      )
+
+      integrity, integrity_status, = node_cli("verify", package_dir)
+      expect(integrity_status).to eq(0)
+      expect(integrity["valid"]).to be(true)
+
+      tampered_dir = File.join(dir, "tampered")
+      FileUtils.cp_r(package_dir, tampered_dir)
+      File.write(File.join(tampered_dir, "ladl", "iho_label_style.lml"),
+                 "tampered\n")
+      tampered, tampered_status, = node_cli("verify", tampered_dir, policy_path)
+      expect(tampered_status).to eq(1)
+      expect(tampered["valid"]).to be(false)
+      expect(tampered["diagnostics"].map { |item| item["code"] })
+        .to include("mxg:package/entry-digest-mismatch")
+
+      resolved, resolved_status, = node_cli(
+        "resolve", registry.root, "iho", "1.0.0", policy_path,
+      )
+      expect(resolved_status).to eq(0)
+      expect(resolved).to include("id" => "iho", "version" => "1.0.0")
+      expect(resolved["verification"]).to include(
+        "valid" => true, "signed" => true, "key_id" => "k1",
+      )
+
+      missing, missing_status, = node_cli("resolve", registry.root, "missing")
+      expect(missing_status).to eq(1)
+      expect(missing["error"]["code"]).to eq("mxg:registry/not-found")
+
+      invalid, invalid_status, = node_cli("bogus")
+      expect(invalid_status).to eq(1)
+      expect(invalid["error"]["code"]).to eq("mxg:package/invalid-usage")
     end
   end
 end

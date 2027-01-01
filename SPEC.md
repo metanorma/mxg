@@ -1428,6 +1428,10 @@ writes or checks `bindings/typescript/`:
   verification against `trustPolicy` or integrity-only, `ResolvedPackage`
   with `release` and `verification`, typed `PackageError` codes
   `mxg:registry/*`/`mxg:package/*`).
+- `package_cli.ts`: `verify ROOT [POLICY.json]` and `resolve REGISTRY ID
+  [VERSION] [POLICY.json]` print the JSON result and exit non-zero on an
+  invalid package or resolution error (`{error: {code, message,
+  diagnostics}}`).
 - `contract_cli.ts`: runs `evaluateProjection` over a JSON bundle file,
   prints the canonical result, and (with an optional `OUT_DIR` argument)
   writes the serialized output files.
