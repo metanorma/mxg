@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require "fileutils"
+require "json"
+require "tmpdir"
+
 module NextGraph
   # metanorma.collection-site — the collection's site rendered through the
   # Metanorma document-collection pipeline: the collection graph, the
@@ -60,6 +64,141 @@ module NextGraph
                               emission: site_build.state_emission,
                               provenance: provenance)
       end
+      emission = render_isolated(configuration: configuration, name: name,
+                                 kind: kind, root: root, slice: slice)
+      site_build&.record(
+        emission: emission ? GraphCanonical.value(emission) : nil,
+      )
+
+      GraphModel.new(id: result_id, kind: result_kind,
+                     path: root, root: root, emission: emission,
+                     provenance: provenance)
+    end
+
+    private
+
+    # Render the output and return its emission record. The render holds
+    # the collection's leaf payload models and the built site model in
+    # memory (several GB for a full collection); where the platform can
+    # fork, it runs in a child process that exits with its heap, so the
+    # build process stays small for the outputs that follow and the
+    # process tree holds one output's peak at a time.
+    def render_isolated(configuration:, name:, kind:, root:, slice:)
+      unless ProcessIsolation.forkable?
+        return render_site(configuration: configuration, name: name,
+                           kind: kind, root: root, slice: slice)
+      end
+
+      begin
+        render_in_child(configuration: configuration, name: name, kind: kind,
+                        root: root, slice: slice)
+      rescue ProcessIsolation::Unavailable
+        render_site(configuration: configuration, name: name, kind: kind,
+                    root: root, slice: slice)
+      end
+    end
+
+    def render_in_child(configuration:, name:, kind:, root:, slice:)
+      FileUtils.mkdir_p(workspace.work)
+      dir = Dir.mktmpdir("mxg-site-", workspace.work)
+      result_path = File.join(dir, "result.json")
+      out_path = File.join(dir, "stdout.log")
+      err_path = File.join(dir, "stderr.log")
+      status = ProcessIsolation.run do
+        run_site_child(result_path, out_path, err_path,
+                       configuration: configuration, name: name, kind: kind,
+                       root: root, slice: slice)
+      end
+      replay_child_output(out_path, err_path)
+      return read_child_emission(result_path) if status.success?
+
+      raise_child_error(result_path)
+    ensure
+      FileUtils.remove_entry(dir) if dir && File.directory?(dir)
+    end
+
+    def run_site_child(result_path, out_path, err_path, configuration:, name:,
+                       kind:, root:, slice:)
+      redirect_child_output(out_path, err_path)
+      emission = render_site(configuration: configuration, name: name,
+                             kind: kind, root: root, slice: slice)
+      File.write(result_path, JSON.generate(
+        "emission" => emission ? GraphCanonical.value(emission) : nil,
+      ))
+      exit!(0)
+    rescue Exception => e # rubocop:disable Lint/RescueException
+      File.write(result_path, JSON.generate(
+        "error_class" => e.class.name, "error_message" => e.message,
+      ))
+      warn "#{e.class}: #{e.message}"
+      exit!(1)
+    end
+
+    # The child's Ruby-level and descriptor-level output is captured to
+    # files and replayed by the parent after it exits, so the build's own
+    # streams (and a spec's stdout matcher) see the render's warnings.
+    def redirect_child_output(out_path, err_path)
+      STDOUT.reopen(out_path, "w")
+      STDERR.reopen(err_path, "w")
+      STDOUT.sync = true
+      STDERR.sync = true
+      $stdout = STDOUT
+      $stderr = STDERR
+    rescue StandardError
+      nil
+    end
+
+    def replay_child_output(out_path, err_path)
+      replay_stream(out_path, $stdout)
+      replay_stream(err_path, $stderr)
+    end
+
+    def replay_stream(path, stream)
+      return unless File.file?(path) && File.size(path).positive?
+
+      stream.write(File.read(path))
+      stream.flush
+    rescue StandardError
+      nil
+    end
+
+    def read_child_emission(result_path)
+      return nil unless File.file?(result_path)
+
+      data = JSON.parse(File.read(result_path))
+      value = data["emission"]
+      value.nil? ? nil : GraphRecord.from(value)
+    end
+
+    def raise_child_error(result_path)
+      data = begin
+        File.file?(result_path) ? JSON.parse(File.read(result_path)) : {}
+      rescue StandardError
+        {}
+      end
+      message = data["error_message"].to_s
+      unless message.empty?
+        klass = error_class(data["error_class"].to_s)
+        raise klass, message if klass
+
+        raise GraphActionError, message
+      end
+      raise GraphActionError, "metanorma.collection-site: site render failed"
+    end
+
+    def error_class(name)
+      return nil if name.empty?
+
+      klass = Object.const_get(name)
+      klass if klass.is_a?(Class) && klass <= StandardError
+    rescue NameError
+      nil
+    end
+
+    # the output's render through the collection pipeline: payloads, the
+    # built site model, emission and output writing; returns the emission
+    # record of the rendered site model
+    def render_site(configuration:, name:, kind:, root:, slice:)
       keys = slice_payload_keys(slice)
       payloads, roots = leaf_payloads(payload: process.args["payload"], keys: keys)
       if slice.nil? && payloads.empty?
@@ -143,17 +282,8 @@ module NextGraph
                                 "(status #{summary&.status.inspect}, #{summary&.entry_count.inspect} entries, " \
                                 "#{summary&.route_count.inspect} routes, #{summary&.file_count.inspect} files)#{detail}"
       end
-
-      site_build&.record(
-        emission: emission ? GraphCanonical.value(emission) : nil,
-      )
-
-      GraphModel.new(id: result_id, kind: result_kind,
-                     path: root, root: root, emission: emission,
-                     provenance: provenance)
+      emission
     end
-
-    private
 
     # The site freshness gate: the source tree under the sample root (the
     # work tree excluded) plus the render toolchain, recorded beside the

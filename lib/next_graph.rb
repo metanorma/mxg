@@ -261,6 +261,7 @@ module NextGraph
   autoload :SchemaSourceSegment, "next_graph/schema_source_segment"
   autoload :SchemaSourceSpan,    "next_graph/schema_source_span"
   autoload :GraphWorkspace,      "next_graph/graph_workspace"
+  autoload :ProcessIsolation,    "next_graph/process_isolation"
   autoload :LiquidProcessor,     "next_graph/processors/liquid_processor"
   autoload :LiquidRender,        "next_graph/actions/liquid_render"
   autoload :LutamlData,          "next_graph/actions/lutaml_data"

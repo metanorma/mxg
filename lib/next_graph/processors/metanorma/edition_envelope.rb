@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "json"
 
 module NextGraph
   class MetanormaProcessor < Processor
@@ -52,8 +53,7 @@ module NextGraph
         FileUtils.mkdir_p(@work_dir)
         xml_path = File.join(@work_dir, "edition.presentation.xml")
         pdf_path = File.join(@work_dir, "edition.pdf")
-        content = xml
-        File.write(xml_path, content)
+        write_xml(xml_path)
         PdfRender.new(stylesheet: @stylesheet, flavor: edition_flavor,
                       asset_path: @asset_path, fonts: @source_fonts)
           .convert(xml_path: xml_path, pdf_path: pdf_path)
@@ -84,6 +84,46 @@ module NextGraph
       end
 
       private
+
+      # Compose the edition XML and write it to +xml_path+. The composition
+      # holds every leaf document model, the composed edition model and its
+      # serialized XML in memory at once (several GB for a full collection),
+      # while the PDF render spawns a JVM with its own heap; running both in
+      # one process adds their peaks. Where the platform can fork, the
+      # composition runs in a child process that exits with its heap before
+      # the renderer starts, so the process tree holds only one peak at a
+      # time. The child hands its source-font list back in a sidecar file.
+      def write_xml(xml_path)
+        fonts_path = File.join(@work_dir, "edition.presentation.fonts.json")
+        if ProcessIsolation.forkable?
+          compose_in_child(xml_path, fonts_path)
+          @source_fonts = JSON.parse(File.read(fonts_path)) if File.file?(fonts_path)
+        else
+          File.write(xml_path, xml)
+        end
+      end
+
+      def compose_in_child(xml_path, fonts_path)
+        status = ProcessIsolation.run do
+          compose_child(xml_path, fonts_path)
+        end
+        return if status.success?
+
+        raise GraphActionError,
+              "edition envelope: composing the edition XML failed " \
+              "(child exit status #{status.to_i})"
+      rescue ProcessIsolation::Unavailable
+        File.write(xml_path, xml)
+      end
+
+      def compose_child(xml_path, fonts_path)
+        File.write(xml_path, xml)
+        File.write(fonts_path, JSON.generate(Array(@source_fonts)))
+        exit!(0)
+      rescue Exception => e # rubocop:disable Lint/RescueException
+        warn "edition envelope: #{e.class}: #{e.message}"
+        exit!(1)
+      end
 
       def edition_flavor
         @entries.each do |entry|
