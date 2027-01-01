@@ -160,6 +160,25 @@ RSpec.describe NextGraph::GraphCache do
              ])
   end
 
+  it "rejects a cache entry whose LUTAML payload cannot be reconstructed" do
+    pin = NextGraph::Projection::RevisionPin.new(
+      address: "urn:collection:demo:document:1", edition: "current",
+      content_hash: "abc123",
+    )
+    model = NextGraph::GraphModel.new(
+      id: "pin-bad", kind: "metanorma:collection-graph@1", content: pin,
+    )
+    store = cache
+    expect(store.write("key-bad-lutaml", model)).to be(true)
+    entry = store.entry_path("key-bad-lutaml")
+    data = JSON.parse(File.read(entry))
+    data["model"]["content"]["$lutaml"]["yaml"] = "address: [unterminated"
+    File.write(entry, JSON.pretty_generate(data))
+
+    expect(store.read("key-bad-lutaml")).to be_nil
+    expect(store.invalid_reads).to eq(1)
+  end
+
   it "ignores corrupt, truncated and mismatched entries without deleting them" do
     path = output_file("c.adoc")
     model = NextGraph::GraphModel.new(id: "c", kind: "file:adoc", path: path)
