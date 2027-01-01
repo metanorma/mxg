@@ -486,10 +486,17 @@ RSpec.describe NextGraph::Plugins::Plantuml do
     end
 
     it "does not register a ceradoc hook of its own" do
-      plugin
-      hooks = Ceradoc::Hooks.list(:before_parse)
-      names = hooks.map { |hook| hook[:id].to_s }
-      expect(names.grep(/metanorma-plugin/)).to be_empty
+      lib = File.expand_path("../../../../lib", __dir__)
+      out, err, status = Open3.capture3(
+        RbConfig.ruby, "-I", lib, "-e",
+        'require "next_graph"; require "ceradoc"; ' \
+        'NextGraph::Plugins.plugin("plantuml"); ' \
+        'hooks = Ceradoc::Hooks.list(:before_parse); ' \
+        'print hooks.map { |hook| hook[:id].to_s }.grep(/metanorma-plugin/).inspect'
+      )
+
+      expect(status).to be_success, err
+      expect(out).to eq("[]")
     end
   end
 end
