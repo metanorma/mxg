@@ -4,6 +4,9 @@ source "https://rubygems.org"
 # one PR per repository, cross-linked — the set is listed in this
 # repository's MXG-STACK.md. Nothing is released for it.
 gem "metanorma", github: "metanorma/metanorma", branch: "feat/mxg-stack"
+# html2doc is a dependency of metanorma-iso; the stack branch carries the
+# eikogram-svg resize migration.
+gem "html2doc", github: "metanorma/html2doc", branch: "feat/mxg-stack"
 gem "metanorma-iso", github: "metanorma/metanorma-iso",
     branch: "feat/mxg-stack"
 gem "metanorma-iho", github: "metanorma/metanorma-iho", branch: "feat/mxg-stack"
