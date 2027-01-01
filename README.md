@@ -126,9 +126,10 @@ data_sources:
   family holds file models — syntax types (`file:yaml`, `file:json`,
   `file:lml`, `file:adoc`, `file:xml`, `file:html`, `file:csv`, `file:xsd`,
   `file:exp`, …) and composed types `{family}:{type}+{syntax}`
-  (`file:metanorma+adoc`, `file:metanorma+xml`, `file:metanorma+html`,
-  `file:liquid+adoc` — a Liquid template over the adoc syntax, declared at
-  the source file in `input.yml`: `kind: file:liquid+adoc`). `A+B` is one
+  (`file:metanorma+adoc`, `file:metanorma+selagraph`, `file:metanorma+xml`,
+  `file:metanorma+html`, `file:liquid+adoc` — a Liquid template over the
+  adoc syntax, declared at the source file in `input.yml`:
+  `kind: file:liquid+adoc`). `A+B` is one
   type: the atoms are orthogonal, no per-combination kinds. Every reference
   spells the key `kind:`; there is no separate `schema` key.
 - **Metanorma XML is a target rendering model, not the model.** The models
@@ -334,8 +335,9 @@ kind reference (`kind: file:yaml`, `kind: ladl:label-style@1`,
 
 Two producers yield a sub-graph that carries model and document text together:
 
-- **ceradoc** — document text + resolved models: parse the AsciiDoc into the
-  document model — inner sections, blocks, figures — plus the bibliography
+- **ceradoc** — document text + resolved models: parse the source syntax
+  (AsciiDoc or Selagraph) into the document model — inner sections, blocks,
+  figures — plus the bibliography
   models (bibdata, bib items), the resolved references (catalog edges), the
   `metanorma-plugin-*` LutaML models resolved into the text (express, xsd,
   jsonschema, gml, UML/XMI/QEA, …) and data (YAML/JSON via the datastruct /

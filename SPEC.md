@@ -196,6 +196,7 @@ The composed file types (`{type}+{syntax}` — the type over the syntax):
 | kind | mime | file model |
 |---|---|---|
 | `file:metanorma+adoc` | `text/vnd.metanorma.asciidoc` | Metanorma document source (.adoc with its include:: tree) |
+| `file:metanorma+selagraph` | `text/vnd.selagraph` | Metanorma document source (.sel authored in Selagraph) |
 | `file:metanorma+xml` | `application/vnd.metanorma+xml` | Metanorma XML |
 | `file:metanorma+html` | `text/vnd.metanorma.html` | Metanorma HTML |
 | `file:liquid+adoc` | `text/vnd.metanorma.liquid+asciidoc` | Liquid template that generates AsciiDoc |
@@ -414,8 +415,9 @@ models:
 
 ## 2.4 The graph first — ceradoc and its includes
 
-The data source model node (`file:metanorma+adoc`) is built from the
-file before any workflow step runs: ceradoc parses the adoc and resolves its
+The data source model node (`file:metanorma+adoc` or
+`file:metanorma+selagraph`) is built from the file before any workflow step
+runs: ceradoc parses the source in its declared syntax and resolves its
 `include::` directives, so the node is the whole source file with the include
 tree spliced in — its sections, blocks, bibliography, and its native
 `needs`/`provides` read out of the content.
