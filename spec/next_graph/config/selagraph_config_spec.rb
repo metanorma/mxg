@@ -379,4 +379,52 @@ RSpec.describe NextGraph::Config::SelagraphLoader do
     end
   end
 
+  it "composes Selagraph config files through an include directive" do
+    require "ceradoc"
+    begin
+      probe = Ceradoc::Selagraph.parse("include \"base.sel\"\n")
+    rescue StandardError
+      probe = nil
+    end
+    include_block = probe &&
+      probe.blocks.find { |b| b.is_a?(Ceradoc::Selagraph::Model::Include) }
+    skip "ceradoc Selagraph include directive unavailable" unless include_block
+
+    Dir.mktmpdir("mxg-selagraph-include") do |dir|
+      write(dir, "base.sel", <<~SEL)
+        {
+        type: mxg.config
+        schema_version: "1"
+        id: base
+
+        {
+        type: mxg.view
+        name: site-pages
+        query { kind: document }
+        }
+        }
+      SEL
+      child = write(dir, "child.sel", <<~SEL)
+        include "base.sel"
+
+        {
+        type: mxg.config
+        schema_version: "1"
+        id: child
+
+        {
+        type: mxg.data-source
+        id: data
+        file: data.yaml
+        kind: "file:yaml"
+        }
+        }
+      SEL
+      write(dir, "data.yaml", "title: Demo\n")
+      loader = NextGraph::GraphConfigLoader.new([child])
+      expect(loader.views.map(&:name)).to include("site-pages")
+      expect(loader.inputs.map(&:id)).to eq(["data"])
+    end
+  end
+
 end
