@@ -1,0 +1,16 @@
+meta {
+  mn-document-class: generic
+  docnumber: 17301
+  language: en
+}
+
+= Rice
+
+[[scope]]
+~~ Scope
+type: iso-standard.section.scope
+
+This document specifies *rice*{ type: footnote | A footnote. } and let { type: math.formula, surface: asciimath | t_90 } be the time.
+
+* one
+* two
