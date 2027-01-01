@@ -80,7 +80,11 @@ module NextGraph
         when "StemBlock" then "metanorma:formula@1"
         when "StemElement" then "metanorma:math@1"
         when "Image" then "metanorma:figure@1"
-        when "ExampleBlock" then "metanorma:example@1"
+        when "ExampleBlock"
+          svgmap_example?(model) ? "metanorma:svgmap@1" : "metanorma:example@1"
+        when "SvgmapElement", "SvgMapBlock" then "metanorma:svgmap@1"
+        when "SvgTargetElement" then "metanorma:svgmap-target@1"
+        when "KeyElement" then "metanorma:key@1"
         when "AnnotationBlock" then "metanorma:note@1"
         when "Bibliography" then "metanorma:bib@1"
         when "BibliographyEntry" then "metanorma:bib-entry@1"
@@ -92,6 +96,9 @@ module NextGraph
         return "metanorma:document@1" if document_root?(model)
 
         short = short_class_name(model)
+        return "metanorma:svgmap@1" if short == "SvgmapElement"
+        return "metanorma:svgmap-target@1" if short == "SvgTargetElement"
+        return "metanorma:key@1" if short == "KeyElement"
         return "metanorma:section@1" if %w[Sections Preface Introduction Foreword].include?(short)
         return "metanorma:clause@1" if short.include?("Clause") && short.end_with?("Section")
         return "metanorma:clause@1" if short.end_with?("Clause")
@@ -108,6 +115,12 @@ module NextGraph
         return "metanorma:bib@1" if short.include?("Bib")
 
         "metanorma:block@1"
+      end
+
+      def svgmap_example?(model)
+        model.attr("role").to_s.split(/[\s,]+/).include?("svgmap")
+      rescue StandardError
+        false
       end
 
       def edoxen_kind(model)

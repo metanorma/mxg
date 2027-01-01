@@ -1781,9 +1781,34 @@ kinds:
   version: '1'
   category: content-object
   description: Formula block content object (StandardFormulaBlock / FormulaBlock)
-    — a mathematical expression block
+    — a mathematical expression block with its numbering and optional "where"
+    symbol definitions (key/dl)
   defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardFormulaBlock.lml;
     ~/src/mn/standoc-models/standoc/models/basic_document/block/FormulaBlock.lml"
+- kind: metanorma:key@1
+  namespace: metanorma
+  name: key
+  version: '1'
+  category: content-object
+  description: Key content object (KeyElement) — the "where" symbol definitions
+    of a formula or figure (definition list or paragraphs)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/Key.lml"
+- kind: metanorma:svgmap@1
+  namespace: metanorma
+  name: svgmap
+  version: '1'
+  category: content-object
+  description: SVG map content object (SvgmapElement) — an SVG figure whose
+    hyperlinks are replaced by typed targets (xref, eref, link)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/SvgMapBlock.lml"
+- kind: metanorma:svgmap-target@1
+  namespace: metanorma
+  name: svgmap-target
+  version: '1'
+  category: content-object
+  description: SVG map target content object (SvgTargetElement) — one SVG
+    hyperlink replacement keyed by href
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/SvgMapBlock.lml"
 - kind: metanorma:math@1
   namespace: metanorma
   name: math
