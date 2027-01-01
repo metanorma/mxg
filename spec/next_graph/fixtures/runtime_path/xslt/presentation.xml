@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metanorma xmlns="https://www.metanorma.org/ns/standoc">
+  <bibdata>
+    <title type="main" language="en">Demo standard</title>
+    <docidentifier type="iso">ISO 12345:2026</docidentifier>
+    <edition>1</edition>
+  </bibdata>
+  <sections>
+    <clause id="clause-1" obligation="normative">
+      <title>Scope</title>
+      <p id="p-1">This document specifies <strong>demo</strong> semantics.</p>
+    </clause>
+    <clause id="clause-2" obligation="normative">
+      <title>Terms</title>
+      <p id="p-2">Second clause text.</p>
+    </clause>
+  </sections>
+</metanorma>

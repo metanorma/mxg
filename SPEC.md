@@ -1717,3 +1717,55 @@ pass/fail counts and commits. Nothing is fetched, checked out, committed or
 pushed. The script accepts `--repo`, `--only PATTERN`, `--limit N`,
 `--root DIR`, `--wave FILE`, `--report-dir DIR`, `--json` and exits
 non-zero when any repository fails.
+
+## 4.10 Runtime path: XSLT lanes and FO → PDF (#47)
+
+`NextGraph::RuntimePath` (`lib/next_graph/runtime_path.rb`) carries the
+runtime-independent document path; the fixture and contract notes live in
+`spec/next_graph/fixtures/runtime_path/README.md`.
+
+- `RuntimePath::Xslt.transform(stylesheet, source, lane:, base_uri:,
+  params:)` runs a stylesheet on `:leptris` (`Leptris::XML::XSLT.parse` /
+  `parse_file`, XSLT 1.0–3.0) or `:portable` (`Moxml::XSLT.compile` over
+  the pure-Ruby XSLT 2.0/3.0 lane). `declared_version` reads the
+  stylesheet's XSLT version and `lanes` lists the lanes.
+- `XsltConformanceCase` (Lutaml model: id, description, lane, stylesheet,
+  source, expect, status `supported`|`blocked`, error, issue) and
+  `XsltConformanceCaseFile` load `fixtures/runtime_path/xslt/conformance.yml`;
+  `XsltConformance#run` returns `XsltCaseResult`s: a supported case passes
+  when the output contains `expect`; a blocked case passes (`blocked`) when
+  the lane raises the documented `error` (tracked by `issue`) and reports
+  `fixed` when it now produces `expect`; anything else is `failed`.
+  `report` gives the summary counts (cases/supported/blocked/fixed/failed).
+- Fixture stylesheets: `metanorma_style_2.0.xsl` (keys, named template,
+  `xsl:function`, grouping, `xsl:number`, attribute set, modes; portable
+  lane), `metanorma_style_3.0.xsl` (FLWOR, `xsl:perform-sort`,
+  `xsl:sequence`, grouping; Leptris lane), `legacy_xalan_1.0.xsl`
+  (`xalan:nodeset` / `java:toUpperCase`; blocked on both lanes) and the
+  shared `presentation.xml`.
+- `RuntimePath::FlavorXsltAudit` (Lutaml `FlavorStylesheetAudit` entries:
+  name, gem, path, sha256, bytes, version, java/xalan/exsl/saxon call
+  counts and function names, xsl_functions, leptris_compiled,
+  leptris_error, blockers) audits the installed flavor gem XSLT assets
+  (`installed`) or a directory tree (`from_roots`): deduplicated by
+  content, sorted, with deterministic `digest`, `summary` (stylesheets,
+  gems, compiled, compile_failed, declared_versions, with_java/xalan/exsl/
+  saxon/xsl_function, runnable_on_native_engine, with_blockers) and
+  `report`. Blockers record the native-engine compile failure (including
+  the relative-`xsl:import` profile stylesheets) and Java/Xalan/EXSLT/Saxon
+  extension dependencies; `blockers` for `xsl:function` reference
+  leptris/leptris#2703.
+- `RuntimePath::FoPdf`: `FoSummary` (page_masters, page_sequences, blocks,
+  tables, lists, footnotes, images, links, page_number_expressions,
+  markers, vendor_extensions, writing_modes) is built by
+  `FoPdf.summary(fo_xml)` through Moxml/Leptris with typed
+  `mxg:runtime/invalid-fo` errors; `FoPdf.render(fo_xml:, output_path:,
+  backend:, assets_dir:, fonts:)` renders through a registered
+  `FoPdf::Backend` (`name`, `available?`, `render`) — the default
+  `:arrolio` `FoPdf::ArrolioFoBackend` runs `Arrolio::Frontend::Fo.compile`
+  → `Arrolio::Engine::Paged#layout` → `Arrolio::Renderer::Pdf#render` when
+  the arrolio gem is installed and raises `mxg:runtime/backend-unavailable`
+  otherwise — and returns a `Result` (`pdf_path`, `pdf_sha256`, `backend`,
+  `diagnostics`, `report`), raising `mxg:runtime/pdf-missing` when no file
+  is written. `Fixtures/runtime_path/metanorma.fo` is the FO 1.1 interface
+  fixture.

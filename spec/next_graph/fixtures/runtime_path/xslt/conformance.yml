@@ -1,0 +1,187 @@
+# XSLT 2.0/3.0 conformance cases for the runtime independence path (#47).
+#
+# Each case is one construct the Metanorma flavor stylesheets use (or will
+# use when migrated to XSLT 2.0/3.0). `lane` names the XSLT runtime lane
+# under test: `leptris` (native Leptris XSLT engine) or `portable` (the
+# pure-Ruby Moxml XSLT 2.0/3.0 lane).
+#
+#   status: supported  the lane must produce output containing `expect`
+#   status: blocked    the lane currently reports the documented blocker
+#                      (`error`, tracked by `issue`); a run producing
+#                      `expect` instead reports the case as `fixed`.
+#
+# The runner is NextGraph::RuntimePath::XsltConformance (spec next_graph
+# runtime_path_spec.rb). Normalised whitespace in `expect` matches the
+# serialized result fragments.
+schema_version: "1"
+cases:
+  - id: leptris-3.0-sequence
+    description: XSLT 3.0 sequence constructor (xsl:sequence, 1 to 3)
+    lane: leptris
+    status: supported
+    source: "<r/>"
+    expect: "<out>1 2 3</out>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+        <xsl:template match="/"><out><xsl:sequence select="(1 to 3)"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-3.0-perform-sort
+    description: XSLT 3.0 xsl:perform-sort over a node sequence
+    lane: leptris
+    status: supported
+    source: "<r><a>3</a><a>1</a><a>2</a></r>"
+    expect: "<a>1</a><a>2</a><a>3</a>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+        <xsl:template match="/"><out><xsl:perform-sort select="//a"><xsl:sort select="."/></xsl:perform-sort></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-3.0-arrow
+    description: XSLT 3.0 let expression with the arrow operator
+    lane: leptris
+    status: supported
+    source: "<r/>"
+    expect: "21!"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+        <xsl:template match="/"><out><xsl:value-of select="let $x := 21 return $x => string() => concat('!')"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-2.0-for-each-group
+    description: XSLT 2.0 grouping with current-grouping-key and current-group
+    lane: leptris
+    status: supported
+    source: "<r><i k='a'>1</i><i k='b'>2</i><i k='a'>3</i></r>"
+    expect: "<g k=\"a\">2</g>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+        <xsl:template match="/"><out><xsl:for-each-group select="//i" group-by="@k"><g k="{current-grouping-key()}"><xsl:value-of select="count(current-group())"/></g></xsl:for-each-group></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-2.0-key
+    description: XSLT 2.0 key declaration and key() lookup
+    lane: leptris
+    status: supported
+    source: "<r><i id='x'>1</i></r>"
+    expect: "<out>1</out>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+        <xsl:key name="k" match="i" use="@id"/>
+        <xsl:template match="/"><out><xsl:value-of select="key('k','x')"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-2.0-attribute-set
+    description: XSLT attribute set applied with use-attribute-sets
+    lane: leptris
+    status: supported
+    source: "<r/>"
+    expect: "<e a=\"1\" b=\"2\"/>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+        <xsl:attribute-set name="base">
+          <xsl:attribute name="a">1</xsl:attribute>
+          <xsl:attribute name="b">2</xsl:attribute>
+        </xsl:attribute-set>
+        <xsl:template match="/"><out><xsl:element name="e" use-attribute-sets="base"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-2.0-xsl-function
+    description: XSLT 2.0 stylesheet-defined xsl:function helper
+    lane: leptris
+    status: blocked
+    error: "Unknown function: f:double"
+    issue: "leptris/leptris#2703"
+    source: "<r/>"
+    expect: ">42</out>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:f="urn:f" version="2.0">
+        <xsl:function name="f:double">
+          <xsl:param name="x"/>
+          <xsl:sequence select="$x * 2"/>
+        </xsl:function>
+        <xsl:template match="/"><out><xsl:value-of select="f:double(21)"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: portable-2.0-xsl-function
+    description: XSLT 2.0 xsl:function helper on the pure-Ruby lane
+    lane: portable
+    status: supported
+    source: "<r/>"
+    expect: ">42</out>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:f="urn:f" version="2.0">
+        <xsl:function name="f:double">
+          <xsl:param name="x"/>
+          <xsl:sequence select="$x * 2"/>
+        </xsl:function>
+        <xsl:template match="/"><out><xsl:value-of select="f:double(21)"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: portable-2.0-for-each-group
+    description: XSLT 2.0 grouping on the pure-Ruby lane
+    lane: portable
+    status: supported
+    source: "<r><i k='a'>1</i><i k='b'>2</i><i k='a'>3</i></r>"
+    expect: "<g k=\"a\">2</g>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+        <xsl:template match="/"><out><xsl:for-each-group select="//i" group-by="@k"><g k="{current-grouping-key()}"><xsl:value-of select="count(current-group())"/></g></xsl:for-each-group></out></xsl:template>
+      </xsl:stylesheet>
+  - id: portable-2.0-key
+    description: XSLT 2.0 key() lookup on the pure-Ruby lane
+    lane: portable
+    status: supported
+    source: "<r><i id='x'>1</i></r>"
+    expect: "<out>1</out>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="2.0">
+        <xsl:key name="k" match="i" use="@id"/>
+        <xsl:template match="/"><out><xsl:value-of select="key('k','x')"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: portable-3.0-perform-sort
+    description: XSLT 3.0 xsl:perform-sort on the pure-Ruby lane
+    lane: portable
+    status: blocked
+    error: "unknown XSLT instruction xsl:perform-sort"
+    issue: "moxml pure-Ruby XSLT2 lane"
+    source: "<r><a>3</a><a>1</a><a>2</a></r>"
+    expect: "<a>1</a>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+        <xsl:template match="/"><out><xsl:perform-sort select="//a"><xsl:sort select="."/></xsl:perform-sort></out></xsl:template>
+      </xsl:stylesheet>
+  - id: portable-3.0-arrow
+    description: XSLT 3.0 arrow operator on the pure-Ruby lane
+    lane: portable
+    status: blocked
+    error: "requires XPath 3.1"
+    issue: "moxml pure-Ruby XSLT2 lane (XPath 2.0 engine)"
+    source: "<r/>"
+    expect: "21!"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="3.0">
+        <xsl:template match="/"><out><xsl:value-of select="let $x := 21 return $x => string() => concat('!')"/></out></xsl:template>
+      </xsl:stylesheet>
+  - id: leptris-1.0-xalan-nodeset
+    description: legacy Metanorma 1.0 stylesheet using xalan:nodeset
+    lane: leptris
+    status: blocked
+    error: "Unknown function: xalan:nodeset"
+    issue: "leptris/leptris#2693 (Xalan/EXSLT compatibility aliases)"
+    source: "<r><a>1</a></r>"
+    expect: "<t>1</t>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xalan="http://xml.apache.org/xalan" version="1.0">
+        <xsl:template match="/">
+          <xsl:variable name="items"><xsl:for-each select="//a"><t><xsl:value-of select="."/></t></xsl:for-each></xsl:variable>
+          <out><xsl:for-each select="xalan:nodeset($items)/t"><xsl:copy-of select="."/></xsl:for-each></out>
+        </xsl:template>
+      </xsl:stylesheet>
+  - id: portable-1.0-xalan-nodeset
+    description: legacy Metanorma 1.0 xalan:nodeset on the pure-Ruby lane
+    lane: portable
+    status: blocked
+    error: "unknown function xalan:nodeset"
+    issue: "leptris/leptris#2693 (Xalan/EXSLT compatibility aliases)"
+    source: "<r><a>1</a></r>"
+    expect: "<t>1</t>"
+    stylesheet: |
+      <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:xalan="http://xml.apache.org/xalan" version="1.0">
+        <xsl:template match="/">
+          <xsl:variable name="items"><xsl:for-each select="//a"><t><xsl:value-of select="."/></t></xsl:for-each></xsl:variable>
+          <out><xsl:for-each select="xalan:nodeset($items)/t"><xsl:copy-of select="."/></xsl:for-each></out>
+        </xsl:template>
+      </xsl:stylesheet>

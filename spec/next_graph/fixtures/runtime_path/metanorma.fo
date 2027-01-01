@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Metanorma-shaped XSL-FO 1.1 interface fixture (#47): the constructs the
+     FO -> PDF runtime interface maps (page masters, page sequences,
+     running headers/footers, blocks/inlines, tables, lists, footnotes,
+     images, links, page-number expressions, vertical writing) plus FOP
+     vendor extensions that must be reported as typed diagnostics. -->
+<fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format"
+         xmlns:fox="http://xmlgraphics.apache.org/fop/extensions">
+  <fo:layout-master-set>
+    <fo:simple-page-master master-name="cover" page-width="210mm" page-height="297mm" margin="25mm">
+      <fo:region-body margin-top="12mm"/>
+      <fo:region-before extent="15mm"/>
+      <fo:region-after extent="10mm"/>
+    </fo:simple-page-master>
+    <fo:simple-page-master master-name="body-odd" page-width="210mm" page-height="297mm" margin="25mm">
+      <fo:region-body margin-top="12mm" margin-bottom="12mm"/>
+      <fo:region-before extent="15mm"/>
+      <fo:region-after extent="10mm"/>
+    </fo:simple-page-master>
+    <fo:simple-page-master master-name="body-even" page-width="210mm" page-height="297mm" margin="25mm">
+      <fo:region-body margin-top="12mm" margin-bottom="12mm"/>
+      <fo:region-before extent="15mm"/>
+      <fo:region-after extent="10mm"/>
+    </fo:simple-page-master>
+    <fo:page-sequence-master master-name="body-sequence">
+      <fo:repeatable-page-master-alternatives>
+        <fo:conditional-page-master-reference odd-or-even="odd" master-reference="body-odd"/>
+        <fo:conditional-page-master-reference odd-or-even="even" master-reference="body-even"/>
+      </fo:repeatable-page-master-alternatives>
+    </fo:page-sequence-master>
+  </fo:layout-master-set>
+  <fo:page-sequence master-reference="body-sequence" force-page-count="end-on-even">
+    <fo:static-content flow-name="xsl-region-before">
+      <fo:block font-family="Helvetica" font-size="9pt" text-align="center">ISO 12345:2026 — Demo standard <fo:page-number/></fo:block>
+    </fo:static-content>
+    <fo:static-content flow-name="xsl-region-after">
+      <fo:block font-family="Helvetica" font-size="9pt" text-align="center">© ISO 2026 — All rights reserved <fo:page-number-citation-last ref-id="end"/></fo:block>
+    </fo:static-content>
+    <fo:flow flow-name="xsl-region-body">
+      <fo:block id="clause-1" font-family="Times-Roman" font-size="11pt" font-weight="bold" space-before="12pt" keep-with-next="always">1 Scope</fo:block>
+      <fo:block font-family="Times-Roman" font-size="10pt" text-align="justify" text-indent="12pt" widows="2" orphans="2" hyphenate="true">This document specifies <fo:inline font-weight="bold">demo</fo:inline> semantics for the <fo:basic-link internal-destination="clause-2">Terms</fo:basic-link> clause.</fo:block>
+      <fo:block id="clause-2" font-family="Times-Roman" font-size="11pt" font-weight="bold" space-before="12pt">2 Terms</fo:block>
+      <fo:block font-family="Times-Roman" font-size="10pt">Terms are defined below.<fo:footnote><fo:inline font-size="8pt" vertical-align="super">1</fo:inline><fo:footnote-body><fo:block font-size="8pt">A normative definition.</fo:block></fo:footnote-body></fo:footnote></fo:block>
+      <fo:table table-layout="fixed" border="0.5pt solid black" width="100%">
+        <fo:table-column column-width="30%"/>
+        <fo:table-column column-width="70%"/>
+        <fo:table-header>
+          <fo:table-row background-color="#eeeeee">
+            <fo:table-cell border="0.5pt solid black" padding="2pt"><fo:block font-weight="bold">Term</fo:block></fo:table-cell>
+            <fo:table-cell border="0.5pt solid black" padding="2pt"><fo:block font-weight="bold">Definition</fo:block></fo:table-cell>
+          </fo:table-row>
+        </fo:table-header>
+        <fo:table-body>
+          <fo:table-row>
+            <fo:table-cell border="0.5pt solid black" padding="2pt"><fo:block>demo</fo:block></fo:table-cell>
+            <fo:table-cell border="0.5pt solid black" padding="2pt"><fo:block>A demonstration term.</fo:block></fo:table-cell>
+          </fo:table-row>
+        </fo:table-body>
+      </fo:table>
+      <fo:list-block provisional-distance-between-starts="18pt" provisional-label-separation="6pt">
+        <fo:list-item>
+          <fo:list-item-label end-indent="label-end()"><fo:block>a)</fo:block></fo:list-item-label>
+          <fo:list-item-body start-indent="body-start()"><fo:block>First item.</fo:block></fo:list-item-body>
+        </fo:list-item>
+        <fo:list-item>
+          <fo:list-item-label end-indent="label-end()"><fo:block>b)</fo:block></fo:list-item-label>
+          <fo:list-item-body start-indent="body-start()"><fo:block>Second item.</fo:block></fo:list-item-body>
+        </fo:list-item>
+      </fo:list-block>
+      <fo:block><fo:external-graphic src="assets/figure.png" content-width="80mm" fox:shrink-to-fit="true"/></fo:block>
+      <fo:block writing-mode="tb-rl" font-size="8pt">Vertical note.</fo:block>
+      <fo:block font-size="8pt" text-align="center" fox:destination="end" id="end">[End of document]</fo:block>
+    </fo:flow>
+  </fo:page-sequence>
+</fo:root>

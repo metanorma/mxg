@@ -1163,6 +1163,72 @@ in `spec/next_graph/fixtures/fleet_conversion/`; `spec/next_graph/fleet_cli_spec
 covers the CLI flow (plan, signed conversion, registry publish, verify,
 tamper/wrong-policy rejection, rollout reporting).
 
+## Runtime path: XSLT lanes and FO → PDF (#47)
+
+`NextGraph::RuntimePath` (`lib/next_graph/runtime_path.rb`) is the
+runtime-independence path: replacement runtimes for the Java-only stack,
+with conformance suites and an interface fixture (details and contract
+notes in `spec/next_graph/fixtures/runtime_path/README.md`).
+
+- `RuntimePath::Xslt` exposes two transform lanes sharing
+  `transform(stylesheet, source, lane:, base_uri:, params:)`: `:leptris`
+  (the native Leptris XSLT engine, XSLT 1.0–3.0: modes, keys, attribute
+  sets, `xsl:number`, grouping, `xsl:sequence`, `xsl:perform-sort`, FLWOR
+  `order by`, arrow) and `:portable` (the pure-Ruby Moxml XSLT 2.0/3.0
+  lane: `xsl:function`, grouping, keys, relative imports, no native
+  processor). `declared_version` reads the stylesheet's XSLT version.
+- `RuntimePath::XsltConformance.load(path)` runs a data-driven conformance
+  fixture (`fixtures/runtime_path/xslt/conformance.yml`) over both lanes:
+  `supported` cases must produce the expected fragment; `blocked` cases
+  must raise the documented error (tracked by issue — XSLT 2.0
+  `xsl:function` on the native engine, leptris/leptris#2703; Xalan
+  `xalan:nodeset` on both lanes, leptris/leptris#2693; `xsl:perform-sort`
+  and the XPath 3.1 arrow on the pure-Ruby lane) and report `fixed` once
+  the engine produces the expected output. `report` summarizes
+  supported/blocked/fixed/failed.
+- Metanorma-shaped fixture stylesheets under
+  `fixtures/runtime_path/xslt/`: `metanorma_style_2.0.xsl` (keys, named
+  template, `xsl:function`, grouping, `xsl:number`, attribute set, modes —
+  runs on the portable lane), `metanorma_style_3.0.xsl` (FLWOR,
+  `xsl:perform-sort`, `xsl:sequence`, grouping — runs on the Leptris
+  lane) and `legacy_xalan_1.0.xsl` (`xalan:nodeset` / `java:toUpperCase` —
+  the legacy flavor pattern, blocked on both lanes), over the shared
+  `presentation.xml`.
+- `RuntimePath::FlavorXsltAudit.installed` audits the real Metanorma flavor
+  XSLT stylesheets shipped by the pinned flavor gems (or `from_roots` for
+  a directory tree): declared version, Java/Xalan/EXSLT/Saxon extension
+  functions called, whether the native Leptris compiler (`parse_file`)
+  accepts each stylesheet, and the runtime-independence blockers;
+  `summary`, `digest` (deterministic) and `report` make the report the
+  migration inventory for moving legacy 1.0 XSLTs with Java/Xalan
+  extensions to XSLT 2.0/3.0 stylesheets. The relative-`xsl:import` profile
+  stylesheets (`data/<flavor>/outputs/pdf/pdf.xsl`) are recorded as
+  compile failures of the native `parse_file` import resolution.
+- `RuntimePath::FoPdf` is the FO → PDF interface: `summary(fo_xml)` parses
+  an XSL-FO 1.1 document through Moxml/Leptris and counts the constructs
+  the interface maps (`page_masters`, `page_sequences`, `blocks`, `tables`,
+  `lists`, `footnotes`, `images`, `links`, `page_number_expressions`,
+  `markers`, `vendor_extensions`, `writing_modes`), raising a typed
+  `mxg:runtime/invalid-fo` for a malformed or non-`fo:root` document.
+  `render(fo_xml:, output_path:, backend:, assets_dir:, fonts:)` renders
+  through a pluggable `FoPdf::Backend`: the default `:arrolio` backend
+  (`FoPdf::ArrolioFoBackend`) uses `Arrolio::Frontend::Fo.compile`,
+  `Arrolio::Engine::Paged` and `Arrolio::Renderer::Pdf` when the arrolio
+  gem is installed and raises `mxg:runtime/backend-unavailable` when it is
+  not; other backends register with `FoPdf.register(name, backend)`. The
+  result carries the PDF path, SHA-256, backend and diagnostics.
+- The interface fixture `fixtures/runtime_path/metanorma.fo` is a
+  Metanorma-shaped XSL-FO 1.1 document covering odd/even page masters,
+  running headers/footers, blocks/inlines, a table, a list, a footnote, an
+  external graphic, a link, page-number expressions, vertical writing and
+  FOP vendor extensions (`fox:shrink-to-fit`, `fox:destination`).
+
+`spec/next_graph/runtime_path_spec.rb` covers the conformance suite, the
+Metanorma XSLT fixtures, the flavor XSLT audit (fixtures and installed
+gems), the FO fixture summary, the Arrolio backend's unavailable
+diagnostic, and a real Eikogram-backed backend registered over the FO
+fixture producing a valid PDF with diagnostics.
+
 ## Model catalogue
 
 `models.yml` — every model kind used across the design and where it is

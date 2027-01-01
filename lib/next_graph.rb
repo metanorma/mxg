@@ -314,6 +314,7 @@ module NextGraph
   autoload :Archive,             "next_graph/archive"
   autoload :PackageRegistry,     "next_graph/package_registry"
   autoload :FleetConversion,     "next_graph/fleet_conversion"
+  autoload :RuntimePath,         "next_graph/runtime_path"
   autoload :TsBindings,          "next_graph/ts_bindings"
   autoload :LmlSchema,           "next_graph/lml_schema"
   autoload :LmlSchemaGenerator,  "next_graph/lml_schema_generator"
