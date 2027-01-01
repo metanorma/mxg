@@ -236,6 +236,7 @@ module NextGraph
   autoload :InformationNodeProvide, "next_graph/information_node_provide"
   autoload :GraphRecord,         "next_graph/graph_record"
   autoload :GraphReference,      "next_graph/graph_reference"
+  autoload :GraphAmbiguousNeed,  "next_graph/graph_resolution"
   autoload :GraphResolution,     "next_graph/graph_resolution"
   autoload :GraphResolutionError, "next_graph/graph_error"
   autoload :GraphResolver,       "next_graph/graph_resolver"

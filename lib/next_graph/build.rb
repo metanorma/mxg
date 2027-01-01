@@ -380,13 +380,20 @@ module NextGraph
     def link_records(started)
       models = @retain == :live ? @link_nodes : @executor.store
       @model_graph = GraphModelGraph.new(models)
-      @resolution = GraphLinker.new(@model_graph).resolve
-      puts "link: #{@resolution.resolved.size} resolved, #{@resolution.unresolved.size} unresolved needs"
+      # an ambiguous need (for example a document-local citation anchor such
+      # as a bibliography entry id repeated across documents) is recorded
+      # as a diagnostic rather than aborting the build; strict policy still
+      # fails on it below
+      @resolution = GraphLinker.new(@model_graph).resolve(ambiguous: :record)
+      puts "link: #{@resolution.resolved.size} resolved, " \
+           "#{@resolution.unresolved.size} unresolved, " \
+           "#{@resolution.ambiguous.size} ambiguous needs"
       @diagnostics.concat(@resolution.diagnostics)
       return unless @strict && !@resolution.resolved?
 
+      unresolved = @resolution.unresolved.size + @resolution.ambiguous.size
       error = GraphValidationError.new(
-        "build failed: #{@resolution.unresolved.size} unresolved need(s) under strict policy"
+        "build failed: #{unresolved} unresolved need(s) under strict policy"
       )
       error.diagnostics = @diagnostics
       write_failed_report(started, error)
