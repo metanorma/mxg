@@ -23,7 +23,7 @@ module NextGraph
 
     STEPS = %w[
       ladl i18n boilerplate presentation outputs inputs model validation
-      manifest verify
+      manifest sign verify
     ].freeze
 
     COPY_STEPS = %w[
@@ -40,6 +40,7 @@ module NextGraph
     autoload :Target, "next_graph/fleet_conversion/target"
     autoload :ConversionManifest, "next_graph/fleet_conversion/conversion_manifest"
     autoload :StepState, "next_graph/fleet_conversion/step_state"
+    autoload :TargetSignature, "next_graph/fleet_conversion/target_state"
     autoload :TargetState, "next_graph/fleet_conversion/target_state"
     autoload :ConversionState, "next_graph/fleet_conversion/conversion_state"
     autoload :Converter, "next_graph/fleet_conversion/converter"
@@ -88,6 +89,30 @@ module NextGraph
         return [] unless File.directory?(base)
 
         GraphCanonical.directory_files(base)
+      end
+
+      # The signed-package record of a converted package directory, when it
+      # carries a signature envelope: integrity facts from the envelope and
+      # its manifest (nil for an unsigned package).
+      def signature_state(package_dir)
+        envelope = File.join(package_dir.to_s,
+                             SignedPackage::ENVELOPE_FILENAME)
+        return nil unless File.file?(envelope)
+
+        verification = SignedPackage.verify_integrity(package_dir)
+        manifest = verification.manifest
+        return nil if manifest.nil?
+
+        signature = verification.signature
+        TargetSignature.new(
+          valid: verification.valid?,
+          key_id: signature&.key_id,
+          algorithm: signature&.algorithm,
+          signed_at: signature&.signed_at,
+          manifest_digest: manifest.digest,
+          payload_sha256: manifest.payload_sha256,
+          lineage_sha256: manifest.lineage_sha256,
+        )
       end
     end
   end

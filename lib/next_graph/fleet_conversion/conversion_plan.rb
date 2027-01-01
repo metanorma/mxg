@@ -90,6 +90,7 @@ module NextGraph
           declarations: target.declaration_report,
           layout_mapping: layout_mapping,
           legacy_mapping: legacy_mapping,
+          signature: target_state&.signature,
         )
       end
 
@@ -143,6 +144,8 @@ module NextGraph
           "model" => !paths["model"].to_s.empty?,
           "validation" => !paths["validation"].to_s.empty?,
           "manifest" => manifest_valid,
+          "sign" => File.file?(File.join(target.source.to_s,
+                                         SignedPackage::ENVELOPE_FILENAME)),
           "verify" => manifest_valid,
         }
       end

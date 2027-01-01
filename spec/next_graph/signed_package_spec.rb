@@ -343,4 +343,57 @@ RSpec.describe NextGraph::SignedPackage do
     expect(signature.signed_at).to eq("2026-01-01T00:00:00Z")
     expect(signature.signed_sha256).to eq(Digest::SHA256.hexdigest("bytes"))
   end
+
+  it "builds the built-in signer from a trust policy key" do
+    policy = NextGraph::SignedPackage::TrustPolicy.from_yaml(<<~YAML)
+      schema_version: "1"
+      require_signature: true
+      allowed_algorithms: [hmac-sha256]
+      keys:
+        - {key_id: k1, algorithm: hmac-sha256, key: secret-1, owner: test, valid_from: "2026-01-01T00:00:00Z", valid_until: "2027-01-01T00:00:00Z"}
+        - {key_id: k2, algorithm: hmac-sha256, key: other, owner: test, revoked: true}
+    YAML
+    policy_signer = policy.signer(at: Time.utc(2026, 6, 1))
+    expect(policy_signer).to be_a(NextGraph::SignedPackage::HmacSigner)
+    expect(policy_signer.key_id).to eq("k1")
+    expect(policy_signer.sign("bytes"))
+      .to eq(OpenSSL::HMAC.hexdigest("SHA256", "secret-1", "bytes"))
+
+    expect { policy.signer(key_id: "k2", at: Time.utc(2026, 6, 1)) }
+      .to raise_error(NextGraph::SignedPackage::Error) do |error|
+        expect(error.code).to eq("mxg:package/key-not-usable")
+        expect(error.message).to include("revoked")
+      end
+    expect { policy.signer(key_id: "missing") }
+      .to raise_error(NextGraph::SignedPackage::Error) do |error|
+        expect(error.code).to eq("mxg:package/unknown-key")
+      end
+    expect { policy.signer(at: Time.utc(2028, 1, 1)) }
+      .to raise_error(NextGraph::SignedPackage::Error) do |error|
+        expect(error.code).to eq("mxg:package/no-signing-key")
+      end
+  end
+
+  it "verifies package integrity without a trust policy and detects tampering" do
+    Dir.mktmpdir("mxg-package-integrity") do |tmp|
+      dir = File.join(tmp, "package")
+      build_package(dir, File.join(tmp, "trust.yaml"), signer: signer)
+      integrity = described_class.verify_integrity(dir)
+      expect(integrity).to be_valid
+      expect(integrity.signature.key_id).to eq("k1")
+
+      File.write(File.join(dir, "a.txt"), "tampered")
+      tampered = described_class.verify_integrity(dir)
+      expect(tampered).to be_failed
+      expect(tampered.errors.map(&:code))
+        .to include("mxg:package/entry-digest-mismatch")
+
+      envelope = File.join(dir, described_class::ENVELOPE_FILENAME)
+      File.write(envelope, "{not json")
+      malformed = described_class.verify_integrity(dir)
+      expect(malformed).to be_failed
+      expect(malformed.errors.map(&:code))
+        .to include("mxg:package/envelope-malformed")
+    end
+  end
 end

@@ -159,7 +159,7 @@ RSpec.describe NextGraph::FleetConversion do
 
       expect(state.summary).to include(
         "targets" => 2, "complete" => 2, "failed" => 0,
-        "pending" => 0, "steps_done" => 20, "steps_total" => 20
+        "pending" => 0, "steps_done" => 22, "steps_total" => 22
       )
       expect(File.file?(state_path)).to be(true)
       reloaded = described_class.load_state(state_path)
@@ -231,6 +231,8 @@ RSpec.describe NextGraph::FleetConversion do
         )
         statuses = target_state.steps.map(&:status)
         expect(statuses).to all(satisfy { |status| %w[done skipped].include?(status) })
+        expect(target_state.signed?).to be(false)
+        expect(target_state.step("sign").status).to eq("skipped")
       end
 
       plan = described_class.plan(manifest, state: state, packages_root: packages_root)
@@ -453,8 +455,8 @@ RSpec.describe NextGraph::FleetConversion do
           expect(entry.steps.select(&:done?).map(&:name))
             .to eq(%w[ladl i18n boilerplate outputs manifest verify])
           expect(entry.steps.reject(&:done?).map(&:name))
-            .to eq(%w[presentation inputs model validation])
-          expect(entry.completion).to eq(60)
+            .to eq(%w[presentation inputs model validation sign])
+          expect(entry.completion).to eq(54)
         end
         iho_report = plan.entry("iho").report
         expect(iho_report).to include(
@@ -764,6 +766,214 @@ RSpec.describe NextGraph::FleetConversion do
         expect(package.declarations.pdf).to eq("outputs/pdf")
         expect(package.declarations.labels.map(&:name))
           .to eq(%w[legacy s4])
+      end
+    end
+  end
+
+  describe "signed data packages (#49/#51)" do
+    def trust_policy(material: "fleet-secret", key_id: "fleet-key",
+                     revoked: false, algorithm: "hmac-sha256",
+                     valid_from: "2026-01-01T00:00:00Z",
+                     valid_until: "2027-12-31T00:00:00Z")
+      NextGraph::SignedPackage::TrustPolicy.new(
+        schema_version: "1",
+        require_signature: true,
+        allowed_algorithms: [algorithm],
+        keys: [
+          NextGraph::SignedPackage::TrustedKey.new(
+            key_id: key_id, algorithm: algorithm, material: material,
+            owner: "fleet-test", revoked: revoked,
+            valid_from: valid_from, valid_until: valid_until,
+          ),
+        ],
+      )
+    end
+
+    def fleet_signer(key_id: "fleet-key", secret: "fleet-secret")
+      NextGraph::SignedPackage::HmacSigner.new(
+        key_id: key_id, secret: secret,
+      )
+    end
+
+    it "signs every converted package and verifies it against the trust policy" do
+      Dir.mktmpdir("mxg-fleet-signed") do |dir|
+        manifest = build_fleet(dir).mapping
+        packages_root = File.join(dir, "packages")
+        state_path = File.join(dir, "state.json")
+        policy = trust_policy
+        state = described_class::Runner.new(
+          manifest: manifest, packages_root: packages_root,
+          state_path: state_path, signer: fleet_signer,
+          trust_policy: policy, signed_at: "2026-12-30T00:00:00Z",
+        ).run
+
+        expect(state.summary).to include(
+          "targets" => 2, "complete" => 2, "failed" => 0,
+        )
+        %w[iho elf].each do |id|
+          package_dir = File.join(packages_root, id)
+          target_state = state.target(id)
+          expect(target_state.signed?).to be(true)
+          expect(target_state.step("sign").status).to eq("done")
+          expect(target_state.step("verify").status).to eq("done")
+          expect(target_state.signature.key_id).to eq("fleet-key")
+          expect(target_state.signature.algorithm).to eq("hmac-sha256")
+          expect(target_state.signature.signed_at).to eq("2026-12-30T00:00:00Z")
+          expect(target_state.signature.valid?).to be(true)
+
+          envelope = File.join(
+            package_dir, NextGraph::SignedPackage::ENVELOPE_FILENAME,
+          )
+          expect(File.file?(envelope)).to be(true)
+          verification = NextGraph::SignedPackage.verify(
+            package_dir, trust_policy: policy,
+          )
+          expect(verification.valid?).to be(true)
+          expect(verification.signature.key_id).to eq("fleet-key")
+          expect(verification.manifest.digest)
+            .to eq(target_state.signature.manifest_digest)
+          loaded = NextGraph::SignedPackage.load(package_dir,
+                                                 trust_policy: policy)
+          expect(loaded.package_id).to eq(id)
+          expect(loaded.paths).to include("flavor.yaml")
+        end
+
+        reloaded = described_class.load_state(state_path)
+        expect(reloaded.target("iho").signed?).to be(true)
+        expect(reloaded.target("iho").signature.manifest_digest)
+          .to eq(state.target("iho").signature.manifest_digest)
+
+        plan = described_class.plan(manifest, state: state,
+                                    packages_root: packages_root)
+        expect(plan.entry("iho").signed?).to be(true)
+        expect(plan.entry("iho").report["signed"]).to be(true)
+        expect(plan.entry("iho").report["signature"])
+          .to include("key_id" => "fleet-key", "valid" => true)
+      end
+    end
+
+    it "fails verification under a wrong or revoked policy and does not resume past it" do
+      Dir.mktmpdir("mxg-fleet-policy") do |dir|
+        manifest = build_fleet(dir).mapping
+        packages_root = File.join(dir, "packages")
+        state_path = File.join(dir, "state.json")
+        described_class::Runner.new(
+          manifest: manifest, packages_root: packages_root,
+          state_path: state_path, signer: fleet_signer,
+          trust_policy: trust_policy, signed_at: "2026-12-30T00:00:00Z",
+        ).run
+
+        wrong = trust_policy(material: "wrong-secret")
+        failed = described_class::Runner.new(
+          manifest: manifest, packages_root: packages_root,
+          state_path: state_path, trust_policy: wrong,
+        ).run
+        expect(failed.target("iho").failed?).to be(true)
+        expect(failed.target("iho").detail).to include("verify failed")
+        expect(failed.target("iho").detail).to include("signature does not verify")
+        expect(failed.target("elf").failed?).to be(true)
+
+        revoked = trust_policy(revoked: true)
+        revoked_state = described_class::Runner.new(
+          manifest: manifest, packages_root: packages_root,
+          state_path: state_path, signer: fleet_signer,
+          trust_policy: revoked, signed_at: "2026-12-30T00:00:00Z",
+        ).run
+        expect(revoked_state.target("iho").failed?).to be(true)
+        expect(revoked_state.target("iho").detail)
+          .to include("signature key \"fleet-key\" is revoked")
+
+        # the same state resumes and completes once the policy trusts the key
+        resumed = described_class::Runner.new(
+          manifest: manifest, packages_root: packages_root,
+          state_path: state_path, signer: fleet_signer,
+          trust_policy: trust_policy, signed_at: "2026-12-30T00:00:00Z",
+        ).run
+        expect(resumed.summary).to include("complete" => 2, "failed" => 0)
+        expect(resumed.target("iho").signed?).to be(true)
+      end
+    end
+
+    it "re-signs after payload changes and restores a tampered envelope" do
+      Dir.mktmpdir("mxg-fleet-resign") do |dir|
+        manifest = build_fleet(dir).mapping
+        packages_root = File.join(dir, "packages")
+        state_path = File.join(dir, "state.json")
+        runner = lambda do |at: "2026-12-30T00:00:00Z"|
+          described_class::Runner.new(
+            manifest: manifest, packages_root: packages_root,
+            state_path: state_path, signer: fleet_signer,
+            trust_policy: trust_policy, signed_at: at,
+          ).run
+        end
+        first = runner.call
+        first_manifest = first.target("iho").signature.manifest_digest
+        first_envelope = File.read(
+          File.join(packages_root, "iho",
+                    NextGraph::SignedPackage::ENVELOPE_FILENAME),
+        )
+
+        # unchanged rerun is byte-stable and keeps the signature
+        second = runner.call
+        expect(second.target("iho").signature.manifest_digest)
+          .to eq(first_manifest)
+        expect(File.read(
+          File.join(packages_root, "iho",
+                    NextGraph::SignedPackage::ENVELOPE_FILENAME),
+        )).to eq(first_envelope)
+
+        # a changed source payload invalidates the signature and re-signs
+        File.write(
+          File.join(dir, "flavors", "metanorma-iho", "data", "iho",
+                    "theme.yaml"),
+          "primary: '#123456'\n",
+        )
+        third = runner.call(at: "2026-12-31T00:00:00Z")
+        expect(third.summary).to include("complete" => 2, "failed" => 0)
+        expect(third.target("iho").signed?).to be(true)
+        expect(third.target("iho").signature.manifest_digest)
+          .not_to eq(first_manifest)
+        expect(third.target("iho").signature.signed_at)
+          .to eq("2026-12-31T00:00:00Z")
+        expect(NextGraph::SignedPackage.verify(
+                 File.join(packages_root, "iho"),
+                 trust_policy: trust_policy,
+               ).valid?).to be(true)
+
+        # a tampered envelope is detected and re-signed from the payload
+        envelope_path = File.join(
+          packages_root, "iho", NextGraph::SignedPackage::ENVELOPE_FILENAME,
+        )
+        tampered = JSON.parse(File.read(envelope_path))
+        tampered["signature"]["value"] = "0" * 64
+        File.write(envelope_path, JSON.generate(tampered))
+        expect(NextGraph::SignedPackage.verify(
+                 File.join(packages_root, "iho"),
+                 trust_policy: trust_policy,
+               ).valid?).to be(false)
+
+        fourth = runner.call(at: "2026-12-31T00:00:00Z")
+        expect(fourth.summary).to include("complete" => 2, "failed" => 0)
+        expect(fourth.target("iho").step("sign").status).to eq("done")
+        expect(NextGraph::SignedPackage.verify(
+                 File.join(packages_root, "iho"),
+                 trust_policy: trust_policy,
+               ).valid?).to be(true)
+      end
+    end
+
+    it "fails verify for an unsigned package when the policy requires a signature" do
+      Dir.mktmpdir("mxg-fleet-unsigned") do |dir|
+        manifest = build_fleet(dir).mapping
+        packages_root = File.join(dir, "packages")
+        state_path = File.join(dir, "state.json")
+        state = described_class::Runner.new(
+          manifest: manifest, packages_root: packages_root,
+          state_path: state_path, trust_policy: trust_policy,
+        ).run
+        expect(state.target("iho").failed?).to be(true)
+        expect(state.target("iho").detail).to include("envelope")
+        expect(state.target("iho").signed?).to be(false)
       end
     end
   end

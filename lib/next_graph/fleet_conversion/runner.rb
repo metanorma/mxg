@@ -7,14 +7,21 @@ module NextGraph
     # per-step state after each step. A run resumed from the state skips
     # completed steps whose input and output digests still match, retries
     # failed/pending steps and updates per-package status and completion.
+    # With a signer the converted packages are signed (#49) and verified
+    # against the trust policy; without one the sign step is skipped.
     class Runner
-      attr_reader :manifest, :packages_root, :state_path, :state
+      attr_reader :manifest, :packages_root, :state_path, :state, :signer,
+                  :trust_policy, :signed_at
 
-      def initialize(manifest:, packages_root:, state_path: nil, state: nil)
+      def initialize(manifest:, packages_root:, state_path: nil, state: nil,
+                     signer: nil, trust_policy: nil, signed_at: nil)
         @manifest = manifest
         @packages_root = File.expand_path(packages_root.to_s)
         @state_path = state_path
         @state = state || FleetConversion.load_state(state_path)
+        @signer = signer
+        @trust_policy = trust_policy
+        @signed_at = signed_at
       end
 
       def run
@@ -46,7 +53,9 @@ module NextGraph
 
         package_dir = File.join(packages_root, target.resolved_package_id)
         converter = Converter.new(target: target, source_dir: source_dir,
-                                  package_dir: package_dir)
+                                  package_dir: package_dir, signer: signer,
+                                  trust_policy: trust_policy,
+                                  signed_at: signed_at)
         failure = nil
         STEPS.each do |step|
           step_state = ensure_step_state(target_state, step)
@@ -74,6 +83,7 @@ module NextGraph
         target_state.package_checksum = if File.directory?(package_dir)
                                           GraphCanonical.directory_sha256(package_dir)
                                         end
+        target_state.signature = FleetConversion.signature_state(package_dir)
         if failure
           target_state.status = "failed"
           target_state.detail = failure

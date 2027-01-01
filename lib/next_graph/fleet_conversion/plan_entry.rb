@@ -8,13 +8,13 @@ module NextGraph
     class PlanEntry
       attr_reader :target, :package_path, :steps, :blockers, :status, :detail,
                   :manifest_present, :manifest_path, :manifest_error,
-                  :declarations, :layout_mapping, :legacy_mapping
+                  :declarations, :layout_mapping, :legacy_mapping, :signature
 
       def initialize(target:, package_path: nil, steps: [], blockers: [],
                      status: "pending", detail: nil, manifest_present: false,
                      manifest_path: nil, manifest_error: nil,
                      declarations: nil, layout_mapping: nil,
-                     legacy_mapping: nil)
+                     legacy_mapping: nil, signature: nil)
         @target = target
         @package_path = package_path
         @steps = Array(steps)
@@ -27,10 +27,15 @@ module NextGraph
         @declarations = declarations
         @layout_mapping = layout_mapping
         @legacy_mapping = legacy_mapping
+        @signature = signature
       end
 
       def manifest_present?
         @manifest_present
+      end
+
+      def signed?
+        signature.is_a?(TargetSignature) && signature.valid?
       end
 
       def packaged?
@@ -99,6 +104,8 @@ module NextGraph
           "manifest_present" => manifest_present?,
           "manifest_path" => manifest_path,
           "manifest_error" => manifest_error,
+          "signed" => signed?,
+          "signature" => signature&.to_report,
           "declarations" => declarations,
           "layout_mapping" => layout_mapping,
           "legacy_mapping" => legacy_mapping,

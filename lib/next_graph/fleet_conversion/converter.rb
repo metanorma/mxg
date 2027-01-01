@@ -29,19 +29,29 @@ module NextGraph
 
       SITE_SOURCE_YAML = %w[site.yaml site.yml].freeze
 
-      attr_reader :target, :source_dir, :package_dir
+      attr_reader :target, :source_dir, :package_dir, :signer, :trust_policy,
+                  :signed_at
 
-      def initialize(target:, source_dir:, package_dir:)
+      def initialize(target:, source_dir:, package_dir:, signer: nil,
+                     trust_policy: nil, signed_at: nil)
         @target = target
         @source_dir = File.expand_path(source_dir.to_s)
         @package_dir = File.expand_path(package_dir.to_s)
+        if !signer.nil? && !signer.is_a?(SignedPackage::Signer)
+          raise ArgumentError,
+                "signer must be a SignedPackage::Signer, got #{signer.class}"
+        end
+        @signer = signer
+        @trust_policy = trust_policy
+        @signed_at = signed_at
       end
 
       # the deterministic digest of the inputs a step consumes
       def input_digest(step)
         case step.to_s
         when "manifest" then manifest_input_digest
-        when "verify" then package_checksum
+        when "sign" then sign_input_digest
+        when "verify" then verify_input_digest
         else copy_input_digest(copy_plan(step))
         end
       end
@@ -62,6 +72,7 @@ module NextGraph
       def execute(step)
         case step.to_s
         when "manifest" then execute_manifest
+        when "sign" then execute_sign
         when "verify" then execute_verify
         else execute_copy(step)
         end
@@ -117,13 +128,102 @@ module NextGraph
         )
       end
 
-      def execute_verify
-        package = FlavorPackage.load(package_dir)
+      # Sign the converted package with the configured signer (#49): the
+      # SignedPackage envelope covers the generated manifest and every
+      # payload file. Without a signer the step is skipped (the package
+      # stays unsigned data).
+      def execute_sign
+        if signer.nil?
+          return StepOutcome.new(
+            status: "skipped",
+            detail: "no signer configured",
+            outputs: [],
+            output_digest: nil,
+          )
+        end
+        SignedPackage.sign_directory(
+          package_dir,
+          signer: signer,
+          package_id: target.resolved_package_id,
+          signed_at: signed_at,
+        )
+        path = File.join(package_dir, SignedPackage::ENVELOPE_FILENAME)
         StepOutcome.new(
           status: "done",
-          detail: "package manifest valid (#{package_files.size} file(s))",
+          detail: "signed with #{signer.key_id} (#{signer.algorithm})",
+          outputs: [SignedPackage::ENVELOPE_FILENAME],
+          output_digest: GraphCanonical.file_sha256(path),
+        )
+      end
+
+      # Verify the generated package manifest and, when the package carries
+      # a signature envelope, its integrity (and the full signature against
+      # the configured trust policy, which also requires a signature when
+      # the policy does).
+      def execute_verify
+        package = FlavorPackage.load(package_dir)
+        verification = verify_package
+        if verification && !verification.valid?
+          errors = verification.errors
+          raise SignedPackage::Error.new(
+            "package verification failed: " \
+            "#{errors.map(&:message).join('; ')}",
+            code: errors.first&.code || SignedPackage::Error::DEFAULT_CODE,
+          )
+        end
+        detail = if verification
+                   "package manifest valid, signed with " \
+                     "#{verification.signature&.key_id} " \
+                     "(#{verification.signature&.algorithm})"
+                 else
+                   "package manifest valid (#{package_files.size} file(s))"
+                 end
+        StepOutcome.new(
+          status: "done",
+          detail: detail,
           outputs: [],
           output_digest: nil,
+        )
+      end
+
+      def verify_package
+        envelope = File.join(package_dir, SignedPackage::ENVELOPE_FILENAME)
+        if trust_policy
+          SignedPackage.verify(package_dir, trust_policy: trust_policy)
+        elsif File.file?(envelope)
+          SignedPackage.verify_integrity(package_dir)
+        end
+      end
+
+      # The verify step's input digest: every package file (including the
+      # signature envelope when present) and the trust policy the signature
+      # is checked against, so a changed package or policy reruns the check.
+      def verify_input_digest
+        rows = package_files.map do |rel|
+          [rel, GraphCanonical.file_sha256(File.join(package_dir, rel))]
+        end
+        policy = if trust_policy
+                   GraphCanonical.digest(GraphCanonical.value(trust_policy.to_hash))
+                 end
+        GraphCanonical.digest([rows, policy])
+      end
+
+      # The sign step's input digest: the payload files (excluding the
+      # envelope), the signing key identity and algorithm, and the explicit
+      # signing time when one was configured. Auto-timestamped signs keep a
+      # stable digest so a rerun resumes, while an output-digest mismatch
+      # (tampered envelope) or changed payload re-signs.
+      def sign_input_digest
+        return GraphCanonical.digest([]) if signer.nil?
+
+        rows = package_files.reject do |rel|
+          rel == SignedPackage::ENVELOPE_FILENAME
+        end.map do |rel|
+          [rel, GraphCanonical.file_sha256(File.join(package_dir, rel))]
+        end
+        explicit = signed_at.nil? ? nil : SignedPackage.normalize_time(signed_at)
+        GraphCanonical.digest(
+          [signer.key_id.to_s, signer.algorithm.to_s, explicit, rows],
         )
       end
 

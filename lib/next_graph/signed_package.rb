@@ -262,6 +262,48 @@ module NextGraph
       def require_signature?
         require_signature != false
       end
+
+      # Build the built-in signer for a trusted key of this policy: the key
+      # material declared as data signs the package (HMAC-SHA256), and the
+      # same key verifies it. With no +key_id+ the first usable HMAC key is
+      # chosen; a missing, revoked, out-of-window or non-HMAC key is a typed
+      # error.
+      def signer(key_id: nil, at: nil)
+        time = at.is_a?(Time) ? at : SignedPackage.parse_timestamp(at)
+        time ||= Time.now.utc
+        wanted = key_id.to_s.strip
+        key = if wanted.empty?
+                Array(keys).find do |item|
+                  item.algorithm.to_s == SignedPackage::HMAC_ALGORITHM &&
+                    item.usable_at?(time)
+                end
+              else
+                self.key(wanted)
+              end
+        if key.nil?
+          code = wanted.empty? ? "mxg:package/no-signing-key" : "mxg:package/unknown-key"
+          message = if wanted.empty?
+                      "trust policy declares no usable #{SignedPackage::HMAC_ALGORITHM} signing key"
+                    else
+                      "signature key #{wanted.inspect} is not trusted by the policy"
+                    end
+          raise SignedPackage::Error.new(message, code: code)
+        end
+        unless key.algorithm.to_s == SignedPackage::HMAC_ALGORITHM
+          raise SignedPackage::Error.new(
+            "key #{key.key_id.inspect} algorithm #{key.algorithm.inspect} has no built-in signer",
+            code: "mxg:package/unsupported-algorithm",
+          )
+        end
+        unless key.usable_at?(time)
+          raise SignedPackage::Error.new(
+            "key #{key.key_id.inspect} is revoked or not valid at #{time.utc.iso8601}",
+            code: "mxg:package/key-not-usable",
+          )
+        end
+
+        SignedPackage::HmacSigner.new(key_id: key.key_id, secret: key.material)
+      end
     end
 
     # The result of verifying a package or lineage attestation: a status
@@ -571,6 +613,73 @@ module NextGraph
           diagnostics: diagnostics,
           manifest: manifest,
           signature: envelope.signature,
+          envelope: envelope,
+          root: root,
+        )
+      end
+
+      # Verify a signed package directory's integrity offline without a
+      # trust policy: the envelope parses, the manifest lists every payload
+      # file with matching size and SHA-256, the payload checksum covers the
+      # entries, the lineage digest matches, and the signature's signed
+      # digest covers the canonical manifest bytes. Cryptographic signature
+      # verification needs the policy's key material and is done by
+      # {verify}; this check catches a tampered or stale envelope with no
+      # keys. Returns a Verification with typed diagnostics.
+      def verify_integrity(root)
+        root = File.expand_path(root)
+        diagnostics = []
+
+        envelope_path = File.join(root, ENVELOPE_FILENAME)
+        unless File.file?(envelope_path)
+          diagnostics << diagnostic(
+            "package envelope #{ENVELOPE_FILENAME} is missing",
+            code: "mxg:package/envelope-missing",
+          )
+          return Verification.new(status: :invalid, diagnostics: diagnostics,
+                                  root: root)
+        end
+
+        envelope = parse_envelope(envelope_path, diagnostics)
+        unless envelope
+          return Verification.new(status: :invalid, diagnostics: diagnostics,
+                                  root: root)
+        end
+
+        manifest = envelope.manifest
+        if manifest.nil?
+          diagnostics << diagnostic(
+            "package envelope has no manifest",
+            code: "mxg:package/manifest-missing",
+          )
+          return Verification.new(status: :invalid, diagnostics: diagnostics,
+                                  root: root, envelope: envelope)
+        end
+
+        verify_manifest(root, manifest, diagnostics)
+        signature = envelope.signature
+        if signature.nil?
+          diagnostics << diagnostic(
+            "signature is missing",
+            code: "mxg:package/unsigned",
+          )
+        else
+          signed_sha = Digest::SHA256.hexdigest(canonical_bytes(manifest))
+          if signature.signed_sha256.to_s != signed_sha
+            diagnostics << diagnostic(
+              "signed digest #{signature.signed_sha256.inspect} does not match " \
+              "the canonical manifest bytes #{signed_sha}",
+              code: "mxg:package/signed-digest-mismatch",
+            )
+          end
+        end
+
+        status = diagnostics.any?(&:error?) ? :invalid : :valid
+        Verification.new(
+          status: status,
+          diagnostics: diagnostics,
+          manifest: manifest,
+          signature: signature,
           envelope: envelope,
           root: root,
         )
