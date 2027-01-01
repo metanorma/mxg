@@ -205,6 +205,12 @@ RSpec.describe NextGraph::MetanormaFlavors do
       end
     end
 
+    it "reads the flavor from a Selagraph profile module import" do
+      require "ceradoc"
+      core = Ceradoc.parse("use iso-standard\n\n= Title\n", format: :selagraph)
+      expect(described_class.document_flavor(core)).to eq("iso")
+    end
+
     it "reads the flavor from a Selagraph CoreModel metadata path" do
       require "ceradoc"
       core = Ceradoc.parse(<<~SEL, format: :selagraph)

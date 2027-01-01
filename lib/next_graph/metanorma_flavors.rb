@@ -125,9 +125,7 @@ module NextGraph
 
     def header_attribute(document, keys)
       attrs = document.attributes
-      return "" unless attrs
-
-      entries = Array(attrs.entries)
+      entries = attrs ? Array(attrs.entries) : []
       keys.each do |key|
         entry = entries.find do |item|
           item.key.to_s == key || item.key.to_s == "meta.#{key}"
@@ -137,6 +135,28 @@ module NextGraph
         value = entry.value.to_s.strip
         return value unless value.empty?
       end
+      flavor_from_module_imports(document)
+    end
+
+    FLAVOR_MODULES = {
+      "iso-standard" => "iso",
+      "iso" => "iso",
+      "iho" => "iho",
+      "bipm" => "bipm",
+      "pdfa" => "pdfa",
+      "generic" => "generic",
+    }.freeze
+
+    def flavor_from_module_imports(document)
+      Array(document.element_attributes).each do |attribute|
+        next unless attribute.name.to_s == "use"
+
+        name = attribute.value.to_s.strip.delete_prefix("metanorma-")
+        flavor = FLAVOR_MODULES[name]
+        return flavor if flavor
+      end
+      ""
+    rescue StandardError
       ""
     end
 
