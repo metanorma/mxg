@@ -528,10 +528,18 @@ RSpec.describe NextGraph::Plugins::Etassia do
     end
 
     it "does not register a ceradoc hook of its own" do
-      plugin
-      hooks = Ceradoc::Hooks.list(:before_parse)
-      names = hooks.map { |hook| hook[:id].to_s }
-      expect(names.grep(/metanorma-plugin/)).to be_empty
+      lib = File.expand_path("../../../../lib", __dir__)
+      script = <<~RUBY
+        require "next_graph"
+        require "ceradoc"
+        NextGraph::Plugins.plugin("etassia")
+        names = Ceradoc::Hooks.list(:before_parse).map { |hook| hook[:id].to_s }
+        unexpected = names.grep(/metanorma-plugin/)
+        abort("unexpected plugin hooks: \#{unexpected.inspect}") unless unexpected.empty?
+      RUBY
+      _out, err, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", script)
+
+      expect(status).to be_success, err
     end
   end
 end

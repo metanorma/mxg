@@ -45,7 +45,7 @@ RSpec.describe "ISO 10303-2 delivery gate expectations" do
   it "loads the part2 expectations manifest with its ratchet" do
     expectations = NextGraph::Delivery::Expectations.load(expectations_path)
     expect(expectations.diagnostics_max)
-      .to eq("Referencing" => { "XrefElement" => 282 })
+      .to eq("Referencing" => { "XrefElement" => 6 })
     expect(expectations.build_dir_references_max).to eq(0)
     expect(expectations.incomplete_listings_max).to eq(0)
     expect(expectations.missing_schema_remarks_max).to eq(0)
@@ -53,18 +53,18 @@ RSpec.describe "ISO 10303-2 delivery gate expectations" do
     expect(expectations.keyed_remarks_max).to eq(0)
   end
 
-  it "passes at the measured 282 undefined cross-references" do
-    outcome = verify(xref_rows: 282)
+  it "passes at the measured 6 undefined cross-references" do
+    outcome = verify(xref_rows: 6)
 
     expect(outcome.passed?).to be(true)
-    expect(outcome.report.diagnostics["Referencing"]["XrefElement"]).to eq(282)
+    expect(outcome.report.diagnostics["Referencing"]["XrefElement"]).to eq(6)
   end
 
   it "fails above the measured baseline" do
-    outcome = verify(xref_rows: 283)
+    outcome = verify(xref_rows: 7)
 
     expect(outcome.passed?).to be(false)
     expect(outcome.violations.join)
-      .to include("Referencing/XrefElement: got 283, expected at most 282")
+      .to include("Referencing/XrefElement: got 7, expected at most 6")
   end
 end
