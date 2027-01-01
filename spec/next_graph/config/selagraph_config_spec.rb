@@ -387,7 +387,9 @@ RSpec.describe NextGraph::Config::SelagraphLoader do
       probe = nil
     end
     include_block = probe &&
-      probe.blocks.find { |b| b.is_a?(Ceradoc::Selagraph::Model::Include) }
+      probe.blocks.find do |block|
+        block.class.name == "Ceradoc::Selagraph::Model::Include"
+      end
     skip "ceradoc Selagraph include directive unavailable" unless include_block
 
     Dir.mktmpdir("mxg-selagraph-include") do |dir|
