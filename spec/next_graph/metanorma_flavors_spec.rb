@@ -123,12 +123,20 @@ RSpec.describe NextGraph::MetanormaFlavors do
       )
   end
 
+  def iho_package_dir
+    gem = Gem.loaded_specs["metanorma-iho"]
+    candidates = [
+      ENV["MXG_IHO_PACKAGE"],
+      File.expand_path("../../wt/metanorma-iho-mxg-stack/data/iho",
+                       NextGraph::ROOT),
+      gem ? File.join(gem.full_gem_path, "data", "iho") : nil,
+    ].compact
+    candidates.find { |dir| File.file?(File.join(dir, "flavor.yaml")) }
+  end
+
   it "registers the v1 package while loading a flavor gem" do
-    package_dir = File.expand_path(
-      "../../wt/metanorma-iho-mxg-stack/data/iho", NextGraph::ROOT
-    )
-    skip "IHO flavor package is not available" unless
-      File.file?(File.join(package_dir, "flavor.yaml"))
+    package_dir = iho_package_dir
+    skip "IHO flavor package is not available" unless package_dir
 
     loader = NextGraph::FlavorPackageLoader.new(roots: [File.dirname(package_dir)])
 

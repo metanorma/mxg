@@ -446,12 +446,14 @@ RSpec.describe "collection site fragment payload pages" do
   end
 
   describe "pilot view configurations" do
-    def view_query(path, view_name)
-      unless File.file?(path)
-        skip "pilot rendering configuration " \
-             "#{path.delete_prefix("#{NextGraph::ROOT}/")} is not available"
-      end
+    def pilot_path(relative)
+      path = PilotData.path(relative)
+      skip "pilot rendering configuration #{relative} is not available" unless path
 
+      path
+    end
+
+    def view_query(path, view_name)
       loaded = Metanorma::Document::Collection::ConfigurationLoader.load_file(path)
       expect(loaded.valid?).to be(true)
       view = loaded.configuration.view(view_name)
@@ -460,7 +462,7 @@ RSpec.describe "collection site fragment payload pages" do
     end
 
     it "selects the S-4 section page grain with one-entry-per-route" do
-      path = File.join(NextGraph::ROOT, "6-iho-s4", "s4-views.yaml")
+      path = pilot_path("6-iho-s4/s4-views.yaml")
       query = view_query(path, "site-pages")
       kinds = query.predicates.find { |predicate| predicate.field == "kind" }
       expect(kinds.values).to include("publication", "part", "section", "annex")
@@ -472,7 +474,7 @@ RSpec.describe "collection site fragment payload pages" do
     end
 
     it "selects the SMOL clause/schema page grain at depth 3" do
-      path = File.join(NextGraph::ROOT, "3-suma-iso-10303", "smol-views.yaml")
+      path = pilot_path("3-suma-iso-10303/smol-views.yaml")
       query = view_query(path, "site-pages")
       kinds = query.predicates.find { |predicate| predicate.field == "kind" }
       expect(kinds.values).to include("publication", "part", "clause")

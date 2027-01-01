@@ -16,10 +16,12 @@ require "metanorma/html"
 #
 # Known conversion gap (#34): the publication PDF profile
 # (`outputs/pdf/pdf.xsl`, IHO `pdf.xsl`) imports its stylesheet from the
-# gem's `lib/isodoc/<flavor>/` tree, and the ISO DOCX template data stays
-# under the gem's `data/iso-dis/` beside the package (the package declares
-# it as `../../data/iso-dis`). The spec proves the package-data surface and
-# names the import target; it does not claim the XSL source is package data.
+# gem's `lib/metanorma/<flavor>/xsl/` tree (the flavor XSL assets live with
+# the flavor presentation code, not in the package), and the ISO DOCX
+# template data stays under the gem's `data/iso-dis/` beside the package
+# (the package declares it as `../../data/iso-dis`). The spec proves the
+# package-data surface and names the import target; it does not claim the
+# XSL source is package data.
 RSpec.describe "flavor packages render from package data only" do
   def package_dir(env, worktree, flavor)
     candidates = [
@@ -220,14 +222,14 @@ RSpec.describe "flavor packages render from package data only" do
         href = File.read(pdf_path)[/xsl:import\s+href="([^"]+)"/, 1]
 
         expect(href).not_to be_nil
-        # the XSL itself is still the gem's lib/isodoc source (gap #34):
-        # the import resolves against the package root to a path outside
-        # the package copy
+        # the XSL itself is still the gem's lib/metanorma/iho/xsl source
+        # (gap #34): the import resolves against the package root to a path
+        # outside the package copy
         target = File.expand_path(href, File.dirname(pdf_path))
         expect(target).not_to start_with(
           "#{File.expand_path(copy_root)}#{File::SEPARATOR}"
         )
-        expect(target).to end_with("iho/iho.specification.xsl")
+        expect(target).to end_with("iho/xsl/iho.specification.xsl")
       end
     end
   end
@@ -308,7 +310,7 @@ RSpec.describe "flavor packages render from package data only" do
         expect(target).not_to start_with(
           "#{File.expand_path(copy_root)}#{File::SEPARATOR}"
         )
-        expect(target).to end_with("iso/iso.international-standard.xsl")
+        expect(target).to end_with("iso/xsl/iso.international-standard.xsl")
       end
     end
   end

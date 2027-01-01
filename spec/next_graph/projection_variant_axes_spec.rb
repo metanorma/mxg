@@ -467,8 +467,8 @@ RSpec.describe "projection variant axes" do
       "3-suma-iso-10303/smol-views.yaml" => { edition: "12", locale: "en" },
     }.each do |relative, expected|
       it "declares the variant axes in #{relative}" do
-        path = File.join(NextGraph::ROOT, relative)
-        skip "pilot rendering configuration #{relative} is not available" unless File.file?(path)
+        path = PilotData.path(relative)
+        skip "pilot rendering configuration #{relative} is not available" unless path
 
         declaration = NextGraph::Config::File.from_yaml(File.read(path))
         variants = declaration.variants.to_h.transform_keys(&:to_s)

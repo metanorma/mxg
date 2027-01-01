@@ -11,12 +11,6 @@ require "json"
 # produces for the existing pilot outputs (id-based slug, raw ancestor ids,
 # root/root_id tokens). The node ids below are the ids recorded in the
 # existing pilot emission records (build/collection/emissions/*.json).
-PILOT_ROOTS = [
-  ENV["MXG_PILOT_DATA"],
-  File.expand_path("../mxg-pilot-data", NextGraph::ROOT),
-  File.join(NextGraph::ROOT, "pilot-data"),
-].compact.freeze
-
 PILOT_S4_SITE_ROUTES = [
   "s4-en.html",
   "s4-en/edition-4.10.0-en/part-a-en.html",
@@ -101,14 +95,11 @@ RSpec.describe "pilot projection definitions (#13/#15)" do
   let(:collection) { Metanorma::Document::Collection }
 
   def pilot_config(relative)
-    PILOT_ROOTS.each do |root|
-      path = File.join(root, relative)
-      next unless File.file?(path)
+    path = PilotData.path(relative)
+    return nil unless path
 
-      text = File.read(path)
-      return [path, text] if text.include?("\nprojections:")
-    end
-    nil
+    text = File.read(path)
+    text.include?("\nprojections:") ? [path, text] : nil
   end
 
   def info_node(id:, kind:, title:, canonical:)
