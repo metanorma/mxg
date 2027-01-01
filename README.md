@@ -1916,7 +1916,7 @@ Corpus utilities:
 - `mxg reformat PATH [-r]` reformats EXPRESS files.
 - `mxg convert-jsdai XML IMAGE OUT` converts a JSDAI figure to SVG + EXP.
 - `mxg check_svg_quality [PATH] [--format terminal|json|yaml]` scans SVGs
-  with the svg_conform profile and reports by error count/format.
+  with the eikogram-svg profile and reports by error count/format.
 - `mxg expressir SUBCOMMAND ...` passes through to the Expressir CLI.
 
 ## Open points

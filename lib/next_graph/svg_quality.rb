@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module NextGraph
-  # SVG quality scanning over the svg_conform profiles
+  # SVG quality scanning over the eikogram-svg conformance profiles
   # (metanorma/mxg#109, Suma SvgQuality parity): a per-file Report (error
   # count, quality tier/score and severity breakdown) and a BatchReport
   # sorted/filtered by error count or quality, with terminal, JSON and YAML

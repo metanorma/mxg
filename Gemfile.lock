@@ -490,7 +490,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: 8aae2103c997d479810b1bad065954ffd75888ba
+  revision: 8a297c85c215df9578f0c567169ac4cc8e08f621
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
@@ -503,6 +503,7 @@ GIT
       crass (~> 1.0.0)
       csv
       eikogram-svg (~> 0.14)
+      eikopixel-png (~> 0.2.0)
       fontist (~> 3.0, >= 3.0.48)
       glossarist (~> 2.14)
       htmlentities (~> 4.3.4)
@@ -521,7 +522,6 @@ GIT
       mn2pdf (>= 2.13)
       moxml (~> 0.6.55)
       plurimath (~> 0.12.6)
-      png_conform (~> 0.1.7)
       pubid (~> 2.0.3)
       relaton (~> 3.1.30, >= 3.1.53)
       rhoella (~> 0.3.4)
@@ -531,7 +531,6 @@ GIT
       semalume (~> 0.1)
       singleton
       sts (~> 0.6.15)
-      svg_conform (~> 0.2.7)
       tsort
       uniword (~> 1.7, >= 1.7.21)
       uri
@@ -1209,13 +1208,6 @@ GEM
       umath (~> 0.1)
       unitsml (~> 0.6.4)
     plurimath-parslet (3.0.0)
-    png_conform (0.1.9)
-      bindata (~> 3.0.1)
-      lens_core
-      lutaml (~> 0.12.0)
-      paint (~> 2.3)
-      thor (~> 1.4)
-      yeptris (~> 0.6.59)
     precono (0.1.7)
     prism (2.3.0)
     prism (2.3.0-arm64-darwin)
@@ -1736,7 +1728,6 @@ CHECKSUMS
   plist (3.7.3) sha256=97b60da3572a281d3247b615648a5a05d6b143ec5c90b33bce54fb0aa283606f
   plurimath (0.12.48) sha256=3b92ba049634ab8d9afc8971a00e969630e5e8ff1a32fff6f238844767187dcf
   plurimath-parslet (3.0.0) sha256=bed84c52f9debd1833c87e8999f338c9273ee672c0c3fbc2353fd62c317354db
-  png_conform (0.1.9) sha256=92880323203759c0cd15b43b2e6f7e2a2f19a1c99e5c1d73ecbbdfffde193c85
   precono (0.1.7) sha256=bb7bd634b53078eeb8732fab95adf4aeed05357999fb9f0a1b359560057e6e39
   prism (2.3.0) sha256=1a12f07cfc8627ae13036759d3b02347752badaadd596a2e98b88d12f38d3ad3
   prism (2.3.0-arm64-darwin) sha256=eb3e9d3553ab777df9551da6f98490b5235f3823ad42dc8704a58c007bd32c04

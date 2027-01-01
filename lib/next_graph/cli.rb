@@ -421,11 +421,11 @@ module NextGraph
     end
 
     desc "check_svg_quality [PATH]",
-         "Scan SVG files against an svg_conform profile and report by error count/format"
+         "Scan SVG files against an eikogram-svg profile and report by error count/format"
     option :pattern, type: :string, default: "**/*.svg",
                      desc: "glob pattern for finding SVG files under a directory"
     option :profile, type: :string,
-                     desc: "svg_conform profile name or profile file path"
+                     desc: "eikogram-svg profile name or profile file path"
     option :format, type: :string, default: "terminal",
                     desc: "output format: terminal, json, or yaml"
     option :output, type: :string, aliases: "-o",

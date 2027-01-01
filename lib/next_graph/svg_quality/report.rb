@@ -4,7 +4,7 @@ require "lutaml/model"
 
 module NextGraph
   module SvgQuality
-    # One SVG file's quality report: the svg_conform validation outcome as
+    # One SVG file's quality report: the eikogram-svg conformance outcome as
     # a lutaml-model record (valid, error count, score, tier and severity
     # breakdown), with the raw validation errors available for detail
     # printing.
