@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "fileutils"
+require "json"
 require "tmpdir"
 
 RSpec.describe NextGraph::Config::SelagraphLoader do
@@ -265,4 +266,117 @@ RSpec.describe NextGraph::Config::SelagraphLoader do
         .to raise_error(NextGraph::GraphConfigError, /expected a top-level/)
     end
   end
+  it "validates, plans and builds a multi-file Selagraph pilot like its YAML twin" do
+    Dir.mktmpdir("mxg-selagraph-multifile") do |dir|
+      sel_dir = File.join(dir, "sel")
+      yml_dir = File.join(dir, "yml")
+      FileUtils.mkdir_p([sel_dir, yml_dir])
+      [sel_dir, yml_dir].each { |d| write(d, "data.yaml", "title: Demo\n") }
+      sel_input = write(sel_dir, "input.sel", <<~SEL)
+        {
+        type: mxg.config
+        schema_version: "1"
+        id: pilot-input
+
+        {
+        type: mxg.data-source
+        id: data
+        file: data.yaml
+        kind: "file:yaml"
+        }
+        }
+      SEL
+      write(sel_dir, "processes.sel", <<~SEL)
+        {
+        type: mxg.config
+        schema_version: "1"
+        id: pilot-processes
+
+        {
+        type: mxg.model
+        id: out
+        kind: "file:metanorma+adoc"
+        }
+
+        {
+        type: mxg.process
+        id: render
+        processor: datastruct
+        method: data2text
+        input { data: data }
+        output: out
+        }
+        }
+      SEL
+      write(sel_dir, "output.sel", <<~SEL)
+        {
+        type: mxg.config
+        schema_version: "1"
+        id: pilot-output
+
+        {
+        type: mxg.output
+        id: out
+        processor: files
+        method: write
+        input { model: out }
+        args { destination: out }
+        }
+        }
+      SEL
+      yml_input = write(yml_dir, "input.yml", <<~YML)
+        schema_version: "1"
+        id: pilot-input
+        data_sources:
+          - {id: data, file: data.yaml, kind: file:yaml}
+      YML
+      write(yml_dir, "processes.yml", <<~YML)
+        schema_version: "1"
+        id: pilot-processes
+        models:
+          - {id: out, kind: file:metanorma+adoc}
+        processes:
+          - id: render
+            processor: datastruct
+            method: data2text
+            input: {data: data}
+            output: out
+      YML
+      write(yml_dir, "output.yml", <<~YML)
+        schema_version: "1"
+        id: pilot-output
+        outputs:
+          - id: out
+            processor: files
+            method: write
+            input: {model: out}
+            args: {destination: out}
+      YML
+
+      sel_resolver = NextGraph::GraphResolver.new([sel_input])
+      yml_resolver = NextGraph::GraphResolver.new([yml_input])
+      expect(NextGraph::GraphValidator.new(sel_resolver).diagnostics).to eq([])
+      sel_plan = NextGraph::GraphPlan.new(resolver: sel_resolver, dag: sel_resolver.dag,
+                                          config_paths: [sel_input])
+      yml_plan = NextGraph::GraphPlan.new(resolver: yml_resolver, dag: yml_resolver.dag,
+                                          config_paths: [yml_input])
+      normalize_plan = lambda do |plan|
+        report = JSON.parse(plan.render_json)
+        report = report.reject { |key, _| %w[config source_root out_root].include?(key) }
+        %w[nodes processes artifacts].each do |key|
+          report[key] = report[key].map { |entry| entry.reject { |k, _| k == "origin" } }
+        end
+        report
+      end
+      expect(normalize_plan.call(sel_plan)).to eq(normalize_plan.call(yml_plan))
+
+      sel_out = File.join(dir, "sel-out")
+      yml_out = File.join(dir, "yml-out")
+      NextGraph::Build.new([sel_input], out_root: sel_out, cache: false).run
+      NextGraph::Build.new([yml_input], out_root: yml_out, cache: false).run
+      expect(File.binread(File.join(sel_out, "out", "data.adoc")))
+        .to eq(File.binread(File.join(yml_out, "out", "data.adoc")))
+    end
+  end
+
 end
