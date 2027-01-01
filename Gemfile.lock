@@ -75,7 +75,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-cli.git
-  revision: cdf6f9a5d225db0271a540abf17e92c3737f120a
+  revision: 0eb88d2e72a02a8df2f8182f85ac1f9ef4064727
   branch: feat/mxg-stack
   specs:
     metanorma-cli (1.19.10)
@@ -147,7 +147,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-gb.git
-  revision: cf0a6829bb6b3829460fc371b52dbb23e7111acb
+  revision: c53cf608b5719912bd16d84a6813618cf4c21c2a
   branch: feat/mxg-stack
   specs:
     metanorma-gb (1.5.40)
@@ -237,7 +237,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-iso.git
-  revision: 7dbf0ed2e1f57963c3544d5ea3b90288926be958
+  revision: 88a146b8c50db9f9f048e6894eb2bdab538a4732
   branch: feat/mxg-stack
   specs:
     metanorma-iso (3.5.76)
