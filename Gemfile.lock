@@ -58,7 +58,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma-cli.git
-  revision: 592f1b7defa712aaeada9374de86185e512a7402
+  revision: cdf6f9a5d225db0271a540abf17e92c3737f120a
   branch: feat/mxg-stack
   specs:
     metanorma-cli (1.19.10)
