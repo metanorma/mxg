@@ -1229,6 +1229,91 @@ gems), the FO fixture summary, the Arrolio backend's unavailable
 diagnostic, and a real Eikogram-backed backend registered over the FO
 fixture producing a valid PDF with diagnostics.
 
+## Living standard: publication, versioning, query and update (#52)
+
+`NextGraph::LivingStandard` (`lib/next_graph/living_standard.rb`) turns a
+graph snapshot into a published, versioned, signed living standard in the
+package registry and runs query/evaluate/validate over the resolved edition.
+
+- `LivingStandard.publish(snapshot:, id:, version:, signer:, trust_policy:,
+  registry:, packages_root:, name:, published_at:, definition:, kit:,
+  previous:, lineage_records:, lifecycle:)` packages the graph
+  (`graph.json`), the optional projection definition (`definition.yaml`)
+  and conformance kit (`kit.yml`), the change set against the previous
+  edition (`changes.json`) and the `PublicationManifest`
+  (`publication.json`: identity, name, `published_at`, graph digest/counts,
+  previous edition/version/manifest digest, changes/lineage digests and the
+  packaged definition/kit files), signs the package through `SignedPackage`
+  with the `id@version` package id and a lineage record (previous edition
+  as input when updating), and publishes it immutably into a
+  `PackageRegistry` (or writes it to `packages_root/<id>/<version>`).
+  `definition` accepts a `Projection::Definition` or YAML text; `kit`
+  accepts a `ConformanceRunner::Kit` or YAML text.
+- The change set is computed with `ChangeStream.diff` over the snapshot
+  nodes as `NodeContract`s: `ChangeSet` (Lutaml) carries `from_version`,
+  `to_version` and the `ChangeStream::Event`s (added/removed/modified, the
+  changed fields, before/after hashes, edition, revision, occurred_at),
+  plus an `ImpactRecord` per event with the reverse citation cone
+  (`ImpactedNode`: id, kind, distance, relation_type) from
+  `ChangeStream::ImpactAnalyzer`. A first publication diffs against the
+  empty snapshot (every node added).
+- `LivingStandard.update(snapshot:, id:, version:, signer:, trust_policy:,
+  registry:, ...)` publishes a new edition against the current latest
+  registry release (fails with `mxg:standard/not-found` when none exists),
+  so `previous_version`/`previous_manifest_digest`, the change events, the
+  impact cone and the lineage input link are recorded in the package.
+- `LivingStandard.resolve(registry:, id:, trust_policy:, version:,
+  include_prerelease:, allow_deprecated:)` resolves the version or
+  constraint through the registry, verifies the signed package offline via
+  `AgentInterface::PublishedGraph.load` and returns a `Publication` (id,
+  version, root, snapshot, manifest, `ChangeSet`, verification, release;
+  `definition` and `kit` readers). `versions(registry:, id:)` lists the
+  published editions (version order, lifecycle, signed, checksums, manifest
+  metadata); `diff(registry:, id:, from:, to:, trust_policy:)` compares two
+  editions into a `ChangeSet`.
+- `LivingStandard.query(publication, query)`, `evaluate(publication,
+  definition:, parameters:, profiles:)` (defaults to the packaged
+  definition) and `validate(publication, kit:, evidence:)` (defaults to the
+  packaged kit) run the `#46` agent operations and the conformance runner
+  over the resolved published graph.
+- `Publication#to_report` summarizes the edition (identity, digests,
+  counts, signature key/algorithm/time, validity, definition/kit presence,
+  previous version and the change set).
+
+Command line (`NextGraph::StandardCommand`, `lib/next_graph/cli/standard_command.rb`):
+
+```
+bundle exec mxg standard publish GRAPH --id ID --version V --registry DIR \
+  --trust-policy FILE [--signing-key ID] [--name NAME] [--definition FILE] \
+  [--kit FILE] [--published-at TIME] [--json]
+bundle exec mxg standard update GRAPH --id ID --version V --registry DIR \
+  --trust-policy FILE [--signing-key ID] [--name NAME] [--definition FILE] \
+  [--kit FILE] [--published-at TIME] [--json]
+bundle exec mxg standard resolve ID --registry DIR --trust-policy FILE \
+  [--version CONSTRAINT] [--include-prerelease] [--allow-deprecated] [--json]
+bundle exec mxg standard versions ID --registry DIR [--json]
+bundle exec mxg standard diff ID --registry DIR --trust-policy FILE \
+  --from V1 --to V2 [--json]
+bundle exec mxg standard query ID --registry DIR --trust-policy FILE \
+  [--version V] --query FILE [--json]
+bundle exec mxg standard evaluate ID --registry DIR --trust-policy FILE \
+  [--version V] [--definition FILE] [--param NAME=VALUE]... [--profile NAME]... \
+  [--profiles FILE] [--json]
+bundle exec mxg standard validate ID --registry DIR --trust-policy FILE \
+  [--version V] [--kit FILE] [--evidence FILE] [--json]
+```
+
+`publish`/`update` sign with the trust policy's signing key
+(`--signing-key` selects one; default: first usable HMAC key). `validate`
+exits non-zero with `mxg:standard/nonconformant` when a requirement fails;
+`resolve` propagates typed registry/signature errors (unknown standard,
+wrong trust policy, tampered payload).
+
+`spec/next_graph/living_standard_spec.rb` and
+`spec/next_graph/standard_cli_spec.rb` cover publish/update/version
+resolution/diff/query/evaluate/validate, the change set with reverse
+citation impact, lineage, tamper/wrong-policy rejection and the CLI flow.
+
 ## Model catalogue
 
 `models.yml` — every model kind used across the design and where it is

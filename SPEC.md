@@ -1769,3 +1769,65 @@ runtime-independent document path; the fixture and contract notes live in
   `diagnostics`, `report`), raising `mxg:runtime/pdf-missing` when no file
   is written. `Fixtures/runtime_path/metanorma.fo` is the FO 1.1 interface
   fixture.
+
+## 4.11 Living standard: publication, versioning, query and update (#52)
+
+`NextGraph::LivingStandard` (`lib/next_graph/living_standard.rb`) publishes,
+versions, resolves and operates a living-standard graph edition in the
+package registry.
+
+- Models (lutaml-model): `PublicationManifest` (schema_version, id, version,
+  name, published_at, graph_file, graph_sha256, nodes, relations,
+  definition_file, kit_file, previous_version, previous_manifest_digest,
+  changes_sha256, lineage_sha256); `ImpactedNode` (id, kind, distance,
+  relation_type); `ImpactRecord` (node_id, change_type, kind, impacted
+  collection); `ChangeSet` (schema_version, from_version, to_version,
+  events collection of `ChangeStream::Event`, impacts collection of
+  `ImpactRecord`; added/removed/modified/changed?/to_report).
+- `LivingStandard.publish(snapshot:, id:, version:, signer:, trust_policy:,
+  registry: nil, packages_root: nil, name:, published_at:, definition:,
+  kit:, previous:, lineage_records:, lifecycle:, require_previous:)`
+  validates id/version, signer and trust policy, writes `graph.json`
+  (`Agent::GraphSnapshot` JSON), the optional `definition.yaml` and
+  `kit.yml`, `changes.json` and `publication.json` into a package
+  directory, signs with `SignedPackage.sign_directory` (package id
+  `id@version`, lineage record with the previous edition as input when
+  updating), publishes immutably into `PackageRegistry` (`kind: "graph"`,
+  trust policy verification) or writes `packages_root/<id>/<version>`
+  (refusing a non-empty existing version directory with
+  `mxg:standard/version-exists`) and loads the verified
+  `AgentInterface::PublishedGraph`. Errors: `mxg:standard/missing-identity`,
+  `missing-signer`, `missing-trust-policy`, `missing-destination`,
+  `invalid-previous`.
+- The change set between the previous edition and the new snapshot is
+  `LivingStandard.change_set` over `NodeContract` values built from the
+  snapshot nodes/relations: `ChangeStream.diff` produces the node events
+  (added/removed/modified with changed fields and before/after hashes,
+  edition, revision, occurred_at, source) and `ChangeStream::ImpactAnalyzer`
+  computes the reverse citation cone of each event into `ImpactRecord`s.
+  A first publication diffs against an empty snapshot.
+- `LivingStandard.update(snapshot:, id:, version:, signer:, trust_policy:,
+  registry:, ...)` resolves the latest existing registry release as the
+  previous edition (error `mxg:standard/not-found` when none exists) and
+  publishes the new edition with `require_previous: true`.
+- `LivingStandard.resolve(registry:, id:, trust_policy:, version:,
+  include_prerelease:, allow_deprecated:)` resolves through the registry,
+  verifies and loads `AgentInterface::PublishedGraph`, reads
+  `publication.json`/`changes.json` and returns a `Publication` (id,
+  version, root, graph, manifest, changes, verification, release;
+  `snapshot`, `graph_sha256`, `manifest_digest`, `signed?`, `definition`,
+  `kit`, `to_report`). `versions(registry:, id:)` lists releases in version
+  order with manifest metadata; `diff(registry:, id:, from:, to:,
+  trust_policy:)` compares two published editions.
+- `query(publication, query)`, `evaluate(publication, definition: nil,
+  parameters:, profiles:)` and `validate(publication, kit: nil, evidence:,
+  now:)` run the `#46` Agent query/evaluate operations and the
+  ConformanceRunner over the resolved graph, defaulting to the packaged
+  definition/kit; missing ones raise `mxg:standard/missing-definition` /
+  `missing-kit`.
+- `NextGraph::StandardCommand` (`mxg standard publish|update|resolve|
+  versions|diff|query|evaluate|validate`) exposes the flow over the local
+  registry: `--trust-policy` supplies the signing key material and
+  verification policy (`--signing-key` selects the key, `--published-at`
+  the signing/publication time); `validate` exits non-zero with
+  `mxg:standard/nonconformant` when a requirement fails.
