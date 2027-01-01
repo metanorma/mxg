@@ -477,9 +477,14 @@ module NextGraph
                ["source_id", child.attributes["source_id"].to_s.empty? ? child.id : child.attributes["source_id"]],
                ["render_reused", plan.reused], ["render_key", plan.key]]
       attrs << ["flavor", flavor] unless flavor.empty?
+      # The compiled presentation model is not parsed here: downstream
+      # payload consumers load it from presentation_xml on demand
+      # (CollectionAction#leaf_payloads), and a cached compile output
+      # already omits it (cache_content_omission). Parsing it eagerly made
+      # a compile-documents step pay a full 13 MB ISO model parse even when
+      # no consumer needs the typed model (e.g. a staged isolate render).
       GraphModel.new(id: "#{result_id}/#{child.id}",
                      kind: "file:metanorma+html", path: primary,
-                     content: presentation_model(presentation, flavor),
                      attributes: GraphRecord.new(attrs),
                      aliases: child.aliases,
                      provenance: provenance)
@@ -561,20 +566,6 @@ module NextGraph
       File.file?(path) ? Digest::SHA256.file(path).hexdigest : path
     end
     public :reuse_render?, :render_key
-
-    # The compiled presentation XML parsed into its typed Metanorma document
-    # model. Downstream site/PDF steps emit from this resolved model instead
-    # of re-reading and re-parsing the XML per emission.
-    def presentation_model(xml_path, flavor)
-      return nil unless File.file?(xml_path)
-
-      name = flavor.to_s
-      name = "standoc" if name.empty?
-      step = Metanorma::Mirror::Output::Pipeline::Steps::ParseXml.new
-      step.flavor_class(name).from_xml(File.read(xml_path))
-    rescue StandardError
-      nil
-    end
 
     # a document set's children are its documents; any other model (a
     # ceradoc document with attachments as children) is the document itself
