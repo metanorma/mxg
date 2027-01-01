@@ -46,10 +46,12 @@ module NextGraph
     HOOK_NAME = "next-graph-plugins-before-parse"
     AFTER_HOOK_NAME = "next-graph-plugins-after-parse"
     ASCIIDOC_FORMATS = %w[asciidoc adoc ascii_doc].freeze
+    INSTALLED_KEY = :next_graph_plugins_installed
 
     autoload :Context, "next_graph/plugins/context"
     autoload :Plugin, "next_graph/plugins/plugin"
     autoload :Registry, "next_graph/plugins/registry"
+    autoload :LiquidRactorSupport, "next_graph/plugins/liquid_ractor_support"
 
     class << self
       def registry
@@ -73,9 +75,10 @@ module NextGraph
 
       # Register the single ceradoc before_parse/after_parse hook pair.
       # Idempotent; safe to call from every entry point that parses
-      # document sources.
+      # document sources. Ceradoc's default hook registry is per Ractor,
+      # so each worker Ractor installs the pair on its own context.
       def install!
-        return true if @installed
+        return true if installed?
 
         require "ceradoc"
         return false unless defined?(::Ceradoc::Hooks)
@@ -86,11 +89,27 @@ module NextGraph
         ::Ceradoc::Hooks.register(:after_parse, name: AFTER_HOOK_NAME) do |model, format: nil, final: nil, **|
           Plugins.postprocess_core(model, format, final: final)
         end
-        @installed = true
+        Ractor.current[INSTALLED_KEY] = true
       end
 
       def installed?
-        @installed == true
+        Ractor.current[INSTALLED_KEY] == true
+      end
+
+      # Make the plugin registry readable from worker Ractors: instantiate
+      # every family in the main Ractor and publish the registry as a
+      # frozen shareable snapshot. A build that never installed the
+      # ceradoc hooks has no plugin state for a worker, so nothing is
+      # published. Returns true when a worker can read the registry.
+      def prepare_ractors!
+        return false unless installed?
+
+        registry.plugins
+        Ractor.make_shareable(registry) unless Ractor.shareable?(registry)
+        LiquidRactorSupport.prepare!
+        true
+      rescue StandardError, Ractor::Error
+        false
       end
 
       # Run the block with a plugin context for the given source. The

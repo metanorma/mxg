@@ -19,54 +19,27 @@ module NextGraph
       require "ceradoc"
 
       path = source.path or raise GraphActionError, "ceradoc: source model has no file"
-      resolved = NextGraph::Plugins.with_context(
-        base_dir: File.dirname(path), docfile: path,
-        defer_postprocess: true,
-      ) do
-        doc = parse_ceradoc_file(path)
-        resolved = if process.args.fetch("resolve_includes")
-                     Ceradoc.resolve_includes(doc,
-                                              base_dir: File.dirname(path),
-                                              source_path: path,
-                                              missing_include: process.args.fetch("missing_include").to_sym,
-                                              max_depth: process.args.fetch("max_depth"),
-                                              allow_unsafe: process.args.fetch("allow_unsafe"))
-                   else
-                     doc
-                   end
-        NextGraph::Plugins.postprocess_core(resolved, :asciidoc, final: true)
-      end
-      needs, provides = document_needs_provides(resolved)
-      provides = (provides + document_alias_provides(resolved, source.aliases))
-        .uniq { |provide| [provide.reference.class, provide.reference.id] }
+      resolved, needs, provides = CeradocSourceParser.parse_document(
+        path: path,
+        aliases: source.aliases,
+        resolve_includes: process.args.fetch("resolve_includes"),
+        missing_include: process.args.fetch("missing_include"),
+        max_depth: process.args.fetch("max_depth"),
+        allow_unsafe: process.args.fetch("allow_unsafe"),
+        parse_copy_path: File.join(step_dir, "parse-#{File.basename(path)}"),
+      )
       [resolved, needs, provides, path, source.source_path || path]
     end
 
     # the document header's own attributes (the ceradoc CoreModel Metadata)
     def document_header_attributes(document)
-      attrs = document.attributes
-      return {} unless attrs
-
-      Array(attrs.entries).each_with_object({}) do |entry, map|
-        key = entry.key.to_s
-        next if key.empty?
-
-        map[key] = entry.value.nil? ? "" : entry.value.to_s
-      end
+      CeradocSourceParser.document_header_attributes(document)
     end
 
     # a document's declared citation aliases and header identifiers as
     # bibliography-entry provides on the document's node
     def document_alias_provides(document, aliases = [])
-      header = document_header_attributes(document)
-      names = (Array(aliases) + [header["docidentifier"],
-                                  header["docidentifierx"]])
-              .map { |name| name.to_s.strip }.reject(&:empty?).uniq
-      names.map do |name|
-        InformationNodeProvide.new(
-          reference: MetanormaProcessor::BibEntry.new(id: name),
-        )
-      end
+      CeradocSourceParser.document_alias_provides(document, aliases)
     end
 
     # the data source's target id: its source_id when it came through an
@@ -85,126 +58,7 @@ module NextGraph
     # authored node ids — deduplicated typed instances over the same
     # reference classes, never strings
     def document_needs_provides(document)
-      require "ceradoc"
-
-      anchors = []
-      bib = []
-      clauses = []
-      view = Ceradoc::Reference::NeedsProvides.from_document(document)
-      view.each do |entry|
-        if (needs = entry.needs)
-          anchors.concat(Array(needs.anchors))
-          Array(needs.bib).each { |need| bib << [need.id, need.clause] }
-        end
-        Array(entry.provides&.clause).each { |c| clauses << [c.id, c.clause] }
-      end
-
-      needs = anchors.flat_map do |target|
-        MetanormaProcessor::XrefTargets.new(target).to_a.map do |id|
-          InformationNodeNeed.new(reference: MetanormaProcessor::Anchor.new(id: id))
-        end
-      end.uniq do |need|
-        [need.reference.class, need.reference.id]
-      end + bib.uniq.map do |id, clause|
-        InformationNodeNeed.new(reference: MetanormaProcessor::BibEntry.new(id: id), clause: clause)
-      end
-      anchor_provides = clauses.uniq.map do |id, clause|
-        InformationNodeProvide.new(reference: MetanormaProcessor::Anchor.new(id: id), clause: clause)
-      end
-      inline_provides = CeradocAnchorIds.from_document(document).map do |id|
-        InformationNodeProvide.new(reference: MetanormaProcessor::Anchor.new(id: id))
-      end
-      bib_provides = bibliography_entries(document).uniq(&:anchor_name).flat_map do |entry|
-        id = entry.anchor_name
-        next [] if id.nil? || id.empty?
-
-        [
-          InformationNodeProvide.new(reference: MetanormaProcessor::Anchor.new(id: id)),
-          InformationNodeProvide.new(reference: MetanormaProcessor::BibEntry.new(id: id))
-        ]
-      end
-      provides = (anchor_provides + inline_provides + bib_provides).uniq do |provide|
-        [provide.reference.class, provide.reference.id]
-      end
-      [needs, provides]
-    end
-
-    def parse_ceradoc_file(path)
-      require "ceradoc"
-
-      Ceradoc.parse_file(path)
-    rescue Lutaml::Model::InvalidFormatError
-      Ceradoc.parse_file(commentless_parse_source(path))
-    end
-
-    # Ceradoc's rich-model materializer currently emits a scalar child for
-    # an empty AsciiDoc line comment inside a section. The raw AsciiDoc
-    # parse still identifies those comment nodes, so the parse copy omits
-    # the source lines they occupy; the original source stays the compile
-    # input.
-    def commentless_parse_source(path)
-      require "ceradoc"
-
-      text = File.read(path)
-      comment_lines = ceradoc_comment_lines(text)
-      filtered = text.lines.each_with_index.reject do |_, index|
-        comment_lines.include?(index + 1)
-      end.map(&:first).join
-      out = File.join(step_dir, "parse-#{File.basename(path)}")
-      File.write(out, filtered)
-      out
-    end
-
-    def ceradoc_comment_lines(text)
-      engine = Ceradoc::Native::Engine.shared(
-        Ceradoc::AsciiDoc::Parser::GrammarBackend::ARTIFACT_PATH
-      )
-      raw = JSON.parse(engine.parse_shape("document", text))
-      lines = []
-      collect_comment_lines = lambda do |node|
-        case node
-        when Hash
-          node.each do |key, value|
-            if key.to_s == "comment_line"
-              line = ceradoc_comment_line(value)
-              lines << line if line
-            else
-              collect_comment_lines.call(value)
-            end
-          end
-        when Array
-          node.each { |child| collect_comment_lines.call(child) }
-        end
-      end
-      collect_comment_lines.call(raw)
-      lines
-    end
-
-    def ceradoc_comment_line(node)
-      return nil unless node.is_a?(Hash)
-      return node["line"] if node["line"]
-
-      text = node["comment_text"]
-      text.is_a?(Hash) ? text["line"] : nil
-    end
-
-    def bibliography_entries(document)
-      entries = []
-      walk = lambda do |node|
-        return unless node.is_a?(Ceradoc::CoreModel::Base)
-        return if node.is_a?(Ceradoc::CoreModel::BibliographyEntry)
-
-        node.class.attributes.each do |name, _|
-          next if %i[type id title source_line metadata_entries edges].include?(name)
-
-          Array(node.public_send(name)).each do |child|
-            entries << child if child.is_a?(Ceradoc::CoreModel::BibliographyEntry)
-            walk.call(child)
-          end
-        end
-      end
-      walk.call(document)
-      entries
+      CeradocSourceParser.document_needs_provides(document)
     end
 
     def element_counts(document)
