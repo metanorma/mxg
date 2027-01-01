@@ -98,6 +98,31 @@ RSpec.describe NextGraph::GraphCache do
     expect(restored.content.content_hash).to eq("abc123")
   end
 
+  it "references a child's content instead of serializing it twice" do
+    pin = NextGraph::Projection::RevisionPin.new(
+      address: "urn:collection:demo:document:1", edition: "current",
+      content_hash: "abc123",
+    )
+    child = NextGraph::GraphModel.new(
+      id: "pin-child", kind: "metanorma:collection-graph@1", content: pin,
+    )
+    parent = NextGraph::GraphModel.new(
+      id: "pin-parent", kind: "metanorma:collection-graph@1",
+      content: pin, children: [child],
+    )
+    store = cache
+    expect(store.write("key-shared", parent)).to be(true)
+
+    raw = File.read(store.entry_path("key-shared"))
+    data = JSON.parse(raw)
+    expect(data["model"]["content"]).to eq({ "$child_content" => 0 })
+    expect(raw.scan("$lutaml").size).to eq(1)
+
+    restored = store.read("key-shared")
+    expect(restored.content).to be(restored.children.first.content)
+    expect(restored.content.address).to eq("urn:collection:demo:document:1")
+  end
+
   it "round-trips needs and provides with their reference classes" do
     model = NextGraph::GraphModel.new(
       id: "parsed", kind: "ceradoc:document@1",
