@@ -162,6 +162,8 @@ module NextGraph
   autoload :GraphBudgetViolation, "next_graph/graph_budget"
   autoload :GraphCorpusBenchmark, "next_graph/graph_corpus_benchmark"
   autoload :GraphCorpusBenchmarkResult, "next_graph/graph_corpus_benchmark"
+  autoload :PdfaCompileBenchmark, "next_graph/pdfa_compile_benchmark"
+  autoload :PdfaCompileResult, "next_graph/pdfa_compile_benchmark"
   autoload :PilotParity, "next_graph/pilot_parity"
   autoload :GraphPilotParityResult, "next_graph/pilot_parity"
   autoload :AliasRedirects, "next_graph/alias_redirects"
