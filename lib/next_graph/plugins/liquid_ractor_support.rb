@@ -30,6 +30,8 @@ module NextGraph
       # worker-only overrides. Safe to call more than once.
       def self.prepare!
         require "liquid"
+        return true if core_ractor_seal_active?
+
         install_overrides!
         @standard_tags ||= Ractor.make_shareable(::Liquid::Tags::STANDARD_TAGS)
         @condition_operators ||= Ractor.make_shareable(::Liquid::Condition.operators)
@@ -37,6 +39,17 @@ module NextGraph
         seal_liquid_constants!
         true
       rescue StandardError, Ractor::Error
+        false
+      end
+
+      # Metanorma::Compile::RactorSeal already installs worker-safe Liquid
+      # environment, condition and drop overrides after it seals; do not
+      # prepend ours over them (the core environment carries Metanorma's
+      # i18n filters, which HTML rendering requires).
+      def self.core_ractor_seal_active?
+        defined?(::Metanorma::Compile::RactorSeal) &&
+          ::Metanorma::Compile::RactorSeal.sealed? == true
+      rescue StandardError
         false
       end
 

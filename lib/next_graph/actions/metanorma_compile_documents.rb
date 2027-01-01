@@ -14,7 +14,9 @@ module NextGraph
     method_name "compile-documents"
 
     COMPILE_PER_WORKER_ENV = "MXG_RACTOR_COMPILE_WORKER_MB"
-    DEFAULT_COMPILE_PER_WORKER_MB = 4096.0
+    DEFAULT_COMPILE_PER_WORKER_MB = 1024.0
+    COMPILE_PER_WORKER_MAX_MB = 4096.0
+    COMPILE_PER_WORKER_BYTES_FACTOR = 2500
 
     # One document's compile plan: everything the compiler needs, prepared
     # on the caller Ractor (source selection, render key, output paths)
@@ -34,7 +36,12 @@ module NextGraph
       def call(job)
         worker = !::Ractor.current.equal?(::Ractor.main)
         NextGraph::Plugins.install! if job[:plugins] && worker
-        Metanorma::Context.current = Metanorma::Context.new if worker && defined?(Metanorma::Context)
+        if worker && defined?(Metanorma::Context)
+          # One Context per worker Ractor, reused across its documents like
+          # the main Ractor does; resetting it per document re-runs the
+          # per-document context/bootstrap work.
+          Metanorma::Context.current
+        end
         compiler = Metanorma::Compile.new
         begin
           compiler.compile(job[:src].to_s, mutable_options(job[:options]))
@@ -58,8 +65,6 @@ module NextGraph
                 "for #{job[:child_id]}"
         end
         true
-      ensure
-        Metanorma::Context.current = nil if worker && defined?(Metanorma::Context)
       end
 
       # The job's options are shareable (deep-frozen); the compiler
@@ -358,7 +363,7 @@ module NextGraph
         pool = RactorPool.new(
           worker: CompileRun,
           requested: workspace.build_options.jobs,
-          per_worker_kb: compile_per_worker_kb,
+          per_worker_kb: compile_per_worker_kb(pending),
           memory_budget_kb: RactorPool.memory_budget_kb(env: ENV),
           env: ENV,
         )
@@ -386,6 +391,7 @@ module NextGraph
       return false unless defined?(Metanorma::Compile::RactorSeal)
       return false unless seal_metanorma_for_ractors!
 
+      RactorCompat.prepare_metanorma!
       NextGraph::Plugins.prepare_ractors!
       # Resolve the constants a worker references before spawning it (a
       # worker of the pinned Ruby runtime does not autoload).
@@ -424,10 +430,27 @@ module NextGraph
       }
     end
 
-    def compile_per_worker_kb
-      value = ENV.fetch(COMPILE_PER_WORKER_ENV,
-                        DEFAULT_COMPILE_PER_WORKER_MB.to_s)
-      (Float(value) * 1024).to_i
+    # Each compile worker's memory share: the explicit env override, else
+    # an estimate from the largest pending source (the 6.8 MB Ceradoc model
+    # / 13 MB presentation XML of a 1.2 MB preprocessed ISO document costs
+    # ~3 GB of compile memory). Small schema documents get a small share so
+    # a batch of 24 compiles can use several workers under the 8 GiB
+    # process budget; large documents get a large share and fewer workers.
+    def compile_per_worker_kb(pending)
+      value = ENV[COMPILE_PER_WORKER_ENV]
+      unless value.to_s.strip.empty?
+        return (Float(value) * 1024).to_i
+      end
+
+      max_bytes = Array(pending).map do |plan|
+        File.file?(plan.src) ? File.size(plan.src) : 0
+      rescue SystemCallError
+        0
+      end.max.to_i
+      base = (DEFAULT_COMPILE_PER_WORKER_MB * 1024).to_i
+      estimate = base + (max_bytes * COMPILE_PER_WORKER_BYTES_FACTOR / 1024)
+      max = (COMPILE_PER_WORKER_MAX_MB * 1024).to_i
+      [[estimate, base].max, max].min
     rescue ArgumentError, TypeError
       (DEFAULT_COMPILE_PER_WORKER_MB * 1024).to_i
     end

@@ -344,6 +344,7 @@ module NextGraph
   autoload :SchemaCache,         "next_graph/schema_cache"
   autoload :SchemaExporter,      "next_graph/schema_exporter"
   autoload :SchemaManifestGenerator, "next_graph/schema_manifest_generator"
+  autoload :RactorCompat,        "next_graph/ractor_compat"
   autoload :RactorPool,          "next_graph/ractor_pool"
   autoload :SchemaRenderKey,     "next_graph/schema_render_key"
   autoload :SiteBuild,           "next_graph/site_build"
