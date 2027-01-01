@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "tmpdir"
+require "fileutils"
 
 RSpec.describe NextGraph::ExpressirSchemaDocuments do
   around do |example|
@@ -60,11 +61,19 @@ RSpec.describe NextGraph::ExpressirSchemaDocuments do
     end
   end
 
-  def render_documents(args: {}, template: nil)
-    inputs = { collection: collection }
+  def render_documents(args: {}, template: nil, collection_model: nil)
+    inputs = { collection: collection_model || collection }
     inputs[:template] = template if template
     call_method("schema-documents", inputs: inputs, args: args,
                                     output: "schema-docs")
+  end
+
+  # a collection model restored through the content-addressed cache: the
+  # parser's transient source spans (source_offset/source_length) are gone
+  def cached_collection(model, key: "collection")
+    cache = NextGraph::GraphCache.new(File.join(@dir, "cache"))
+    cache.write(key, model)
+    cache.read(key)
   end
 
   def child(model, schema_id)
@@ -231,6 +240,85 @@ RSpec.describe NextGraph::ExpressirSchemaDocuments do
 
       expect { render_documents(template: template) }
         .to raise_error(NextGraph::GraphActionError, /dead anchors/)
+    end
+  end
+
+  describe "cached collection rehydration" do
+    it "re-parses a cached collection whose source spans were lost" do
+      cached = cached_collection(collection)
+      expect(cached.content.schemas.first.source_offset).to be_nil
+
+      fresh = NextGraph::ExpressirCollection.rehydrate(cached)
+
+      aggregate_failures do
+        expect(fresh.schemas.map(&:id))
+          .to eq(cached.content.schemas.map(&:id))
+        expect(fresh.schemas.first.source_offset).not_to be_nil
+        expect(fresh.schemas.first.source_length).not_to be_nil
+      end
+    end
+
+    it "renders the full source listing from a cached collection" do
+      cached = cached_collection(collection)
+      model = render_documents(collection_model: cached)
+      widget = child(model, "widget_schema")
+
+      aggregate_failures do
+        expect(widget.content).to include("SCHEMA widget_schema;")
+        expect(widget.content).to include("ENTITY widget;")
+        expect(widget.content).to include("END_SCHEMA;")
+        expect(NextGraph::SchemaAnchorValidator.validate_adoc(widget.content))
+          .to eq([])
+      end
+    end
+  end
+
+  describe "raw remark cross-references" do
+    def remark_collection
+      dir = File.join(@dir, "remark_schemas")
+      FileUtils.mkdir_p(dir)
+      File.write(File.join(dir, "remark_schema.exp"), <<~EXP)
+        SCHEMA remark_schema;
+
+        ENTITY alpha;
+          name : STRING;
+        END_ENTITY;
+
+        (*
+        See <<express:remark_schema.alpha,alpha>> and <<fig-sample-diagram>>.
+        *)
+
+        ENTITY beta;
+          a : alpha;
+        END_ENTITY;
+
+        END_SCHEMA;
+      EXP
+      manifest = File.join(dir, "schemas.yaml")
+      File.write(manifest, <<~YAML)
+        ---
+        schemas:
+          remark_schema:
+            path: remark_schema.exp
+      YAML
+      model = NextGraph::GraphModel.new(
+        id: "manifest", kind: "express:schema-manifest@1", path: manifest,
+      )
+      call_method("collection", inputs: { manifest: model }, output: "collection")
+    end
+
+    it "normalizes express: and unresolved figure xrefs before the gate" do
+      model = render_documents(collection_model: remark_collection)
+      remark = child(model, "remark_schema")
+
+      aggregate_failures do
+        expect(remark.content)
+          .to include("<<remark_schema.alpha,alpha>>")
+        expect(remark.content).to include("[fig-sample-diagram]")
+        expect(remark.content).not_to include("<<express:")
+        expect(NextGraph::SchemaAnchorValidator.validate_adoc(remark.content))
+          .to eq([])
+      end
     end
   end
 

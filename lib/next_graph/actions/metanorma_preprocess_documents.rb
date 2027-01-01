@@ -9,16 +9,9 @@ module NextGraph
   class MetanormaPreprocessDocuments < GraphProcessAction
     method_name "preprocess-documents"
 
-    # The staged-figure contract identity: preprocess-documents records the
-    # figure copies it staged (snapshots for cached-upstream compiles), so
-    # an entry produced before the record existed is re-preprocessed (#131).
-    def self.cache_variant(_workspace)
-      StagedFigures::CACHE_VARIANT
-    end
-
     def call
       documents = inputs.fetch("documents")
-      collection = inputs.fetch("collection").content or
+      collection = ExpressirCollection.rehydrate(inputs.fetch("collection")) or
         raise GraphActionError, "metanorma.preprocess-documents: collection has no content"
       children = Array(documents.children)
       raise GraphActionError, "metanorma.preprocess-documents: document set is empty" if children.empty?

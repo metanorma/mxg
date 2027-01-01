@@ -27,7 +27,7 @@ module NextGraph
       require "fileutils"
 
       collection = inputs.fetch("collection")
-      repository = collection.content or
+      repository = ExpressirCollection.rehydrate(collection) or
         raise GraphActionError, "expressir.schema-documents: collection has no content"
       parsed = parse_template
       profile = SchemaProfile.fetch(process.args["profile"])
@@ -177,6 +177,10 @@ module NextGraph
       manifest.to_file(config_path)
     end
 
+    # Raw remark cross-references in the source listing are not Expressir
+    # model references: SchemaSourceListing normalizes them against the
+    # emitted anchors (and SchemaDocumentSourceFormatter for the built-in
+    # template path), so every xref resolves in the document.
     def validate_anchors!(text, schema)
       violations = SchemaAnchorValidator.validate_adoc(text)
       return if violations.empty?
@@ -194,7 +198,10 @@ module NextGraph
       {
         "schema_id" => schema.id,
         "anchors" => anchors.emitted_anchor_names,
-        "listing" => SchemaSourceListing.build(schema, link_resolver: resolver).to_liquid,
+        "listing" => SchemaSourceListing.build(
+          schema, link_resolver: resolver,
+          anchor_ids: anchors.emitted_anchor_names + [schema.id, "#{schema.id}_funds"],
+        ).to_liquid,
         "schema" => schema.to_liquid,
         "category" => SchemaCategory.for_schema(id: schema.id, path: schema.file,
                                                 profile: profile).id,

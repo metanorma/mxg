@@ -8,18 +8,11 @@ module NextGraph
   class MetanormaPreprocess < GraphProcessAction
     method_name "preprocess"
 
-    # The staged-figure contract identity: preprocess records the figure
-    # copies it staged (snapshots for cached-upstream compiles), so an
-    # entry produced before the record existed is re-preprocessed (#131).
-    def self.cache_variant(_workspace)
-      StagedFigures::CACHE_VARIANT
-    end
-
     def call
       document = inputs.fetch("document")
       path = document.path or
         raise GraphActionError, "metanorma.preprocess: document has no file"
-      collection = inputs.fetch("collection").content or
+      collection = ExpressirCollection.rehydrate(inputs.fetch("collection")) or
         raise GraphActionError, "metanorma.preprocess: collection has no content"
       base_dir = if process.args["base_dir"]
                    File.expand_path(process.args["base_dir"], workspace.sample)

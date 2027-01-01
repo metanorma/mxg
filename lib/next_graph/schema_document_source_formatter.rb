@@ -14,7 +14,9 @@ module NextGraph
       formatter.link_resolver = link_resolver
       text = formatter.format(schema)
       mod = Expressir::Express::AdocHyperlinkFormatter
-      mod.keep_opening_parentheses(mod.keep_plus_signs(mod.neutralise_stem_macros(text)))
+      text = mod.keep_opening_parentheses(mod.keep_plus_signs(mod.neutralise_stem_macros(text)))
+      ids = SchemaSourceListing.anchor_ids_for(schema, text)
+      SchemaSourceListing.normalize_xrefs(text, schema, ids)
     end
 
     def format_references_simple_reference(node)
