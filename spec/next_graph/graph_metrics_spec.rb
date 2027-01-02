@@ -41,17 +41,25 @@ RSpec.describe NextGraph::GraphMetrics do
   end
 
   it "probes RSS fresh on each call instead of caching a process-start value" do
-    before = described_class.rss_kb
-    expect(before).to be_nil.or be_positive
-
-    pointer = MetricsSpecMemory.allocate(64 * 1024 * 1024)
-    after = described_class.rss_kb
-    peak = described_class.peak_rss_kb
-    expect(after).to be_nil.or be_positive
-    expect(after).to be > before if before && after
-    expect(peak).to be >= after if after && peak
-
+    # Keep Ruby from freeing earlier suite memory between the two probes,
+    # which can mask the freshly mapped 64 MiB below.
+    GC.start
+    GC.disable
     pointer = nil
+    begin
+      before = described_class.rss_kb
+      expect(before).to be_nil.or be_positive
+
+      pointer = MetricsSpecMemory.allocate(64 * 1024 * 1024)
+      after = described_class.rss_kb
+      peak = described_class.peak_rss_kb
+      expect(after).to be_nil.or be_positive
+      expect(after).to be > before if before && after
+      expect(peak).to be >= after if after && peak
+    ensure
+      GC.enable
+      pointer = nil
+    end
   end
 
   it "reads Linux VmRSS and VmHWM from /proc/self/status" do
