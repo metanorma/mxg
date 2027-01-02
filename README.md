@@ -11,7 +11,8 @@ runner: nothing can fall back to it.
 
 The pilot corpora the runner was developed against —
 `1-site-manifest/`, `2-bipm-si-brochure/`, `2-bipm-si-brochure-includes/`,
-`3-suma-iso-10303/`, `4-pdfa-site/`, `5-iso-10303-2/` and `6-iho-s4/` — live
+`3-suma-iso-10303/`, `3-suma-iso-10303-smol-all/`, `3-suma-iso-10303-srl/`,
+`4-pdfa-site/`, `5-iso-10303-2/` and `6-iho-s4/` — live
 in [metanorma/mxg-pilot-data](https://github.com/metanorma/mxg-pilot-data);
 clone it beside this repository (the commands below address the cases as
 `../mxg-pilot-data/<case>/...`) and run a case with
@@ -44,6 +45,8 @@ The pilot corpora (in metanorma/mxg-pilot-data) are:
 | `2-bipm-si-brochure/` | SI Brochure en: source file → document model (ceradoc) → Metanorma XML → Metanorma HTML |
 | `2-bipm-si-brochure-includes/` | SI Brochure en, the include layer: the 13 includes declared as sources; edoxen → Liquid → ceradoc → bipm document model → XML → HTML |
 | `3-suma-iso-10303/` | nested part descriptors (ISO 10303 Parts 41–43), each with its Relaton record, document and `express:schema-manifest@1` schema source (`attach_to: _schemas`); the parts' documents and schema clause sets expanded from components; the collection site and complete-edition PDF through the document-collection pipeline (`smol-views.yaml`) |
+| `3-suma-iso-10303-smol-all/` | SMOL all-parts collection: the ten part descriptors 41–47, 49, 50, 51 with schema sets and schema documents, the collection site and delivery expectations (`smol-expectations.yaml`) |
+| `3-suma-iso-10303-srl/` | full SRL collection: 43 part descriptors from `collection-resources.yml`, schema sets and schema documents, SPA/static site, complete-edition PDF and delivery expectations (`srl-expectations.yaml`) |
 | `4-pdfa-site/` | source-repository descriptors (`pdfa-documents`, `pdf-reference`); `NEEDS.md` and `DESIGN.md` — views, layouts, profiles, outputs, site, aliases |
 | `5-iso-10303-2/` | glossarist concept roots, YAML data sources, generic Liquid templates (STEP Vocabulary); `processes.yml` — `glossarist.concepts`, `datastruct.data2text`, the ceradoc → metanorma XML → HTML chain |
 | `6-iho-s4/` | a two-level collection of loose-leaf documents: S-4 → Parts A/B/C (nested `metanorma:collection@1` descriptors) → individually numbered Metanorma documents; every level's bibliographic record is a Relaton `relaton:bibdata@1` data source (`s4-bibdata`, `part-a/bibdata`, …); one `part` component expands over the parts; the collection graph drives the SPA site (left nav S-4 > Parts > Sections, right in-document contents, cross-document anchors routed) and the single complete-edition PDF (`s4-views.yaml`) |
@@ -489,8 +492,8 @@ ingests, and every arg is declared by the method's args schema.
 
 `mxg` — next-gen model composition graph — is the reference runner (Thor
 CLI): `bundle exec mxg CONFIG... [--out-root DIR] [--target NAME...]
-[--check]` (the root `Gemfile` pins `metanorma`, `metanorma-bipm`,
-`ceradoc`, `thor`). A CONFIG is a deliverable/output file (e.g.
+[--check]` (the root `Gemfile` pins the mxg stack branches listed in
+`MXG-STACK.md`, plus `ceradoc` and `thor`). A CONFIG is a deliverable/output file (e.g.
 `output1.yml`) or an `input.yml`. A config file's `include:` list composes
 other config files relative to it — its declarations (data sources,
 models, processes, outputs) are unioned into one graph, so `output1.yml`
@@ -618,7 +621,8 @@ Run it — the reference runner `mxg` type-checks the graph against
 bundle exec mxg ../mxg-pilot-data/2-bipm-si-brochure/input.yml
 ```
 
-(The root `Gemfile` pins `metanorma`, `metanorma-bipm` and `ceradoc`.)
+(The root `Gemfile` pins the mxg stack branches listed in `MXG-STACK.md` and
+`ceradoc`.)
 
 Result: `../mxg-pilot-data/2-bipm-si-brochure/si-brochure-en/si-brochure-en.html`
 (1.6 MB) and `.xml` (1.5 MB); intermediate target outputs stay in
@@ -797,9 +801,9 @@ same shape with one document per part:
 
 Known refinements: the right-hand contents is derived by the runtime from
 the entry's headings (`content.headings`) or the rendered clause markup;
-the SMOL "all parts"
-deliverable needs descriptors for parts 44–51 (the legacy manifest files are
-no longer read).
+the `3-suma-iso-10303-smol-all/` pilot carries the ten-part SMOL all-parts
+descriptors (parts 41–47, 49, 50, 51) and `3-suma-iso-10303-srl/` the 43-part
+SRL collection (the legacy manifest files are no longer read).
 
 ## Flavor packages (v1)
 
@@ -1199,6 +1203,12 @@ A deterministic fixture mirroring the IHO and ISO worktree manifests lives
 in `spec/next_graph/fixtures/fleet_conversion/`; `spec/next_graph/fleet_cli_spec.rb`
 covers the CLI flow (plan, signed conversion, registry publish, verify,
 tamper/wrong-policy rejection, rollout reporting).
+
+Remaining for #51 acceptance: the fleet-wide rollout (the roster is 1
+reference + 2 in_progress + 33 planned targets) and retiring the
+code-bearing flavor gems once packages land. Converted packages are signed
+and verified when a signer/trust policy is supplied; the runner never
+deletes the source gems.
 
 ## Runtime path: XSLT lanes and FO → PDF (#47)
 
@@ -1978,12 +1988,14 @@ Corpus utilities:
 - The SI Brochure data source path `sources/bipm-resolutions/resolutions`
   stands in for the `~/src/edoxen/bipm-resolutions/resolutions` checkout
   (156 `DecisionCollection` files: CGPM 23 meetings, CIPM, etc.).
-- `processes.yml` / `output.yml` for `1-site-manifest` and `4-pdfa-site` (in
-  `mxg-pilot-data`) are not written yet — `2-bipm-si-brochure/` is the document-level start
+- `processes.yml` / `output.yml` for `1-site-manifest` (in `mxg-pilot-data`)
+  are not written yet — it is the flat 68-document input declaration;
+  `2-bipm-si-brochure/` is the document-level start
   (source file → ceradoc document model → Metanorma HTML),
-  `2-bipm-si-brochure-includes/` adds the include layer, and `3-suma-iso-10303/`
-  and `6-iho-s4/` are complete collections (documents → collection graph →
-  site + publication PDF).
+  `2-bipm-si-brochure-includes/` adds the include layer,
+  `4-pdfa-site/` has tracked `processes.yml`, `output.yml` and `pdfa-views.yaml`,
+  and `3-suma-iso-10303*/` and `6-iho-s4/` are complete collections
+  (documents → collection graph → site + publication PDF).
 - `mxg` implements the methods the samples use: `ceradoc.parse`,
   `ceradoc.parse-documents`, `ceradoc.incorporate`, `ceradoc.attach`,
   `liquid.render`, `metanorma.html`, `metanorma.compile-documents`,
@@ -1995,15 +2007,20 @@ Corpus utilities:
 - The metanorma validation gate (`RELATON_2` / `person` on
   `Relaton::Bib::Contributor`) needs a relaton fix; the sample runs the
   metanorma steps with `validate: false` until then.
-- The root `Gemfile` / `Gemfile.lock` pin `metanorma`, `metanorma-bipm`,
-  `ceradoc` for `mxg`. Under plain RubyGems, activating metanorma leaves
-  ~37 unresolved deps that make every later require crawl all 3,700 installed
-  gemspecs (20+ min); under Bundler the same load takes seconds.
+- The root `Gemfile` / `Gemfile.lock` pin the mxg stack branches listed in
+  `MXG-STACK.md` plus `ceradoc` for `mxg`. Under plain RubyGems, activating
+  metanorma leaves ~37 unresolved deps that make every later require crawl
+  all 3,700 installed gemspecs (20+ min); under Bundler the same load takes
+  seconds.
 - The model-source families (standoc document model, relaton items, pubid
   `pubid:{flavor}`, LADL label style, diagram sources, plugin models) are
   catalogued and traversable, but their output processes (label assignment,
   diagram render, identifier parse, plugin templates → text / JS output
   models) are not yet wired into a sample `processes.yml`.
-- Review follow-ups on the input definitions are tracked in `REVIEW.md`.
+- Review follow-ups on the input definitions are tracked on the issue
+  tracker (the earlier `REVIEW.md` notes are folded into `SPEC.md` and the
+  issue history).
 - The Suma and ISO 10303 SMOL/SRL replacement requirements, gap matrix and
   sign-off criteria are recorded in `SUMA-REPLACEMENT.md` (#82).
+- Release readiness, gate evidence and owner decisions are tracked in
+  `RELEASE-CHECKLIST.md` (#64, PR #68).
