@@ -46,6 +46,7 @@ module NextGraph
       @enabled = enabled
       @invalid_reads = 0
       @index_entries = nil
+      @pending_entries = {}
       @index_dirty = false
     end
 
@@ -93,22 +94,36 @@ module NextGraph
     # so the parent adopts the entries the child added before it flushes
     # its own writes.
     def reload_index
-      @index_entries = nil
+      fresh = load_index_entries
+      @index_entries = fresh.merge(@pending_entries)
       true
     end
 
-    # write the compact index once (after the build's cache writes); no-op
-    # when nothing was written since the index was loaded
+    # Write the compact index once (after the build's cache writes); no-op
+    # when nothing was written since the index was loaded. Concurrent
+    # processes share one cache directory (#134), so the flush re-reads the
+    # on-disk index under a lock and merges only this process's pending
+    # writes into it: entries flushed by other processes and newer digests
+    # for keys rewritten elsewhere are preserved.
     def flush_index
       return false unless enabled? && @index_dirty
 
       FileUtils.mkdir_p(@dir)
-      payload = {
-        "schema_version" => INDEX_SCHEMA_VERSION,
-        "entries" => GraphCanonical.sorted(index_entries),
-      }
-      write_atomic(index_path, JSON.pretty_generate(payload))
-      @index_dirty = false
+      with_index_lock do
+        current = load_index_entries
+        pending = @pending_entries.each_with_object({}) do |(key, meta), map|
+          map[key] = current_entry_meta(key, meta)
+        end
+        merged = current.merge(pending)
+        payload = {
+          "schema_version" => INDEX_SCHEMA_VERSION,
+          "entries" => GraphCanonical.sorted(merged),
+        }
+        write_atomic(index_path, JSON.pretty_generate(payload))
+        @index_entries = merged
+        @pending_entries = {}
+        @index_dirty = false
+      end
       true
     rescue SystemCallError
       false
@@ -125,12 +140,10 @@ module NextGraph
       content = read_content(path)
       return nil if content.nil?
 
+      digest = Digest::SHA256.hexdigest(content)
       meta = index_entries[key.to_s]
-      if meta.is_a?(Hash) && meta["digest"].to_s != "" &&
-         Digest::SHA256.hexdigest(content) != meta["digest"].to_s
-        @invalid_reads += 1
-        return nil
-      end
+      stale_digest = meta.is_a?(Hash) && meta["digest"].to_s != "" &&
+                     digest != meta["digest"].to_s
 
       data = parse_content(content)
       unless valid_entry?(data, key)
@@ -144,6 +157,10 @@ module NextGraph
         return nil
       end
 
+      # A valid entry rewritten under the same key after this process
+      # loaded the index is not corrupt; adopt its digest and repair the
+      # metadata when this cache flushes.
+      repair_index_entry(key, digest, data) if stale_digest
       model
     end
 
@@ -166,12 +183,14 @@ module NextGraph
       }
       content = JSON.pretty_generate(payload)
       write_atomic(entry_path(key), content)
-      index_entries[key.to_s] = {
+      meta = {
         "target" => model.id,
         "kind" => model.kind,
         "file" => "#{key}.json",
         "digest" => Digest::SHA256.hexdigest(content),
       }
+      index_entries[key.to_s] = meta
+      @pending_entries[key.to_s] = meta
       @index_dirty = true
       true
     rescue SystemCallError
@@ -193,11 +212,64 @@ module NextGraph
         File.delete(path) if own_entry?(data)
       end
       File.delete(index_path) if File.file?(index_path)
+      lock_path = index_lock_path
+      File.delete(lock_path) if File.file?(lock_path)
       @index_entries = {}
+      @pending_entries = {}
       @index_dirty = false
     end
 
     private
+
+    def index_lock_path
+      "#{index_path}.lock"
+    end
+
+    def with_index_lock
+      File.open(index_lock_path, File::RDWR | File::CREAT, 0o644) do |lock|
+        lock.flock(File::LOCK_EX)
+        begin
+          yield
+        ensure
+          lock.flock(File::LOCK_UN)
+        end
+      end
+    end
+
+    # The metadata this cache should flush for a pending key: if another
+    # process has rewritten the same entry file since our write, adopt the
+    # actual file's metadata/digest so the index never points a valid entry
+    # at a stale digest.
+    def current_entry_meta(key, fallback)
+      path = entry_path(key)
+      content = File.read(path)
+      digest = Digest::SHA256.hexdigest(content)
+      return fallback if digest == fallback["digest"].to_s
+
+      data = parse_content(content)
+      return fallback unless valid_entry?(data, key)
+
+      {
+        "target" => data["target"],
+        "kind" => data["kind"],
+        "file" => "#{key}.json",
+        "digest" => digest,
+      }
+    rescue SystemCallError
+      fallback
+    end
+
+    def repair_index_entry(key, digest, data)
+      meta = {
+        "target" => data["target"],
+        "kind" => data["kind"],
+        "file" => "#{key}.json",
+        "digest" => digest,
+      }
+      index_entries[key.to_s] = meta
+      @pending_entries[key.to_s] = meta
+      @index_dirty = true
+    end
 
     def load_index_entries
       return {} unless File.file?(index_path)

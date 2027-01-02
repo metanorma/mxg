@@ -397,21 +397,62 @@ module NextGraph
 
       batches = pending.each_slice(@batch_size).to_a
       out.puts "[staged] #{batches.size} batches over #{@workers} workers"
-      files = write_batch_files(batches, workspace, config_paths, cache_enabled)
+      dir = create_leg_stage_dir(workspace)
       begin
+        files = write_batch_files(batches, dir, workspace, config_paths,
+                                  cache_enabled)
         run_workers(files, out)
         collect_steps(files)
       ensure
-        files.each do |path, result|
-          FileUtils.rm_f(path)
-          FileUtils.rm_f(result)
+        FileUtils.rm_rf(dir) if dir
+      end
+    end
+
+    # Each leg gets its own directory under build/staged so concurrent legs
+    # sharing one out-root never overwrite each other's batch descriptors or
+    # result files (#134). The leg id names the selection and the process;
+    # a suffix disambiguates two legs of the same selection in one process.
+    def create_leg_stage_dir(workspace)
+      root = File.join(workspace.work, "staged")
+      FileUtils.mkdir_p(root)
+      base = File.join(root, leg_stage_id)
+      candidate = base
+      suffix = 0
+      loop do
+        begin
+          Dir.mkdir(candidate)
+          return candidate
+        rescue Errno::EEXIST
+          suffix += 1
+          candidate = "#{base}-#{suffix}"
         end
       end
     end
 
-    def write_batch_files(batches, workspace, config_paths, cache_enabled)
-      dir = File.join(workspace.work, "staged")
-      FileUtils.mkdir_p(dir)
+    def leg_stage_id
+      parts = []
+      if @isolate
+        parts << "isolate-#{safe_slug(@isolate)}"
+      elsif @shard
+        parts << "shard-#{@shard[0]}-of-#{@shard[1]}"
+        unless @exclude.empty?
+          parts << "exclude-#{@exclude.map { |slug| safe_slug(slug) }.join('_')}"
+        end
+      else
+        parts << "full"
+      end
+      if @reinflate_shard
+        parts << "reinflate-#{@reinflate_shard[0]}-of-#{@reinflate_shard[1]}"
+      end
+      parts << "pid-#{Process.pid}"
+      parts.join("-")
+    end
+
+    def safe_slug(value)
+      value.to_s.gsub(/[^A-Za-z0-9._-]+/, "_")
+    end
+
+    def write_batch_files(batches, dir, workspace, config_paths, cache_enabled)
       batches.each_with_index.map do |slice, index|
         path = File.join(dir, "batch-#{index}.json")
         result = File.join(dir, "batch-#{index}.result.json")
