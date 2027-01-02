@@ -490,7 +490,7 @@ GIT
 
 GIT
   remote: https://github.com/metanorma/metanorma.git
-  revision: 46f1131a44cc5031aae21e1f8faeed7308c79524
+  revision: 4008adbd3df2fd8818e0fa7f5ac9e85557279875
   branch: feat/mxg-stack
   specs:
     metanorma (3.6.17)
