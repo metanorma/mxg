@@ -1,0 +1,38 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Model
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Model {
+  definition "A model node of processes.yml `models:` — the produced target and its kind, optionally with nested child targets."
+
+  attribute id {
+    type String
+    cardinality 1
+  }
+
+  attribute kind {
+    type String
+    cardinality 1
+    pattern /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$/
+  }
+
+  attribute config_attributes, Hash
+
+  attribute aliases {
+    type String
+    cardinality 0..n
+  }
+
+  attribute children {
+    type Config::Model
+    cardinality 0..n
+  }
+
+  mapping key_value {
+    map "id" id
+    map "kind" kind
+    map "attributes" config_attributes
+    map "aliases" aliases
+    map "children" children
+  }
+}

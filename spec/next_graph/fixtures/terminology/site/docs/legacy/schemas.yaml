@@ -1,0 +1,4 @@
+---
+schemas:
+  legacy_schema:
+    path: ../../schemas/modules/legacy/legacy_schema.exp

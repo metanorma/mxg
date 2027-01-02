@@ -1,0 +1,6 @@
+SCHEMA helper_schema;
+
+TYPE status = ENUMERATION OF (active, inactive);
+END_TYPE;
+
+END_SCHEMA;

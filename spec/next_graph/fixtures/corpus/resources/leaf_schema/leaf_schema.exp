@@ -1,0 +1,7 @@
+SCHEMA leaf_schema;
+
+ENTITY leaf;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

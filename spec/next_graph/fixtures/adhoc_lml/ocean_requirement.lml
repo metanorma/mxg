@@ -1,0 +1,28 @@
+models Ocean {
+  class Requirement {
+    attribute id {
+      type String
+      cardinality 1
+    }
+
+    attribute title {
+      type String
+      cardinality 0..1
+    }
+
+    attribute statement {
+      type String
+      cardinality 1
+    }
+
+    attribute priority {
+      type String
+      cardinality 0..1
+    }
+
+    attribute tags {
+      type String
+      cardinality 0..n
+    }
+  }
+}

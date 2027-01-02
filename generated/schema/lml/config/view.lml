@@ -1,0 +1,24 @@
+// Generated from the lutaml-model declaration NextGraph::Config::View
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::View {
+  definition "A view declaration of the composed build spec (#15): a named typed query over the collection graph (the rendering configuration's view)."
+
+  attribute name {
+    type String
+    cardinality 1
+  }
+
+  attribute description, String
+
+  query: Hash {
+    definition "The typed node query (kind, ids, ancestor_kinds, depth, predicates, variant fields)."
+  }
+
+  mapping key_value {
+    map "name" name
+    map "description" description
+    map "query" query
+  }
+}

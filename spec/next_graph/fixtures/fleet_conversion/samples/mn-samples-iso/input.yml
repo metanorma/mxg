@@ -1,0 +1,4 @@
+schema_version: "1"
+id: iso-samples
+data_sources:
+  - {id: document, file: doc.adoc, kind: file:metanorma+adoc}

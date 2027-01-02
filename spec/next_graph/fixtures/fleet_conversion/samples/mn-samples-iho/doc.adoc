@@ -1,0 +1,4 @@
+= IHO S-4
+:mn-document-class: iho
+
+Sample collection document.

@@ -10,6 +10,8 @@ module NextGraph
     # `expansions:`; every local target/process id is qualified by the
     # instance id on expansion.
     class Component < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :inputs, :hash
       attribute :outputs, :hash
@@ -22,6 +24,17 @@ module NextGraph
         map "outputs", to: :outputs
         map "models", to: :models
         map "processes", to: :processes
+      end
+
+      # the declared input ports as typed Config::Port declarations
+      def input_ports
+        (inputs || {}).each_with_object({}) do |(name, declaration), memo|
+          memo[name.to_s] = if declaration.is_a?(Port)
+                              declaration
+                            else
+                              Port.from_hash(declaration || {})
+                            end
+        end
       end
     end
   end

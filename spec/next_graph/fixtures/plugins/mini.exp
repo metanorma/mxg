@@ -1,0 +1,8 @@
+SCHEMA mini_schema;
+  TYPE label = STRING;
+  END_TYPE;
+
+  ENTITY person;
+    name : label;
+  END_ENTITY;
+END_SCHEMA;

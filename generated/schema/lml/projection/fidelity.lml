@@ -1,0 +1,27 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::Fidelity
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::Fidelity {
+  definition "A projection's fidelity contract: what node identities, anchors, links, text and semantics it preserves, and what reshaping it allows — parity is declared rather than assumed."
+
+  attribute preserves {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute allows {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute description, String
+
+  mapping key_value {
+    map "preserves" preserves
+    map "allows" allows
+    map "description" description
+  }
+}

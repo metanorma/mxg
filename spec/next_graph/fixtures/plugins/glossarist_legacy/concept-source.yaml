@@ -1,0 +1,18 @@
+---
+termid: 3.1.1.277
+term: example
+eng:
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: example
+  definition:
+  - content: an example concept
+  notes: []
+  examples: []
+  language_code: eng
+  sources:
+  - type: authoritative
+    origin:
+      ref: ISO/IEC 12785-1:2009
+      clause: 3.23

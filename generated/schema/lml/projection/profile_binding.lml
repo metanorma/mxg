@@ -1,0 +1,19 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::ProfileBinding
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::ProfileBinding {
+  definition "A profile binding: a profile reference for label (LADL label style) or present (presentation profile per output kind)."
+
+  attribute profile, String
+
+  attribute kind, String
+
+  attribute style, String
+
+  mapping key_value {
+    map "profile" profile
+    map "kind" kind
+    map "style" style
+  }
+}

@@ -1,0 +1,35 @@
+---
+data:
+  identifier: example_schema.part
+  localized_concepts:
+    eng: 0d953a16-8e74-5e8b-94b0-1ada17b5b220
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:gcr:example:ed-1:en:tech:example_schema
+    ref_type: section
+id: 9680dba9-165b-5601-864f-6d0f8155594b
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:example:gcr:example:ed-1:en:term:express-language.entity_data_type,entity
+      data type}} that represents the part {{urn:example:gcr:example:ed-1:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:gcr:example:ed-1:en:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:gcr:example:ed-1:en:tech:example_schema.part
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: part
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: 0d953a16-8e74-5e8b-94b0-1ada17b5b220

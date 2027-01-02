@@ -1,0 +1,36 @@
+# The SMOL delivery gate, enforced by `mxg delivery verify --expectations`
+# and the verify-published matrix over the SMOL all-parts collection site
+# (the metanorma collection pipeline's static site: its links are base_url-
+# relative root-absolute URLs resolved against the site root).
+#
+# Measured 2027-01-02 on the SMOL all-parts static site — the ten part
+# documents 41–47, 49, 50, 51 of collection-smol-all.yml, built from the
+# iso-10303 feat/mxg-stack-mn-main corpus (242 HTML pages: 194 part/clause
+# pages + 48 schema-doc pages; 48 schema attachments): 51,548 links with 0
+# broken (34,590 cross-document); 30,192 fragments with 0 broken (9,266
+# intra-file fragments all resolved); 6,588 svgmap hotspots with 0 broken;
+# 48 schema_docs and 48 plain_schemas attachments; 1 build-directory path
+# occurrence; 0 asciidoc leaks; 0 keyed remarks; 0 missing-express pages;
+# 0 incomplete listings; 0 unpublished schema remarks. Every one of the 48
+# schema documents renders its complete source listing (including
+# geometric_model_schema) and the ten-part site carries 177/177 svgmap
+# figures as inline SVG. The earlier all-parts baseline (2026-12-31:
+# 194 HTML pages; 55,640 links; 34,284 fragments with 4,664 broken; 6,588
+# hotspots / 966 broken) is superseded: the 48 schema docs now render with
+# their source listings and hyperlinks and every view hotspot resolves.
+# The earlier three-part sample baseline (parts 41–43: 4,284 hotspots /
+# 644 broken) is likewise superseded. Trend down only: the caps ratchet as
+# each family lands (the same policy as the SRL and part2 manifests).
+sections_min: 0
+index_pages: 0
+schema_attachments_min: 48
+schema_docs_min: 48
+missing_express_max: 0
+broken_links_max: 0
+build_dir_references_max: 1
+incomplete_listings_max: 0
+missing_schema_remarks_max: 0
+asciidoc_leaks_max: 0
+hotspots_min: 6588
+hotspots_broken_max: 0
+keyed_remarks_max: 0

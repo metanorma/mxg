@@ -1,0 +1,13 @@
+{
+  "schema_version": "1",
+  "id": "iho-s4",
+  "source_root": ".",
+  "data_sources": [
+    {
+      "id": "document",
+      "file": "doc.adoc",
+      "kind": "file:metanorma+adoc",
+      "aliases": ["S-4"]
+    }
+  ]
+}

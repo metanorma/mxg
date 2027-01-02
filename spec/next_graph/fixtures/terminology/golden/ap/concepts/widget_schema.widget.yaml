@@ -1,0 +1,35 @@
+---
+data:
+  identifier: widget_schema.widget
+  localized_concepts:
+    eng: f5a48a3b-08a2-5a2a-b193-1f0492931e4c
+  domains:
+  - concept_id: section-widget_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema
+    ref_type: section
+id: 0bde61a2-8b5d-5646-a68a-bcf721700c2c
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity
+      data type}} that represents the widget {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: widget_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema.widget
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: widget
+  domain: 'resource: widget_schema'
+  language_code: eng
+  annotations: []
+id: f5a48a3b-08a2-5a2a-b193-1f0492931e4c

@@ -1,0 +1,88 @@
+---
+data:
+  identifier: example_schema.nut
+  localized_concepts:
+    eng: 05a62532-727e-58af-95d1-ba2ef4d829e9
+    fra: 8482f724-556f-5f65-90e1-89f77083c599
+    deu: e25d4a7f-8491-55f7-b791-61f566b38c28
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:t5:tech:example_schema
+    ref_type: section
+id: f2671d07-bad9-5099-8558-e220701a448e
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the nut {{urn:example:t5:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.nut
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: nut
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: 05a62532-727e-58af-95d1-ba2ef4d829e9
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the nut {{urn:example:t5:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.nut
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: nut
+  domain: 'resource: example_schema'
+  language_code: fra
+  annotations: []
+id: 8482f724-556f-5f65-90e1-89f77083c599
+---
+data:
+  definition:
+  - content: "{{urn:example:t5:term:express-language.entity_data_type,entity data
+      type}} that is a type of {{urn:example:t5:tech:example_schema.part,part}} that
+      represents the nut {{urn:example:t5:term:express-language.entity,entity}}"
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.nut
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: nut
+  domain: 'resource: example_schema'
+  language_code: deu
+  annotations: []
+id: e25d4a7f-8491-55f7-b791-61f566b38c28

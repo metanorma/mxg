@@ -1,0 +1,37 @@
+schema_version: "1"
+collection: demo
+edition: "1"
+variants:
+  edition: "1"
+  locale: en
+  language: en
+  script: Latn
+  stage: in-force
+views:
+  - name: site-pages
+    query:
+      predicates:
+        - {field: kind, operator: in, values: [publication, document, clause]}
+layouts:
+  - {name: site-routes, strategy: one-entry-per-route, path_template: "{ancestor_path}/{slug}.html"}
+profiles:
+  - name: site-web
+    kind: site
+    version: "1"
+    source: flavor
+    options: {flavor: iho}
+outputs:
+  - name: site_spa
+    kind: site-spa
+    view: site-pages
+    layout: site-routes
+    profile: site-web
+    destination: _site
+  - name: site_static
+    kind: site-static
+    view: site-pages
+    layout: site-routes
+    profile: site-web
+    destination: _site-static
+site:
+  base_url: https://example.test/demo

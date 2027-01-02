@@ -15,7 +15,7 @@ module NextGraph
       provides = clauses.flat_map(&:provides).uniq do |provide|
         [provide.reference.class, provide.reference.id]
       end
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: text, provides: provides, provenance: provenance)
     end
   end

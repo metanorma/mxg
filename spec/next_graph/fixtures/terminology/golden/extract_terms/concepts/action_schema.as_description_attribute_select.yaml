@@ -1,0 +1,36 @@
+---
+data:
+  identifier: action_schema.as_description_attribute_select
+  localized_concepts:
+    eng: 9a247eac-0ab8-549e-b971-87439d7d4b3f
+  domains:
+  - concept_id: section-action_schema
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+    ref_type: section
+id: a844969b-87a5-533d-a316-8a7c8d3481a7
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the as description attribute select.
+  examples: []
+  notes: []
+  sources:
+  - id: action_schema
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema
+        version: '9'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:action_schema.as_description_attribute_select
+        version: '9'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: as_description_attribute_select
+  domain: 'resource: action_schema'
+  language_code: eng
+  annotations: []
+id: 9a247eac-0ab8-549e-b971-87439d7d4b3f

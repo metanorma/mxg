@@ -1,0 +1,11 @@
+SCHEMA consumer_schema;
+
+USE FROM helper_schema;
+USE FROM widget_schema;
+
+ENTITY item;
+  w : widget;
+  s : status;
+END_ENTITY;
+
+END_SCHEMA;

@@ -1,0 +1,24 @@
+{
+  "abstract": null,
+  "attributes": [
+    {
+      "id": "designation",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "STRING"
+    },
+    {
+      "id": "state",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "gizmo_state"
+    }
+  ],
+  "id": "gizmo",
+  "kind": "entity",
+  "schema": "gizmo_arm",
+  "source": "schemas/modules/gizmo/arm.exp",
+  "subtype_of": [],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo",
+  "where_rules": []
+}

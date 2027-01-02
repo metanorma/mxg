@@ -1,0 +1,13 @@
+{
+  "schema_version": "1",
+  "id": "iho-s4-output",
+  "outputs": [
+    {
+      "id": "document-html",
+      "processor": "files",
+      "method": "write",
+      "input": { "model": "document-parsed" },
+      "args": { "destination": "build" }
+    }
+  ]
+}

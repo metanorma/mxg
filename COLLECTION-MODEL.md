@@ -41,9 +41,11 @@ version, source, options}`), `outputs` (`OutputConfig{name, kind, view,
 layout, profile, destination, options}`), `site` (`SiteSettings`), `strict`.
 `strict` is declared but not read.
 
-- `NodeQuery` (`node_query.rb`): `kind`, `ids`, `parent`, `level`, `depth`,
-  `metadata`, `predicates` (`field`, `operator` ∈ eq ne in exists prefix
-  contains, `value`/`values`; `field: metadata.<key>`), variant fields.
+- `NodeQuery` (`node_query.rb`): `kind`, `ids`, `parent`, `ancestor_kinds`
+  (any structural ancestor of one of these kinds — e.g. clause entries under
+  part nodes), `level`, `depth`, `metadata`, `predicates` (`field`, `operator`
+  ∈ eq ne in exists prefix contains, `value`/`values`; `field:
+  metadata.<key>`), variant fields.
 - Layout strategies: `one-entry-per-file`, `one-entry-per-route`, `grouped`
   (`group_by: parent | root`), `single-publication`; `path_template`
   placeholders `{ancestor_path}`, `{slug}`, `{group_slug}`, ….
@@ -98,7 +100,33 @@ With a model payload the builder (`site_model/builder.rb`) renders the entry
 content through the flavor's HTML engine (`ContentRenderer`), indexes every
 nested model's `id`/`anchor` (`ContentIndex` → `route#anchor`), rewrites
 `href` targets through `ContentLinkResolver`, and extracts the in-document
-headings (`HeadingExtractor`: `<h2>`/`<h3>` → `content.headings`).
+headings (`HeadingExtractor`: `<h2>`/`<h3>` → `content.headings`; a fragment
+page — no `.main-section` wrapper — includes its h1 clause heading).
+
+**Fragment payloads** (`PayloadCatalog#resolve(node, ancestors:)`): a view
+entry selected at clause/section grain (kind `clause`, `section`, `annex`,
+`subclause`) carries no payload of its own. Its page content is the fragment
+of that node inside the model tree of its nearest ancestor that resolves to a
+payload: the node's payload model is searched by `metadata.anchor`, the model
+element id (`metadata.model_id` on the graph node), `metadata.number` (the
+S-4 loose-leaf section grain), then the normalized title. The matched model
+node is rendered as a fragment with the ancestor's document root as context
+(flavor labels, citation localities); `ContentIndex` gives the entry root
+precedence over the same node nested in another entry, so cross-entry
+anchors resolve to the clause route and shared document-qualified targets
+(`<doc_key>#<anchor>`). A `section`/`annex`/`clause` node whose payload is a
+whole document root resolves to its fragment inside that root, never to the
+document cover. The resolver never slices rendered HTML.
+
+**Model assets**: image nodes in the rendered model are rewritten to site
+paths — relative sources resolve against the payload root
+(`payload_roots[doc_key]`, emitted from `site_model/...` asset files);
+model-absolute sources (a header `imagesdir` rebased to an absolute path,
+e.g. the SMOL `imagesdir`) are read from the model and emitted under
+`assets/content/<doc_key>/external/<digest>/<name>` as model embedded
+files; data-URI images are externalized the same way. Both serializers emit
+the referenced assets (`asset_files` / `model.embedded_files`) and list them
+in the asset manifest / SPA bundle.
 
 ## 4. What the serializers emit
 

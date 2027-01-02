@@ -1,0 +1,23 @@
+diagram MyView {
+  title "my diagram"
+
+  enum AddressClassProfile {
+    imlicistAttributeProfile: CharacterString [0..1] {
+      definition {
+        this is multiline with `ascidoc`
+        comments
+        and list
+      }
+    }
+  }
+
+  class AttributeProfile {
+    +addressClassProfile: CharacterString [0..1]
+    imlicistAttributeProfile: CharacterString [0..1] {
+      definition {
+        this is attribute definition
+        with multiply lines
+      }
+    }
+  }
+}

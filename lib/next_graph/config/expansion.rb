@@ -9,6 +9,8 @@ module NextGraph
     # bind either from shared `bind` values or from child targets
     # `<member>/<port>`.
     class Expansion < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :component, :string
       attribute :members, :string, collection: true, initialize_empty: true

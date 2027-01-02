@@ -1,0 +1,73 @@
+# Projection pilot fixture (#13/#15): one composed build spec expressing
+# the site (SPA + static) and PDF outputs through the projection language
+# model: select → compose → present → emit, from the same entries.
+
+schema_version: "1"
+id: projection-pilot
+
+data_sources:
+  - {id: demo-doc, file: doc.adoc, kind: file:metanorma+adoc}
+  - {id: rendering, file: rendering.yaml, kind: file:yaml}
+
+models:
+  - {id: parsed-document, kind: ceradoc:document@1}
+  - {id: collection-graph, kind: metanorma:collection-graph@1}
+
+processes:
+  - id: parse-document
+    processor: ceradoc
+    method: parse
+    input: {source: demo-doc}
+    output: parsed-document
+  - id: build-collection-graph
+    processor: metanorma
+    method: collection-graph
+    input: {documents: parsed-document, configuration: rendering}
+    output: collection-graph
+
+variants:
+  edition: "1"
+
+parameters:
+  - {name: edition, type: string, default: "1"}
+
+profiles:
+  - {name: web, kind: site, version: "1"}
+  - {name: print, kind: pdf, version: "1"}
+
+projections:
+  - name: pilot-pages
+    description: The pilot site (SPA + static) and PDF emitted from the same entries
+    parameters:
+      - {name: edition, type: string, default: "1"}
+    select:
+      predicates:
+        - {field: kind, operator: in, values: [document, clause]}
+    compose:
+      order: spine
+      context: true
+    present:
+      - {kind: site-spa, profile: web}
+      - {kind: site-static, profile: web}
+      - {kind: pdf, profile: print}
+    emit:
+      - kind: site-spa
+        layout: one-entry-per-route
+        destination: _site
+        profile: web
+        path_template: "{ancestor_path}/{slug}.html"
+      - kind: site-static
+        layout: one-entry-per-route
+        destination: _site-static
+        profile: web
+        path_template: "{ancestor_path}/{slug}.html"
+      - kind: pdf
+        layout: grouped
+        destination: editions
+        profile: print
+        group_by: root
+        path_template: "editions/{group_slug}/{slug}.pdf"
+    fidelity:
+      preserves: [ids, addresses, anchors, links, titles, semantics]
+      allows: [route-splitting, context-duplication]
+      description: every emission preserves the selected entries

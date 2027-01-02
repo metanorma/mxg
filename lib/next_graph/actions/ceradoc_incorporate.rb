@@ -37,10 +37,14 @@ module NextGraph
       # step consumes (the model, not the on-disk source)
       adoc = File.join(step_dir, File.basename(document.source_path))
       File.write(adoc, Ceradoc.serialize(resolved, to: :asciidoc))
-      needs, provides = document_needs_provides(resolved, source_path: adoc)
-      model = GraphModel.new(id: result_id, kind: process.method.output_kind,
+      needs, provides = document_needs_provides(resolved)
+      provides = (provides + document_alias_provides(resolved, document.aliases))
+        .uniq { |provide| [provide.reference.class, provide.reference.id] }
+      model = GraphModel.new(id: result_id, kind: result_kind,
                              content: resolved, source_path: document.source_path,
                              path: adoc, needs: needs, provides: provides,
+                             attributes: document.attributes,
+                             aliases: document.aliases,
                              children: includes, provenance: provenance)
       report = GraphRecord.new([
                                  ["kind", model.kind],
@@ -60,7 +64,7 @@ module NextGraph
         return unless node.is_a?(Ceradoc::CoreModel::Base)
 
         targets << node.target if node.is_a?(Ceradoc::CoreModel::Include)
-        next unless node.respond_to?(:children)
+        next unless node.is_a?(Ceradoc::CoreModel::HasChildren)
 
         Array(node.children).each { |c| walk.call(c) }
       end

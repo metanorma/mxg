@@ -1,0 +1,21 @@
+= Demo Document
+:series: S
+:docnumber: 4
+:partnumber: A
+:title-part: Regulations of the IHO for International (INT) Charts
+:doctype: regulation
+:edition: "1"
+:language: en
+:published-date: 2026-03-01
+:copyright-year: 2026
+:status: in-force
+:committee: hssc
+:workgroup: ncwg
+:mn-document-class: iho
+:mn-output-extensions: xml,html
+:local-cache-only:
+
+[[first-section]]
+== First Section
+
+Some text.

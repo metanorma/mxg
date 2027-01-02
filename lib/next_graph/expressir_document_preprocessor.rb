@@ -1,31 +1,31 @@
 # frozen_string_literal: true
 
-require "metanorma-plugin-lutaml"
-
 module NextGraph
   # The graph-bound LutaML/EXPRESS preprocessor: the same macro/Liquid
   # processing as Metanorma's plugin, but with an Expressir collection
   # supplied by the graph instead of re-reading a global manifest.
-  class ExpressirDocumentPreprocessor < Metanorma::Plugin::Lutaml::LutamlPreprocessor
+  #
+  # The legacy class subclassed the plugin's Asciidoctor preprocessor; in
+  # the mxg model front end the processing runs through the plugin
+  # pipeline (NextGraph::Plugins::Lutaml::ExpressPreprocessor), and this
+  # class keeps the collection API plus a pure process_source entry point.
+  class ExpressirDocumentPreprocessor
     class << self
       attr_accessor :collection
     end
 
-    def process(document, reader)
-      reader_class = Metanorma::Plugin::Lutaml::Asciidoctor::PreprocessorNoIfdefsReader
-      lines = reader_class.new(document, reader.lines).readlines
-      Metanorma::Plugin::Lutaml::ExpressRemarkFigures.scan_source_imagesdir(document, lines)
-      input_lines = lines.to_enum
-      express_indexes = {}
-      express_indexes.default_proc = lambda do |hash, _key|
-        hash[_key] = { model: self.class.collection }
-      end
-      result_content = process_input_lines(
-        document: document,
-        input_lines: input_lines,
-        express_indexes: express_indexes
-      )
-      reader_class.new(document, result_content)
+    # Process +text+ through the graph-bound express preprocessor. The
+    # document shim carries the context attributes; when no collection
+    # attribute is set on the document, the class-level collection is
+    # used.
+    def self.process_source(text, document:, collection: nil)
+      previous = self.collection
+      self.collection = collection if collection
+      require "next_graph/plugins"
+      NextGraph::Plugins::Lutaml::ExpressPreprocessor.new(document)
+        .process(text)
+    ensure
+      self.collection = previous if collection
     end
   end
 end

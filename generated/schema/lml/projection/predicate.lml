@@ -1,0 +1,29 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::Predicate
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::Predicate {
+  definition "A typed predicate over a node field or metadata (`metadata.<key>`, `variant.<field>`, id, kind, title, address, …). No arbitrary expression language: field + operator + value(s)."
+
+  attribute field, String
+
+  attribute operator {
+    type String
+    default = "eq"
+  }
+
+  attribute value, String
+
+  attribute values {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  mapping key_value {
+    map "field" field
+    map "operator" operator
+    map "value" value
+    map "values" values
+  }
+}

@@ -1,0 +1,15 @@
+(*"widget_schema" This schema demonstrates the remark contract.
+*)
+SCHEMA widget_schema;
+
+TYPE colour = ENUMERATION OF (red, green);
+END_TYPE;
+
+ENTITY widget;
+  c : colour;
+  label : STRING;
+WHERE
+  wr1 : c <> red;
+END_ENTITY;
+
+END_SCHEMA;

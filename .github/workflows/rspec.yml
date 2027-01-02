@@ -1,0 +1,60 @@
+name: rspec
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rspec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      # Some stack flavor gems are private metanorma repositories: the bundle
+      # clones them over HTTPS with the organisation CI token.
+      - name: Authorise private stack gems
+        env:
+          STACK_PAT: ${{ secrets.METANORMA_CI_PAT_TOKEN }}
+        run: git config --global url."https://x-access-token:${STACK_PAT}@github.com/".insteadOf "https://github.com/"
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.1'
+          bundler-cache: true
+
+      - name: Check generated schemas
+        run: bundle exec ruby script/generate_schemas.rb --check
+
+      - name: Check generated LML schemas and bindings
+        run: bundle exec ruby script/generate_lml_schema.rb --check
+
+      - name: Check generated TypeScript bindings
+        run: bundle exec ruby script/generate_ts_bindings.rb --check
+
+      # The pilot configurations are part of the mxg stack: its branch carries
+      # the collection views and projection definitions the runner specs
+      # assert (the default branch lags until the stack's pilot-data PR
+      # merges).
+      - uses: actions/checkout@v6
+        with:
+          repository: metanorma/mxg-pilot-data
+          ref: feat/mxg-stack
+          path: pilot-data
+
+      - name: Validate the pilot configurations
+        run: |
+          for case in 1-site-manifest 2-bipm-si-brochure 3-suma-iso-10303 4-pdfa-site 6-iho-s4; do
+            bundle exec ruby ./mxg validate "pilot-data/$case/input.yml"
+          done
+
+      - name: Pilot parity leg
+        run: bundle exec ruby script/pilot_parity.rb
+
+      - name: Run specs
+        run: bundle exec rspec

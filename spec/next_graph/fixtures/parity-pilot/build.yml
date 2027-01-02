@@ -1,0 +1,6 @@
+schema_version: "1"
+id: parity-pilot
+include:
+  - input.yml
+  - processes.yml
+  - output.yml

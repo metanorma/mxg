@@ -1,0 +1,25 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Layout
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Layout {
+  definition "A layout declaration of the composed build spec (#15): the strategy mapping view entries to output envelopes (one-entry-per-route, one-entry-per-file, grouped, single-publication) and its path template."
+
+  attribute name {
+    type String
+    cardinality 1
+  }
+
+  attribute strategy, String
+
+  attribute group_by, String
+
+  attribute path_template, String
+
+  mapping key_value {
+    map "name" name
+    map "strategy" strategy
+    map "group_by" group_by
+    map "path_template" path_template
+  }
+}

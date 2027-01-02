@@ -1,0 +1,34 @@
+// Generated from the lutaml-model declaration ExecutionProfile
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class ExecutionProfile {
+  definition "The declarative execution profile and diagnostic policy block: on_level / on_category actions, warnings_as_errors, max_errors and console/structured sink configuration."
+
+  attribute name, String
+
+  attribute on_level, Hash
+
+  attribute on_category, Hash
+
+  attribute warnings_as_errors, Boolean
+
+  attribute max_errors, Integer
+
+  attribute console, String
+
+  attribute structured, String
+
+  attribute suppression, String
+
+  mapping key_value {
+    map "name" name
+    map "on_level" on_level
+    map "on_category" on_category
+    map "warnings_as_errors" warnings_as_errors
+    map "max_errors" max_errors
+    map "console" console
+    map "structured" structured
+    map "suppression" suppression
+  }
+}

@@ -1,0 +1,40 @@
+# The SRL delivery gate, enforced by `mxg delivery verify --expectations`
+# and the verify-published matrix over the SRL collection static site
+# (the metanorma collection pipeline's static site: its links are
+# base_url-relative root-absolute URLs resolved against the site root).
+#
+# Measured 2027-01-02 on the SRL 43-part collection static site — the
+# STEP Resource Library collection (43 part documents of
+# iso-10303 feat/mxg-stack-mn-main; 786 pages: 125 schema-doc pages +
+# part/clause pages): built from the pinned mxg stack (runner e36e4f6,
+# lock 8a6982e, core 46f1131a4): 345,821 links with 0 broken (307,123
+# cross-document); 61,382 fragments with 0 broken (20,674 intra-file
+# fragments all resolved); 13,616 svgmap hotspots with 0 broken; 125
+# schema_docs and 125 plain_schemas attachments; 13 build-directory path
+# occurrences on 4 pages (parts 110, 113, 42, 62 — source-listing
+# content); 0 asciidoc leaks; 0 keyed remarks; 0 missing-express pages;
+# 0 incomplete listings; 0 unpublished schema remarks. The SPA bundle
+# carries the same inventory (530 routes, 1,167 assets, 129 redirects)
+# and passes the mxg parity harness with 0 diagnostics. The complete
+# edition PDF is the 43-part publication (the collection-pdf output).
+# The earlier Suma-era baselines (sections 650, index pages 43,
+# 3,217 broken links, 18,702 hotspots / 3,339 broken, build-dir 3,458,
+# incomplete listings 43, missing remarks 117, asciidoc leaks 3) are
+# superseded: the collection site reports no section/index inventory
+# (sections_min 0, index_pages 0, as the SMOL manifest) and every
+# measured cap is zero except the source-listing build-directory
+# occurrences. Trend down only: the caps ratchet as each family lands
+# (the same policy as the SMOL and part2 manifests).
+sections_min: 0
+index_pages: 0
+schema_attachments_min: 125
+schema_docs_min: 125
+missing_express_max: 0
+broken_links_max: 0
+build_dir_references_max: 13
+incomplete_listings_max: 0
+missing_schema_remarks_max: 0
+asciidoc_leaks_max: 0
+hotspots_min: 13616
+hotspots_broken_max: 0
+keyed_remarks_max: 0

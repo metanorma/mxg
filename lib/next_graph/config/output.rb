@@ -8,6 +8,8 @@ module NextGraph
     # over a processor method: the artifact id, the processor and method,
     # the target its input ports bind and its args.
     class Output < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :processor, :string
       attribute :processor_method, :string

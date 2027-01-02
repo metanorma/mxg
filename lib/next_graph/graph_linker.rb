@@ -6,7 +6,9 @@ module NextGraph
   # provides join). A need is satisfied by a provide whose reference is the
   # same class and identity as the need's reference (ResolvedNeed); an
   # unmatched need becomes a GraphUnresolvedNeed diagnostic; more than one
-  # matching provide is an ambiguous reference (GraphResolutionError).
+  # matching provide is an ambiguous reference (GraphResolutionError by
+  # default, or a GraphAmbiguousNeed diagnostic when the caller resolves
+  # with `ambiguous: :record`).
   #
   # A container's provide yields to its descendant's: a set node exposes its
   # children's anchors, so when both a container and its child provide the
@@ -17,23 +19,39 @@ module NextGraph
       @model_graph = model_graph
     end
 
-    def resolve
+    def resolve(ambiguous: :raise)
       providers = []
+      by_reference = Hash.new { |hash, key| hash[key] = [] }
       @model_graph.each do |node|
-        node.provides.each { |provide| providers << [provide.reference, node, provide] }
+        node.provides.each do |provide|
+          entry = [provide.reference, node, provide]
+          providers << entry
+          by_reference[provide.reference] << entry
+        end
       end
       parents = parent_index
 
       resolved = []
       unresolved = []
+      ambiguous_needs = []
       @model_graph.each do |node|
         node.needs.each do |need|
-          matches = scope_matches(need, node, providers, parents)
-          matches = providers.select { |reference, _, _| reference == need.reference } if matches.empty?
+          # only the provides of this need's reference can match it (the
+          # reference is a value: GraphReference equality by class/namespace/id)
+          candidates = by_reference.fetch(need.reference, [])
+          matches = scope_matches(need, node, candidates, parents)
+          matches = candidates if matches.empty?
           matches = specific_matches(matches, parents)
           if matches.size > 1
-            raise GraphResolutionError,
-                  "ambiguous need #{need.label.inspect} (#{need.kind}) — #{matches.size} provides"
+            if ambiguous == :record
+              ambiguous_needs << GraphAmbiguousNeed.new(
+                need: need, node_id: node.id,
+                provider_ids: matches.map { |_, provider_node, _| provider_node.id },
+              )
+            else
+              raise GraphResolutionError,
+                    "ambiguous need #{need.label.inspect} (#{need.kind}) — #{matches.size} provides"
+            end
           elsif matches.size == 1
             _, provider_node, provide = matches.first
             resolved << ResolvedNeed.new(need: need, provide: provide,
@@ -43,7 +61,8 @@ module NextGraph
           end
         end
       end
-      GraphResolution.new(resolved: resolved, unresolved: unresolved)
+      GraphResolution.new(resolved: resolved, unresolved: unresolved,
+                          ambiguous: ambiguous_needs)
     end
 
     private

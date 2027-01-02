@@ -1,0 +1,15 @@
+---
+termid: 1.1
+term: alpha
+groups:
+- general
+eng:
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: alpha
+  definition:
+  - content: first concept
+  notes: []
+  examples: []
+  language_code: eng

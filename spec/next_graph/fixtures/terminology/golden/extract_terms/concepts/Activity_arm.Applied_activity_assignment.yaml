@@ -1,0 +1,39 @@
+---
+data:
+  identifier: Activity_arm.Applied_activity_assignment
+  localized_concepts:
+    eng: 78097204-ec79-5dc9-8997-e94dd76012a7
+  domains:
+  - concept_id: section-Activity_arm
+    source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm
+    ref_type: section
+id: dd2418a4-c8b7-5110-9924-42da4d4ddfff
+schema_version: v3
+---
+data:
+  definition:
+  - content: "{{urn:iso:std:iso:10303:-2:ed-2:en:term:general.application_object,application
+      object}} that represents the applied activity assignment {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+  examples: []
+  notes:
+  - content: An **Applied_activity_assignment** is an association of an {{urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm.Activity,Activity}}
+      with product or activity data.
+  sources:
+  - id: Activity_arm
+    origin:
+      ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm
+        version: '3'
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:iso:std:iso:10303:-2:ed-2:en:tech:Activity_arm.Applied_activity_assignment
+        version: '3'
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: Applied_activity_assignment
+  domain: 'application module: Activity_arm'
+  language_code: eng
+  annotations: []
+id: 78097204-ec79-5dc9-8997-e94dd76012a7

@@ -1,0 +1,13 @@
+schema_version: "1"
+id: parity-pilot-output
+outputs:
+  - id: site-spa-out
+    processor: files
+    method: write
+    input: {model: site-spa}
+    args: {destination: _site}
+  - id: site-static-out
+    processor: files
+    method: write
+    input: {model: site-static}
+    args: {destination: _site-static}

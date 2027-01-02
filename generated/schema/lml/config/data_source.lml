@@ -1,0 +1,47 @@
+// Generated from the lutaml-model declaration NextGraph::Config::DataSource
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::DataSource {
+  definition "A data-source entry of input.yml — the data declaration: its id (the target name), its model kind, its location (file: or root:), its config attributes and its citation aliases."
+
+  attribute id {
+    type String
+    cardinality 1
+  }
+
+  file: String {
+    definition "A single source file."
+  }
+
+  root: String {
+    definition "A directory of same-schema files."
+  }
+
+  attribute kind {
+    type String
+    pattern /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*(?:\+[a-z][a-z0-9-]*)?(?:@[0-9][0-9A-Za-z.-]*)?$/
+  }
+
+  attach_to: String {
+    definition "The clause anchor the model attaches to."
+  }
+
+  config_attributes: Hash {
+    definition "Config-declared attributes (role, category, …)."
+  }
+
+  aliases: String [0..n] {
+    definition "Citation aliases for cross-document resolution (e.g. ISO 32000-2)."
+  }
+
+  mapping key_value {
+    map "id" id
+    map "file" file
+    map "root" root
+    map "kind" kind
+    map "attach_to" attach_to
+    map "attributes" config_attributes
+    map "aliases" aliases
+  }
+}

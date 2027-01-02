@@ -1,0 +1,30 @@
+{
+  "domain": "section-gizmo_arm",
+  "id": "gizmo_arm.calibrated_gizmo",
+  "kind": "concept",
+  "localizations": [
+    {
+      "definitions": [
+        "{{urn:iso:std:iso:10303:-2:ed-2:en:term:general.application_object,application object}} that is a type of {{urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo,gizmo}} that represents the calibrated gizmo {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+      ],
+      "language": "eng",
+      "notes": [],
+      "sources": [
+        {
+          "id": "gizmo_arm",
+          "source": "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm",
+          "sourced_from": [
+            "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.calibrated_gizmo"
+          ],
+          "type": "authoritative",
+          "version": null
+        }
+      ],
+      "terms": [
+        "calibrated_gizmo"
+      ]
+    }
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:term:gizmo_arm.calibrated_gizmo",
+  "uuid": "90e03406-77a3-5404-9d22-f9459522725b"
+}

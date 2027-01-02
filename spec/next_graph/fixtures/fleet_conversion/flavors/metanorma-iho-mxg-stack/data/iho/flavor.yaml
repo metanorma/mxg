@@ -1,0 +1,36 @@
+schema_version: "1"
+id: iho
+version: "1.0.0"
+name: IHO
+authors:
+  - International Hydrographic Organization
+license: BSD-2-Clause
+lifecycle: active
+capabilities:
+  - site
+  - theme
+  - pdf
+  - labels
+  - i18n
+  - boilerplate
+declarations:
+  site: site.yaml
+  theme: theme.yaml
+  pdf: pdf.xsl
+  assets: assets
+  ladl: ladl
+  label_selection: ladl/selection.yaml
+  i18n: i18n.yaml
+  boilerplate: boilerplate
+  labels:
+    - name: iho
+      path: ladl/label_style.lml
+    - name: s4
+      path: ladl/s4_label_style.lml
+      extends: iho
+provenance:
+  source: metanorma-iho
+  gem: metanorma-iho
+  version: "1.4.24"
+  repository: https://github.com/metanorma/metanorma-iho
+  path: data/iho

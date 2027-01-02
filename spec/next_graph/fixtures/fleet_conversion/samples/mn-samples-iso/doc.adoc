@@ -1,0 +1,4 @@
+= ISO Sample
+:mn-document-class: iso
+
+Sample ISO document.

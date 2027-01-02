@@ -9,9 +9,16 @@ module NextGraph
   class MetanormaPreprocessDocuments < GraphProcessAction
     method_name "preprocess-documents"
 
+    # The staged-figure contract identity: preprocess-documents records the
+    # figure copies it staged (snapshots for cached-upstream compiles), so
+    # an entry produced before the record existed is re-preprocessed (#131).
+    def self.cache_variant(_workspace)
+      StagedFigures::CACHE_VARIANT
+    end
+
     def call
       documents = inputs.fetch("documents")
-      collection = inputs.fetch("collection").content or
+      collection = ExpressirCollection.rehydrate(inputs.fetch("collection")) or
         raise GraphActionError, "metanorma.preprocess-documents: collection has no content"
       children = Array(documents.children)
       raise GraphActionError, "metanorma.preprocess-documents: document set is empty" if children.empty?
@@ -20,28 +27,31 @@ module NextGraph
       output_children = children.map do |child|
         relative = relative_path(child, documents)
         out = File.join(step_dir, relative)
+        original_path = child.path
         base_dir = if process.args["base_dir"]
                      File.expand_path(process.args["base_dir"], workspace.sample)
                    else
-                     File.dirname(child.path)
+                     File.dirname(original_path)
                    end
         schema_id = child.attributes["schema_id"]
         text = preprocess_child(preprocessor, child, collection, out, base_dir)
         copy_sidecars(child.path, out) unless schema_id
         GraphModel.new(id: "#{result_id}/#{child.id}",
                        kind: child.kind, path: out, content: text,
-                       attributes: child.attributes, needs: child.needs,
-                       provides: child.provides, provenance: provenance)
+                       attributes: child.attributes, aliases: child.aliases,
+                       needs: child.needs, provides: child.provides,
+                       provenance: provenance)
       end
 
       provides = output_children.flat_map(&:provides).uniq do |provide|
         [provide.reference.class, provide.reference.namespace, provide.reference.id]
       end
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      root: step_dir, content: output_children,
                      children: output_children,
                      provides: provides,
                      attributes: documents.attributes,
+                     aliases: documents.aliases,
                      provenance: provenance)
     end
 
@@ -66,19 +76,20 @@ module NextGraph
 
     def preprocess_child(preprocessor, child, collection, out, base_dir)
       schema_id = child.attributes["schema_id"]
+      path = workspace.prepared_source(child.path)
       unless schema_id
-        return preprocessor.preprocess(child.path, out_path: out, base_dir: base_dir)
+        return preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
       end
 
       require "expressir"
       schema = Array(collection.schemas).find { |candidate| candidate.id == schema_id }
       unless schema
-        return preprocessor.preprocess(child.path, out_path: out, base_dir: base_dir)
+        return preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
       end
 
       filtered = Expressir::Model::Repository.new(schemas: [schema])
       MetanormaDocumentPreprocessor.new(collection: filtered)
-        .preprocess(child.path, out_path: out, base_dir: base_dir)
+        .preprocess(path, out_path: out, base_dir: base_dir)
     end
 
     def relative_path(child, documents)

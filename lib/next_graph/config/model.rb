@@ -7,6 +7,8 @@ module NextGraph
     # A model node of processes.yml `models:` — the produced target and its
     # kind, optionally with nested child targets.
     class Model < Lutaml::Model::Serializable
+      include Originated
+
       attribute :id, :string
       attribute :kind, :string
       attribute :config_attributes, :hash

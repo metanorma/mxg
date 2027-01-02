@@ -6,6 +6,10 @@ module NextGraph
     processor_name "expressir"
     actions ExpressirParse, ExpressirCollection, ExpressirSchema,
             ExpressirClause, ExpressirClauses, ExpressirExport,
-            ExpressirSchemaDocuments
+            ExpressirSchemaDocuments, ExpressirOwl, ExpressirJsonschema,
+            ExpressirValidateClosure, ExpressirValidateLinks,
+            ExpressirValidateAnchors, ExpressirValidateSvgmap,
+            ExpressirValidateMappings, ExpressirValidateLoad,
+            ExpressirCoverage
   end
 end

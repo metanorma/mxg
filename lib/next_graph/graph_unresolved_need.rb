@@ -14,5 +14,16 @@ module NextGraph
     def label
       need.label
     end
+
+    # the diagnostic model for the unresolved need
+    def diagnostic
+      GraphDiagnostic.warning(
+        "unresolved need #{label.inspect} (#{need.kind}) in node #{node_id}",
+        code: "mxg:link/unresolved-need",
+        message_ref: "mxg.link.unresolved-need",
+        params: { "need" => label, "kind" => need.kind, "node" => node_id },
+        remediation: "provide the referenced target or declare the citation",
+      )
+    end
   end
 end

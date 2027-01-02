@@ -1,0 +1,9 @@
+{
+  "id": "widget_name",
+  "kind": "type",
+  "schema": "widget_schema",
+  "source": "schemas/resources/widget_schema/widget_schema.exp",
+  "underlying": "String",
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema.widget_name",
+  "where_rules": []
+}

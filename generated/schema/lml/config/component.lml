@@ -1,0 +1,34 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Component
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Component {
+  definition "A reusable graph component — a parameterized subgraph with typed input ports, local models and processes, and named output ports that point at local target names."
+
+  attribute id {
+    type String
+    cardinality 1
+  }
+
+  attribute inputs, Hash
+
+  attribute outputs, Hash
+
+  attribute models {
+    type Config::Model
+    cardinality 0..n
+  }
+
+  attribute processes {
+    type Config::Process
+    cardinality 0..n
+  }
+
+  mapping key_value {
+    map "id" id
+    map "inputs" inputs
+    map "outputs" outputs
+    map "models" models
+    map "processes" processes
+  }
+}

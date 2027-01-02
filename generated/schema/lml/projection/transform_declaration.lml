@@ -1,0 +1,19 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::TransformDeclaration
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::TransformDeclaration {
+  definition "A named registered transform declaration (derive stage): the transform name and its typed parameters (validated against the transform's parameter schema)."
+
+  attribute name {
+    type String
+    cardinality 1
+  }
+
+  attribute parameters, Hash
+
+  mapping key_value {
+    map "name" name
+    map "parameters" parameters
+  }
+}

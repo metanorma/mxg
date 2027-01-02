@@ -1,0 +1,20 @@
+{
+  "abstract": null,
+  "attributes": [
+    {
+      "id": "mapped",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "calibrated_gizmo"
+    }
+  ],
+  "id": "ap_gizmo_mapping",
+  "kind": "entity",
+  "schema": "ap_gizmo_mim",
+  "source": "schemas/applications/ap_gizmo/ap_gizmo_mim.exp",
+  "subtype_of": [
+    "ap_gizmo"
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_mim.ap_gizmo_mapping",
+  "where_rules": []
+}

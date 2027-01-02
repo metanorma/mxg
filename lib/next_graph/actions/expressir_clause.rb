@@ -12,7 +12,7 @@ module NextGraph
       content = schema.content or
         raise GraphActionError, "expressir.clause: schema has no content"
       clause = ExpressirSchemaClause.new(content)
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: clause.text, provides: clause.provides,
                      provenance: provenance)
     end

@@ -30,6 +30,13 @@ kinds:
   description: JSON file model — a JSON data file (.json)
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
   mime: application/json
+- kind: file:turtle
+  namespace: file
+  name: turtle
+  category: file-model
+  description: Turtle file model — an RDF Turtle document (.ttl)
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_owl.rb"
+  mime: text/turtle
 - kind: file:lml
   namespace: file
   name: lml
@@ -88,6 +95,13 @@ kinds:
   description: QEA file model — an Enterprise Architect QEA file (.qea)
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
   mime: application/vnd.enterprise-architect.qea
+- kind: file:lur
+  namespace: file
+  name: lur
+  category: file-model
+  description: LUR file model — a LutaML UML Repository package file (.lur)
+  defined_in: "~/src/mn/next-graph/processors.yml (lutaml.ea-uml)"
+  mime: application/vnd.metanorma.lur
 - kind: file:gml
   namespace: file
   name: gml
@@ -109,6 +123,13 @@ kinds:
   description: PNG image file model (.png)
   defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
   mime: image/png
+- kind: file:text
+  namespace: file
+  name: text
+  category: file-model
+  description: Plain text file model — a text file (.txt, compile log)
+  defined_in: "~/src/mn/next-graph/SPEC.md §1.4"
+  mime: text/plain
 - kind: file:metanorma+adoc
   namespace: file
   name: metanorma+adoc
@@ -294,7 +315,7 @@ kinds:
   name: collection-graph
   version: '1'
   category: collection-model
-  description: 'Collection graph — the Metanorma::Document::Collection::Graph: typed information nodes (publication, edition, part, section, clause) and ordered contains relations, with identity, locale variants, source bindings and payload references'
+  description: 'Collection graph — the Metanorma::Document::Collection::Graph: typed information nodes (publication, edition, part, section, clause; document nodes for a flat collection) and ordered contains relations, with identity, locale variants, source bindings and payload references'
   defined_in: 'metanorma 3.6.17 gem: lib/metanorma/document/collection/graph.rb; ~/src/mn/next-graph/lib/next_graph/processors/metanorma/collection_graph.rb'
 - kind: metanorma:require-set@1
   namespace: metanorma
@@ -422,6 +443,13 @@ kinds:
   category: output-model
   description: 'Collection site static bundle — the Metanorma::Document::SiteModel::StaticSerializer output: one self-contained HTML page per route (left navigation tree, right in-document contents)'
   defined_in: 'metanorma 3.6.17 gem: lib/metanorma/document/site_model/static_serializer.rb; ~/src/mn/next-graph/lib/next_graph/actions/metanorma_collection_site.rb'
+- kind: metanorma:delivery-verify@1
+  namespace: metanorma
+  name: delivery-verify
+  version: '1'
+  category: output-model
+  description: 'Delivery site verification report — the link/fragment/hotspot census, diagnostic census, site inventory, page-shape census and per-page inventory of a built delivery site'
+  defined_in: '~/src/mn/next-graph/lib/next_graph/actions/delivery_verify.rb'
 - kind: edoxen:action@1
   namespace: edoxen
   name: action
@@ -1248,6 +1276,44 @@ kinds:
   category: glossarist-model
   description: Glossarist concept set (glossarist-load output)
   defined_in: "~/src/mn/sota-roadmap/collection-design/demo/metanorma.yml"
+- kind: glossarist:concept-dataset@3
+  namespace: glossarist
+  name: concept-dataset
+  version: '3'
+  category: glossarist-model
+  description: Glossarist v3 concept dataset directory — concept documents keyed by
+    identifier (TermExtractor output)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/term_extractor.rb'
+- kind: glossarist:dataset-register@3
+  namespace: glossarist
+  name: dataset-register
+  version: '3'
+  category: glossarist-model
+  description: Glossarist v3 dataset register (Glossarist::DatasetRegister — register.yaml)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/register_manifest_generator.rb'
+- kind: glossarist:gcr-archive@1
+  namespace: glossarist
+  name: gcr-archive
+  version: '1'
+  category: glossarist-model
+  description: GCR archive package (metadata.yaml, register.yaml, concepts/)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/gcr_package.rb'
+- kind: glossarist:urn-artifact-set@1
+  namespace: glossarist
+  name: urn-artifact-set
+  version: '1'
+  category: glossarist-model
+  description: Resolved URN artifact tree — canonical JSON plus static HTML at URN-derived
+    paths
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/urn_resolver.rb'
+- kind: glossarist:terminology-gate@1
+  namespace: glossarist
+  name: terminology-gate
+  version: '1'
+  category: glossarist-model
+  description: Terminology gate report (dataset-never-committed, STANDOC_27 term-reference
+    integrity)
+  defined_in: '~/src/mn/next-graph/lib/next_graph/terminology/gate_report.rb'
 - kind: glossarist:managed-concept@2
   namespace: glossarist
   name: managed-concept
@@ -1298,6 +1364,14 @@ kinds:
   description: EXPRESS schema manifest (Expressir::SchemaManifest — schemas.yaml)
   defined_in: 'expressir 2.5.30 gem: lib/expressir/schema_manifest.rb; expressir 2.5.30
     gem: lib/expressir/manifest.rb'
+- kind: express:validation-report@1
+  namespace: express
+  name: validation-report
+  version: '1'
+  category: express-model
+  description: EXPRESS validation gate report — closure, documentation links, anchors,
+    svgmap, mapping drift, load validation and documentation coverage findings
+  defined_in: '~/src/mn/next-graph/lib/next_graph/validation.rb'
 - kind: lml:document@2
   namespace: lml
   name: document
@@ -1707,9 +1781,34 @@ kinds:
   version: '1'
   category: content-object
   description: Formula block content object (StandardFormulaBlock / FormulaBlock)
-    — a mathematical expression block
+    — a mathematical expression block with its numbering and optional "where"
+    symbol definitions (key/dl)
   defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/StandardFormulaBlock.lml;
     ~/src/mn/standoc-models/standoc/models/basic_document/block/FormulaBlock.lml"
+- kind: metanorma:key@1
+  namespace: metanorma
+  name: key
+  version: '1'
+  category: content-object
+  description: Key content object (KeyElement) — the "where" symbol definitions
+    of a formula or figure (definition list or paragraphs)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/Key.lml"
+- kind: metanorma:svgmap@1
+  namespace: metanorma
+  name: svgmap
+  version: '1'
+  category: content-object
+  description: SVG map content object (SvgmapElement) — an SVG figure whose
+    hyperlinks are replaced by typed targets (xref, eref, link)
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/SvgMapBlock.lml"
+- kind: metanorma:svgmap-target@1
+  namespace: metanorma
+  name: svgmap-target
+  version: '1'
+  category: content-object
+  description: SVG map target content object (SvgTargetElement) — one SVG
+    hyperlink replacement keyed by href
+  defined_in: "~/src/mn/standoc-models/standoc/models/standard_document/block/SvgMapBlock.lml"
 - kind: metanorma:math@1
   namespace: metanorma
   name: math
@@ -1857,6 +1956,20 @@ kinds:
   category: express-model
   description: Set of exported plain EXPRESS schema files
   defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_export.rb"
+- kind: express:owl-ontology@1
+  namespace: express
+  name: owl-ontology
+  version: '1'
+  category: express-model
+  description: OWL/Turtle projection of the EXPRESS corpus
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_owl.rb"
+- kind: express:jsonschema-set@1
+  namespace: express
+  name: jsonschema-set
+  version: '1'
+  category: express-model
+  description: JSON Schema 2020-12 projection of the EXPRESS corpus
+  defined_in: "~/src/mn/next-graph/lib/next_graph/actions/expressir_jsonschema.rb"
 - kind: metanorma:document-set@1
   namespace: metanorma
   name: document-set

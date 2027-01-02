@@ -8,6 +8,26 @@ module NextGraph
   class GraphModelGraph
     include Enumerable
 
+    # A lightweight structural snapshot of a model for the link phase:
+    # id, kind, needs, provides and the child tree — no content, path,
+    # attributes or provenance — so a model evicted after its last consumer
+    # still participates in the needs × provides join.
+    class Snapshot < GraphObject
+      def self.from_model(model)
+        return nil unless model.is_a?(GraphObject)
+
+        new(
+          id: model.id,
+          kind: model.kind,
+          needs: Array(model.needs),
+          provides: Array(model.provides),
+          children: Array(model.children).filter_map do |child|
+            child.is_a?(GraphObject) ? from_model(child) : nil
+          end,
+        )
+      end
+    end
+
     def initialize(models)
       @nodes = GraphCollection.new
       models.each { |model| add_model(model) }

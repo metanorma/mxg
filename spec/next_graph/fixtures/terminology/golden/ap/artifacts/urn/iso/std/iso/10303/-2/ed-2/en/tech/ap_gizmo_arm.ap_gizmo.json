@@ -1,0 +1,24 @@
+{
+  "abstract": null,
+  "attributes": [
+    {
+      "id": "base",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "widget"
+    },
+    {
+      "id": "state",
+      "kind": "EXPLICIT",
+      "optional": false,
+      "type": "gizmo_state"
+    }
+  ],
+  "id": "ap_gizmo",
+  "kind": "entity",
+  "schema": "ap_gizmo_arm",
+  "source": "schemas/applications/ap_gizmo/ap_gizmo_arm.exp",
+  "subtype_of": [],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm.ap_gizmo",
+  "where_rules": []
+}

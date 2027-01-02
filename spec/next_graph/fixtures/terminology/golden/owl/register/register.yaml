@@ -1,0 +1,23 @@
+---
+schema_type: glossarist
+schema_version: '3'
+id: example-express
+ref: Example EXPRESS Concepts
+urn: urn:example:gcr:example:ed-1:en:tech
+urnAliases:
+- urn:example:gcr:example:ed-1:en:tech:*
+status: current
+owner: ISO/TC 184/SC 4
+tags:
+- dataset:example-express
+languages:
+- eng
+ordering: systematic
+sections:
+- id: other
+  names:
+    eng: Other Schemas
+  children:
+  - id: example_schema
+    names:
+      eng: 'Schema: Example'

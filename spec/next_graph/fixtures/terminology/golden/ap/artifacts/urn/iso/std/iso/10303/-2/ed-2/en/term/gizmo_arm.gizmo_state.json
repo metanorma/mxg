@@ -1,0 +1,30 @@
+{
+  "domain": "section-gizmo_arm",
+  "id": "gizmo_arm.gizmo_state",
+  "kind": "concept",
+  "localizations": [
+    {
+      "definitions": [
+        "Type that represents the gizmo state."
+      ],
+      "language": "eng",
+      "notes": [],
+      "sources": [
+        {
+          "id": "gizmo_arm",
+          "source": "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm",
+          "sourced_from": [
+            "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo_state"
+          ],
+          "type": "authoritative",
+          "version": null
+        }
+      ],
+      "terms": [
+        "gizmo_state"
+      ]
+    }
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:term:gizmo_arm.gizmo_state",
+  "uuid": "48aa67ad-e79a-5abf-b6dd-ae468c7bd240"
+}

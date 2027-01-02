@@ -1,0 +1,9 @@
+SCHEMA annotated_schema;
+
+(*"annotated_schema.__note"
+A schema note
+*)
+ENTITY widget;
+  id : STRING;
+END_ENTITY;
+END_SCHEMA;

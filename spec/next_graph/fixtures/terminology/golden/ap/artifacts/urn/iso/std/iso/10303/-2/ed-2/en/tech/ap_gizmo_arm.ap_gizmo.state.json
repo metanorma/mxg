@@ -1,0 +1,11 @@
+{
+  "attribute_kind": "EXPLICIT",
+  "entity": "ap_gizmo",
+  "id": "state",
+  "kind": "attribute",
+  "optional": false,
+  "schema": "ap_gizmo_arm",
+  "source": "schemas/applications/ap_gizmo/ap_gizmo_arm.exp",
+  "type": "gizmo_state",
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:tech:ap_gizmo_arm.ap_gizmo.state"
+}

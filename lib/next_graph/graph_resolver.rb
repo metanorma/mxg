@@ -12,13 +12,100 @@ module NextGraph
   # that produces it, the input it comes from — and resolves requested
   # outputs to the dependency-ordered GraphDag.
   class GraphResolver
+    DEFAULT_CATALOGUE_PATH = File.join(NextGraph::ROOT, "processors.yml")
+    DEFAULT_KINDS_PATH = File.join(NextGraph::ROOT, "models.yml")
+    MEMO_LIMIT = 32
+    MemoEntry = Struct.new(:resolver, :fingerprints, keyword_init: true)
+
     attr_reader :inputs, :targets, :processes, :processors, :outputs, :model_targets, :kinds
+
+    class << self
+      # A content-addressed in-process memo (#36): returns the resolver of an
+      # unchanged config — parsed documents, processor catalogue, kinds and
+      # the resolved targets/processes/outputs — without re-parsing the
+      # composed YAML. The entry is keyed by the root config paths and
+      # validated against the size+mtime+content digest of every config
+      # file, include, nested descriptor, catalogue and kinds file (and the
+      # sibling processes.yml/output.yml candidates); any change misses and
+      # re-resolves. A resolver is read-only after construction.
+      def for(config_paths, catalogue_path: DEFAULT_CATALOGUE_PATH,
+              kinds_path: DEFAULT_KINDS_PATH)
+        roots = Array(config_paths).map { |path| File.expand_path(path) }
+        key = [roots, File.expand_path(catalogue_path),
+               File.expand_path(kinds_path)]
+        @config_memo ||= {}
+        @memo_hits ||= 0
+        @memo_misses ||= 0
+        entry = @config_memo[key]
+        fresh = !entry.nil? &&
+          entry.fingerprints.all? { |path, fp| file_fingerprint(path) == fp }
+        if fresh
+          @memo_hits += 1
+          return entry.resolver
+        end
+
+        resolver = new(config_paths, catalogue_path: catalogue_path,
+                                     kinds_path: kinds_path)
+        @memo_misses += 1
+        @config_memo[key] = MemoEntry.new(
+          resolver: resolver,
+          fingerprints: dependency_fingerprints(resolver, roots),
+        )
+        trim_memo
+        resolver
+      end
+
+      def memo_stats
+        {
+          "hits" => (@memo_hits ||= 0),
+          "misses" => (@memo_misses ||= 0),
+          "entries" => (@config_memo ||= {}).size,
+        }
+      end
+
+      def clear_memo!
+        @config_memo = {}
+        @memo_hits = 0
+        @memo_misses = 0
+      end
+
+      private
+
+      def dependency_fingerprints(resolver, roots)
+        paths = []
+        paths.concat(resolver.config_document_paths)
+        paths.concat(resolver.nested_descriptor_paths)
+        paths << resolver.catalogue_path
+        paths << resolver.kinds_path
+        roots.each do |root|
+          dir = File.dirname(root)
+          paths << File.join(dir, "processes.yml")
+          paths << File.join(dir, "output.yml")
+        end
+        paths.map { |path| File.expand_path(path.to_s) }.uniq.each_with_object({}) do |path, map|
+          map[path] = file_fingerprint(path)
+        end
+      end
+
+      def file_fingerprint(path)
+        stat = File.stat(path)
+        "#{stat.size}:#{stat.mtime.to_i}.#{stat.mtime.nsec}:#{GraphCanonical.file_sha256(path)}"
+      rescue SystemCallError
+        "missing"
+      end
+
+      def trim_memo
+        while @config_memo.size > MEMO_LIMIT
+          @config_memo.delete(@config_memo.keys.first)
+        end
+      end
+    end
 
     # config_paths — the config file(s) and their includes compose into one
     # graph (a deliverable/output file includes the shared input.yml).
     def initialize(config_paths,
-                   catalogue_path: File.join(NextGraph::ROOT, "processors.yml"),
-                   kinds_path: File.join(NextGraph::ROOT, "models.yml"))
+                   catalogue_path: DEFAULT_CATALOGUE_PATH,
+                   kinds_path: DEFAULT_KINDS_PATH)
       @config = GraphConfigLoader.new(config_paths,
                                       catalogue_path: catalogue_path,
                                       kinds_path: kinds_path)
@@ -35,6 +122,90 @@ module NextGraph
     # config file's own directory)
     def source_root
       @config.source_root
+    end
+
+    # the processor catalogue path (diagnostic origin for catalogue errors)
+    def catalogue_path
+      @config.catalogue_path
+    end
+
+    # the config-schema diagnostics collected while loading the config files
+    def config_diagnostics
+      @config.schema_diagnostics
+    end
+
+    # every composed config document path (roots and includes)
+    def config_document_paths
+      @config.documents.map(&:path)
+    end
+
+    # the nested metanorma:collection@1 descriptor files read while
+    # expanding the data sources (watch targets for preview/change detection)
+    def nested_descriptor_paths
+      @config.nested_descriptor_paths
+    end
+
+    # the kind registry path (models.yml)
+    def kinds_path
+      @config.kinds_path
+    end
+
+    # the strict diagnostic policy declared by the config
+    def strict?
+      @config.strict?
+    end
+
+    # the execution profile name declared by the config (nil when none)
+    def execution_profile
+      @config.execution_profile
+    end
+
+    # the declared diagnostics profile overrides
+    def diagnostics_config
+      @config.diagnostics_config
+    end
+
+    def diagnostics_declared?
+      @config.diagnostics_declared?
+    end
+
+    def views
+      @config.views
+    end
+
+    def layouts
+      @config.layouts
+    end
+
+    def profiles
+      @config.profiles
+    end
+
+    def parameters
+      @config.parameters
+    end
+
+    def transforms
+      @config.transforms
+    end
+
+    def projections
+      @config.projections
+    end
+
+    def variants
+      @config.variants
+    end
+
+    def site
+      @config.site
+    end
+
+    # the configured expansions (component instances: id, component,
+    # members, bind) — the staged build maps collection leaf targets back
+    # to their member ids through them
+    def expansions
+      @config.expansions
     end
 
     # --- lookups ---------------------------------------------------------
@@ -136,7 +307,10 @@ module NextGraph
       @inputs.each do |input|
         target = @targets[input.id]
         unless target
-          target = GraphTarget.new(input.id, input.kind)
+          target = GraphTarget.new(input.id, input.kind,
+                                   attributes: input.attributes,
+                                   aliases: input.aliases,
+                                   origin: input.origin)
           @targets << target
         end
         target.input = input
@@ -146,10 +320,11 @@ module NextGraph
 
         target = @targets[process.output]
         unless target
-          target = GraphTarget.new(process.output)
+          target = GraphTarget.new(process.output, origin: process.origin)
           @targets << target
         end
         target.add_producer(process)
+        process.target_kind = target.kind if target.kind
       end
     end
 

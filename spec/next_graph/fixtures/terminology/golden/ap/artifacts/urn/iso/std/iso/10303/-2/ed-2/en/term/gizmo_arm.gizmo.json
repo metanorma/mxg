@@ -1,0 +1,30 @@
+{
+  "domain": "section-gizmo_arm",
+  "id": "gizmo_arm.gizmo",
+  "kind": "concept",
+  "localizations": [
+    {
+      "definitions": [
+        "{{urn:iso:std:iso:10303:-2:ed-2:en:term:general.application_object,application object}} that represents the gizmo {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+      ],
+      "language": "eng",
+      "notes": [],
+      "sources": [
+        {
+          "id": "gizmo_arm",
+          "source": "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm",
+          "sourced_from": [
+            "urn:iso:std:iso:10303:-2:ed-2:en:tech:gizmo_arm.gizmo"
+          ],
+          "type": "authoritative",
+          "version": null
+        }
+      ],
+      "terms": [
+        "gizmo"
+      ]
+    }
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:term:gizmo_arm.gizmo",
+  "uuid": "9832586e-32f4-55ed-8089-9acf0f4f3417"
+}

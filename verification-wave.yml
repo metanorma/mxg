@@ -1,0 +1,357 @@
+# Verification wave (#63) — the 2026-12-30 gate's deferred spec suites and
+# bundle installs across the mxg stack.
+#
+# Every repository carrying the `feat/mxg-stack` branch (the MXG-STACK.md
+# integration record), the runner itself (metanorma/mxg), the expected
+# branch, its PR, the local worktree path candidates and the targeted spec
+# globs from #63. The wave is data validated by NextGraph::VerificationWave
+# and run by `script/verification_wave.rb`: one spec file per process,
+# `bundle check` (or `bundle install` with --install) then the targeted
+# specs, and a per-repository report (JSON + Markdown). Nothing is fetched,
+# checked out, committed or pushed.
+schema_version: "1"
+updated: "2026-12-30"
+repositories:
+  - repository: metanorma/metanorma
+    branch: feat/mxg-stack
+    pull_request: "#2077"
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-mxg-stack
+    specs:
+      - spec/collection/**/*_spec.rb
+      - spec/compile/**/*_spec.rb
+      - spec/standoc_document/**/*_spec.rb
+      - spec/metanorma/**/*_spec.rb
+
+  - repository: metanorma/metanorma-iso
+    branch: feat/mxg-stack
+    pull_request: "#2152"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-iso-ceradoc
+    specs:
+      - spec/sts/**/*_spec.rb
+      - spec/metanorma/iso/**/*_spec.rb
+
+  - repository: metanorma/metanorma-iho
+    branch: feat/mxg-stack
+    pull_request: "#666"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-iho-mxg-stack
+    specs:
+      - spec/iho_*_spec.rb
+      - spec/metanorma/**/*_spec.rb
+      - spec/isodoc/**/*_spec.rb
+
+  - repository: metanorma/metanorma-taste
+    branch: feat/mxg-stack
+    pull_request: "#460"
+    kind: taste
+    paths:
+      - ~/src/wt/metanorma-taste-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-bipm
+    branch: feat/mxg-stack
+    pull_request: "#807"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-bipm-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-bsh
+    branch: feat/mxg-stack
+    pull_request: "#62"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-bsh-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-evs
+    branch: feat/mxg-stack
+    pull_request: "#102"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-evs-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-iec
+    branch: feat/mxg-stack
+    pull_request: "#698"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-iec-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-ietf
+    branch: feat/mxg-stack
+    pull_request: "#438"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-ietf-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-itu
+    branch: feat/mxg-stack
+    pull_request: "#964"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-itu-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-jis
+    branch: feat/mxg-stack
+    pull_request: "#680"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-jis-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-nist
+    branch: feat/mxg-stack
+    pull_request: "#577"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-nist-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-ogc
+    branch: feat/mxg-stack
+    pull_request: "#1110"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-ogc-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-oiml
+    branch: feat/mxg-stack
+    pull_request: "#136"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-oiml-mxg-stack
+    specs:
+      - spec/metanorma/**/*_spec.rb
+      - spec/sts/**/*_spec.rb
+
+  - repository: metanorma/metanorma-ribose
+    branch: feat/mxg-stack
+    pull_request: "#620"
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-ribose-mxg-stack
+    specs:
+      - spec/metanorma/**/*_spec.rb
+      - spec/isodoc/**/*_spec.rb
+
+  - repository: metanorma/metanorma-pdfa
+    branch: feat/mxg-stack
+    pull_request: ""
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-pdfa-mxg-stack
+    specs:
+      - spec/metanorma/**/*_spec.rb
+
+  - repository: metanorma/metanorma-cli
+    branch: feat/mxg-stack
+    pull_request: "#587"
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-cli-mxg-stack
+    specs:
+      - spec/metanorma_spec.rb
+      - spec/integration/**/*_spec.rb
+      - spec/acceptance/collection_spec.rb
+
+  - repository: metanorma/metanorma-plateau
+    branch: feat/mxg-stack
+    pull_request: ""
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-plateau-mxg-stack
+    specs:
+      - spec/metanorma/**/*_spec.rb
+      - spec/isodoc/**/*_spec.rb
+
+  - repository: metanorma/html2doc
+    branch: feat/mxg-stack
+    pull_request: #136
+    kind: core
+    paths:
+      - ~/src/wt/html2doc-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-bsi
+    branch: feat/mxg-stack
+    pull_request: #695
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-bsi-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-cc
+    branch: feat/mxg-stack
+    pull_request: #641
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-cc-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-cie
+    branch: feat/mxg-stack
+    pull_request: #34
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-cie-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-en
+    branch: feat/mxg-stack
+    pull_request: #26
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-en-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-gb
+    branch: feat/mxg-stack
+    pull_request: #430
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-gb-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-iala
+    branch: feat/mxg-stack
+    pull_request: #3
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-iala-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-ieee
+    branch: feat/mxg-stack
+    pull_request: #927
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-ieee-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-jcgm
+    branch: feat/mxg-stack
+    pull_request: ""
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-jcgm-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-m3aawg
+    branch: feat/mxg-stack
+    pull_request: #317
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-m3aawg-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-un
+    branch: feat/mxg-stack
+    pull_request: #368
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-un-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-plantuml
+    branch: feat/mxg-stack
+    pull_request: #83
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-plantuml-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-datastruct
+    branch: feat/mxg-stack
+    pull_request: #103
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-datastruct-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-lutaml
+    branch: feat/mxg-stack
+    pull_request: #518
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-lutaml-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-glossarist
+    branch: feat/mxg-stack
+    pull_request: #133
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-glossarist-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-openapi
+    branch: feat/mxg-stack
+    pull_request: #43
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-openapi-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-etassia
+    branch: feat/mxg-stack
+    pull_request: #24
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-etassia-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/mxg
+    branch: feat/mxg-stack
+    pull_request: ""
+    kind: runner
+    paths:
+      - ~/src/mn/next-graph
+    specs:
+      - spec/**/*_spec.rb
+
+# Known post-migration flags the gate closes (#63): recorded so the report
+# can name them; each is fixed in the owning repository's branch.
+flags:
+  - "BIPM StructuredIdentifier#annexid (relaton/relaton#971, pubid/pubid#960)"
+  - "OIML flavor logo (metanorma-oiml, #58)"
+  - "EVS/IEC/IETF/ITU/OGC/OIML follow-ups"
+  - "BSH English tag"
+  - "IHO docx namespace"

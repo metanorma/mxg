@@ -1,0 +1,11 @@
+{
+  "schema_version": "9",
+  "id": "iho-s4",
+  "strict": "yes",
+  "bogus": 1,
+  "data_sources": [
+    {
+      "id": "document"
+    }
+  ]
+}

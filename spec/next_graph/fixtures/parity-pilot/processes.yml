@@ -1,0 +1,36 @@
+schema_version: "1"
+id: parity-pilot-processes
+models:
+  - {id: parsed-document, kind: ceradoc:document@1}
+  - {id: compiled-html, kind: metanorma:html-set@1}
+  - {id: collection-graph, kind: metanorma:collection-graph@1}
+  - {id: site-spa, kind: metanorma:site-spa@1}
+  - {id: site-static, kind: metanorma:site-static@1}
+processes:
+  - id: parse-document
+    processor: ceradoc
+    method: parse
+    input: {source: doc}
+    output: parsed-document
+  - id: compile-documents
+    processor: metanorma
+    method: compile-documents
+    input: {documents: parsed-document}
+    output: compiled-html
+  - id: build-collection-graph
+    processor: metanorma
+    method: collection-graph
+    input: {documents: parsed-document, configuration: views}
+    output: collection-graph
+  - id: render-site
+    processor: metanorma
+    method: collection-site
+    args: {output: site_spa}
+    input: {graph: collection-graph, configuration: views, html: compiled-html}
+    output: site-spa
+  - id: render-site-static
+    processor: metanorma
+    method: collection-site
+    args: {output: site_static}
+    input: {graph: collection-graph, configuration: views, html: compiled-html}
+    output: site-static

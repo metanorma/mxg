@@ -30,6 +30,7 @@ module NextGraph
           collection << AsyncapiProcessor
           collection << CeradocProcessor
           collection << DatastructProcessor
+          collection << DeliveryProcessor
           collection << EtassiaProcessor
           collection << ExpressirProcessor
           collection << FilesProcessor
@@ -39,6 +40,7 @@ module NextGraph
           collection << MetanormaProcessor
           collection << OpenapiProcessor
           collection << PlantumlProcessor
+          collection << TerminologyProcessor
         end
       end
 

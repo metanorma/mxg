@@ -1,0 +1,30 @@
+{
+  "domain": "section-widget_schema",
+  "id": "widget_schema.widget",
+  "kind": "concept",
+  "localizations": [
+    {
+      "definitions": [
+        "{{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity_data_type,entity data type}} that represents the widget {{urn:iso:std:iso:10303:-2:ed-2:en:term:express-language.entity,entity}}"
+      ],
+      "language": "eng",
+      "notes": [],
+      "sources": [
+        {
+          "id": "widget_schema",
+          "source": "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema",
+          "sourced_from": [
+            "urn:iso:std:iso:10303:-2:ed-2:en:tech:widget_schema.widget"
+          ],
+          "type": "authoritative",
+          "version": null
+        }
+      ],
+      "terms": [
+        "widget"
+      ]
+    }
+  ],
+  "urn": "urn:iso:std:iso:10303:-2:ed-2:en:term:widget_schema.widget",
+  "uuid": "0bde61a2-8b5d-5646-a68a-bcf721700c2c"
+}

@@ -1,0 +1,82 @@
+---
+data:
+  identifier: example_schema.item_select
+  localized_concepts:
+    eng: 23e36c39-443a-5181-a211-884dd116ae77
+    fra: eafaa278-6812-5037-a17c-7d5515a1c50d
+    deu: d69e11b4-338b-5e1e-8392-b332b8a68aad
+  domains:
+  - concept_id: section-example_schema
+    source: urn:example:t5:tech:example_schema
+    ref_type: section
+id: 59383da7-d2bc-50ac-a165-1899034a5962
+schema_version: v3
+---
+data:
+  definition:
+  - content: Type that represents the item select.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.item_select
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: item_select
+  domain: 'resource: example_schema'
+  language_code: eng
+  annotations: []
+id: 23e36c39-443a-5181-a211-884dd116ae77
+---
+data:
+  definition:
+  - content: Type that represents the item select.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.item_select
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: item_select
+  domain: 'resource: example_schema'
+  language_code: fra
+  annotations: []
+id: eafaa278-6812-5037-a17c-7d5515a1c50d
+---
+data:
+  definition:
+  - content: Type that represents the item select.
+  examples: []
+  notes: []
+  sources:
+  - id: example_schema
+    origin:
+      ref:
+        source: urn:example:t5:tech:example_schema
+    type: authoritative
+    sourced_from:
+    - ref:
+        source: urn:example:t5:tech:example_schema.item_select
+  terms:
+  - type: expression
+    normative_status: preferred
+    designation: item_select
+  domain: 'resource: example_schema'
+  language_code: deu
+  annotations: []
+id: d69e11b4-338b-5e1e-8392-b332b8a68aad

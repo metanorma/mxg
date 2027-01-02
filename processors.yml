@@ -34,7 +34,9 @@
   #
   # `kind` is a kind reference from models.yml (ceradoc:document@1, …);
   # a list of kinds means the port accepts any of them. Arg types:
-  # string | boolean | integer | path | enum (with `values`).
+  # string | boolean | integer | path | enum (with `values`) | object
+  # (with `properties:` — each a declared Argument, `collection: true`
+  # allowed; validated recursively).
   #
   # The CWL shape: the method (processor + method) is the typed process that
   # declares its inputs, output and options; the step runs it, wiring
@@ -115,7 +117,16 @@
       compile-documents:
         description: >
           Compile every document in a metanorma:document-set@1 — or a single
-          ceradoc document model — to Metanorma HTML (and XML).
+          ceradoc document model — to Metanorma HTML (and, when requested,
+          semantic XML). HTML is the default: semantic XML is lazy and
+          opt-in, emitted only when requested by --ext, the step's
+          `extensions` arg, or the document's declared extensions. A source
+          with include:: directives whose include tree stays inside the
+          document directory compiles as the original file (Asciidoctor
+          resolves the in-tree includes); an include leaving the directory
+          compiles from the ceradoc-resolved serialization only after a
+          fidelity gate (parse → serialize → parse gives the same model)
+          passes.
         input:
           documents:
             kind: [metanorma:document-set@1, ceradoc:document@1]
@@ -132,28 +143,60 @@
           base_dir:
             type: path
             description: base directory for relative includes (default the document directory)
+          extensions:
+            type: string
+            description: >
+              Output extensions for this step, comma-separated (e.g.
+              "html,xml" or "xml"). Defaults to the document's declared
+              extensions, else HTML only; semantic XML is opt-in. The --ext
+              build flag overrides this. Collection site/PDF, collection
+              graph, lineage and parity consume presentation XML or parsed
+              models, not the semantic XML file.
 
       collection-graph:
         description: >
           Build the collection graph (Metanorma::Document::Collection::Graph)
           of a descriptor tree from the collection's Relaton record, its
           parts' Relaton records and each part's parsed document set — the
-          spine publication → edition → part → section → clause, each leaf
-          document a section node whose payload reference is the leaf's
+          spine publication → edition → part → section → clause when parts
+          are declared; a flat graph of document nodes when no parts are
+          declared. Each leaf document's payload reference is the leaf's
           target id.
         input:
           bibdata:
             kind: relaton:bibdata@1
-            description: the collection's own Relaton record
+            optional: true
+            description: the collection's own Relaton record (optional for a flat collection)
           parts:
             kind: [relaton:bibdata@1]
-            description: the parts' Relaton records, in descriptor order
+            optional: true
+            description: the parts' Relaton records, in descriptor order (optional; no parts builds a flat graph)
           documents:
             kind: [metanorma:document-set@1, ceradoc:document@1]
             description: the parts' parsed document sets (or documents), in member order
           configuration:
             kind: [file:yaml]
             description: the rendering configuration (declares the collection and edition scope)
+          schema_sets:
+            kind: [metanorma:html-set@1, express:plain-schema-set@1]
+            optional: true
+            description: >
+              the schema sets consumed as collection graph nodes and
+              attachments (#91): the compiled schema documents
+              (metanorma:html-set@1) and the exported plain schema sets
+              (express:plain-schema-set@1)
+          schema_html:
+            kind: [metanorma:html-set@1]
+            optional: true
+            description: the compiled schema document sets (an alternative port to schema_sets)
+          schema_documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1]
+            optional: true
+            description: the schema document sets (an alternative port to schema_sets)
+          plain_schemas:
+            kind: [express:plain-schema-set@1]
+            optional: true
+            description: the exported plain schema sets (an alternative port to schema_sets)
         output:
           graph:
             kind: metanorma:collection-graph@1
@@ -176,6 +219,26 @@
           html:
             kind: [metanorma:html-set@1]
             description: the compiled HTML sets of the leaf documents (site payloads)
+          schema_sets:
+            kind: [metanorma:html-set@1, express:plain-schema-set@1]
+            optional: true
+            description: >
+              the schema sets consumed as collection graph nodes and
+              attachments (#91): the compiled schema documents
+              (metanorma:html-set@1) and the exported plain schema sets
+              (express:plain-schema-set@1)
+          schema_html:
+            kind: [metanorma:html-set@1]
+            optional: true
+            description: the compiled schema document sets (an alternative port to schema_sets)
+          schema_documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1]
+            optional: true
+            description: the schema document sets (an alternative port to schema_sets)
+          plain_schemas:
+            kind: [express:plain-schema-set@1]
+            optional: true
+            description: the exported plain schema sets (an alternative port to schema_sets)
         output:
           site:
             kind: [metanorma:site-spa@1, metanorma:site-static@1]
@@ -184,15 +247,57 @@
           output:
             type: string
             description: the site output the configuration declares (site_spa, site_static)
+          payload:
+            type: enum
+            values: [document, sections]
+            description: >
+              the payload grain: document (the default) carries each leaf's
+              whole document root model (bibdata, preface, sections,
+              bibliography) — the site model takes each selected entry's
+              page content as the fragment of that node inside the model
+              tree; sections carries the document's sections only (the
+              legacy S-4 loose-leaf slice)
+          nav:
+            type: object
+            description: >
+              the navigation tree — groups rendered in priority order,
+              documents in priority order inside each group (the artifact
+              specification is an argument of the method, not a property of
+              the sources)
+            properties:
+              groups:
+                type: object
+                collection: true
+                description: navigation groups in priority order
+                properties:
+                  name:
+                    type: string
+                    description: the group's display name
+                  priority:
+                    type: integer
+                    description: render order (lower renders first)
+                  documents:
+                    type: string
+                    collection: true
+                    description: document target ids in priority order inside the group
+                  where:
+                    type: object
+                    description: header-attribute predicates selecting the rest of the group's documents
+                  order:
+                    type: object
+                    description: "{by: <attribute>} for the where-selected documents"
 
       collection-pdf:
         description: >
-          Render the collection's publication PDF (the complete edition)
-          through the Metanorma document-collection pipeline: the view and
-          layout decide the route's leaf documents; the envelope composes
-          their presentation XML under the collection's Relaton record — one
-          clause per part, one per leaf — and renders it through the
-          flavor's XSL-FO stylesheet.
+          Render the collection's PDF deliverable through the Metanorma
+          document-collection pipeline: the view and layout decide the
+          routes and the leaf documents each route carries. A per-entry
+          layout renders one PDF per document (the document's own PDF); a
+          single-publication or grouped layout composes the leaf documents
+          through the Metanorma document model — the collection's Relaton
+          record as the bibdata, one clause per part/leaf carrying the
+          leaf's sections, unique ids, a table of contents — and renders it
+          through the flavor's XSL-FO stylesheet.
         input:
           graph:
             kind: metanorma:collection-graph@1
@@ -205,11 +310,12 @@
             description: the compiled HTML sets of the leaf documents (presentation XML)
           bibdata:
             kind: relaton:bibdata@1
-            description: the collection's Relaton record (the edition bibdata)
+            optional: true
+            description: the collection's Relaton record (the edition bibdata; needed by the whole-publication envelope)
         output:
           pdf:
             kind: file:metanorma+pdf
-            description: the publication PDF
+            description: the publication PDF, or the per-document PDF set
         args:
           output:
             type: string
@@ -348,6 +454,12 @@
           collection:
             kind: express:collection@1
             description: the Expressir repository collection
+        args:
+          cache_dir:
+            type: path
+            description: >
+              content-addressed schema cache directory (default:
+              $SUMA_SCHEMA_CACHE_DIR; unset disables caching)
       schema:
         description: >
           Select one schema by id from the Expressir collection.
@@ -389,8 +501,10 @@
             description: the Metanorma clauses for the collection's schemas
       export:
         description: >
-          Export every schema in an Expressir collection as a plain EXPRESS
-          schema file under a plain_schemas set.
+          Export every schema in an Expressir collection as an EXPRESS
+          schema file under a plain_schemas set laid out by the schema
+          profile's category directories (plain by default, annotated with
+          --annotations; optional ZIP archive; parallel export workers).
         input:
           collection:
             kind: express:collection@1
@@ -402,22 +516,304 @@
         args:
           source_root:
             type: path
-            description: schema source root used to preserve the exported relative layout
+            description: schema source root used to resolve schema source paths
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile driving classification and the export directory layout
+          annotations:
+            type: boolean
+            default: false
+            description: include annotations (remarks/comments) in the exported schemas
+          zip:
+            type: boolean
+            default: false
+            description: create a ZIP archive of the exported schema set
+          jobs:
+            type: integer
+            description: bounded per-schema export worker pool size (default 1)
+          cache_dir:
+            type: path
+            description: >
+              content-addressed schema cache directory (default:
+              $SUMA_SCHEMA_CACHE_DIR; unset disables caching)
       schema-documents:
         description: >
-          Render one Metanorma AsciiDoc schema document per Expressir schema
-          through a real Liquid template.
+          Render one Metanorma AsciiDoc schema document per Expressir schema.
+          A bound template input renders through that Liquid template; with
+          no template bound, the built-in schema template renders the
+          document (plain: HTML + XML; document: XML-only). Each document
+          carries its anchor block (schema-qualified and bare
+          entity.attribute ids) and schema_<schema>.yaml manifest config.
         input:
           collection:
             kind: express:collection@1
             description: the Expressir collection
           template:
             kind: file:liquid+adoc
-            description: the Liquid schema-document template
+            optional: true
+            description: the Liquid schema-document template (optional; the built-in template is used when omitted)
         output:
           documents:
             kind: metanorma:document-set@1
             description: the generated schema document set
+        args:
+          template_type:
+            type: enum
+            values: [plain, document]
+            default: plain
+            description: "built-in schema template when no template input is bound (plain is HTML+XML for top-level schemas; document is XML-only for schemas-only entries)"
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile driving classification and display names
+      owl:
+        description: >
+          Project the Expressir collection into OWL/Turtle: one ontology per
+          schema under its category directory, or the combined corpus
+          ontology plus the schema ontologies it imports with corpus.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          ontology:
+            kind: express:owl-ontology@1
+            description: the OWL/Turtle projection of the collection
+        args:
+          urn:
+            type: string
+            description: corpus URN base before the :tech component
+          corpus:
+            type: boolean
+            default: false
+            description: also emit the corpus ontology importing every schema ontology
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile for export category directories
+      jsonschema:
+        description: >
+          Project the Expressir collection into JSON Schema 2020-12: one
+          document per schema under its category directory, or the combined
+          corpus document with corpus.
+        input:
+          collection:
+            kind: express:collection@1
+            description: the Expressir collection
+        output:
+          schemas:
+            kind: express:jsonschema-set@1
+            description: the JSON Schema 2020-12 projection of the collection
+        args:
+          urn:
+            type: string
+            description: corpus URN base before the :tech component (default urn:suma)
+          corpus:
+            type: boolean
+            default: false
+            description: emit the combined corpus document instead of per-schema documents
+          profile:
+            type: enum
+            values: [iso10303, generic, ifc]
+            default: iso10303
+            description: schema profile for export category directories
+      validate-closure:
+        description: >
+          Referential closure over the EXPRESS corpus (#93): parse the
+          schema manifest into a corpus graph and check every
+          EXPRESS-internal reference resolves; optionally merge the
+          documentation-layer link failures when a documents model is bound.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc]
+            optional: true
+            description: the documents whose EXPRESS links merge into the closure report
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the closure validation report
+        args:
+          out:
+            type: path
+            description: path of the closure report JSON (default <step_dir>/closure_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-links:
+        description: >
+          Documentation EXPRESS link validation (#94): every `<<express:...>>`
+          xref in the documents and schema remarks resolves against the
+          interface-scoped schema index.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc]
+            description: the documents directory (or single document)
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the documentation link validation report
+        args:
+          out:
+            type: path
+            description: path of the link report JSON (default <step_dir>/link_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-anchors:
+        description: >
+          Rendered schema-doc anchor gate (#94): every schema
+          cross-reference has an anchor in its rendered HTML and every
+          in-page `href="#..."` hits an id.
+        input:
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc]
+            description: the compiled schema_docs tree
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the anchor validation report
+        args:
+          out:
+            type: path
+            description: path of the anchor report JSON (default <step_dir>/anchor_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-svgmap:
+        description: >
+          Source-layer svgmap gate (#95): every `__expressg` `[.svgmap]`
+          block's image exists, and its ordinal markers correspond to the
+          SVG's anchor-wrapped shapes; the committed baseline floors
+          standing violations (only new violations fail).
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the svgmap validation report
+        args:
+          baseline:
+            type: path
+            description: baseline YAML path (default svgmap-baseline.yml beside the manifest)
+          write_baseline:
+            type: boolean
+            default: false
+            description: write the scanned violations as the new baseline instead of checking
+          out:
+            type: path
+            description: path of the svgmap report JSON (default <step_dir>/svgmap_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-mappings:
+        description: >
+          Module mapping drift gate (#95): validate every module
+          mapping.yaml's links and reference paths against the parsed module
+          corpus; the committed baseline floors standing drift (only new
+          drift fails).
+        input:
+          documents:
+            kind: [metanorma:document-set@1, metanorma:html-set@1, file:metanorma+adoc, metanorma:site-static@1, metanorma:site-spa@1]
+            description: the documents directory holding the module mapping.yaml files
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the mapping drift validation report
+        args:
+          baseline:
+            type: path
+            description: baseline YAML path (default mapping-drift-baseline.yml under the documents path)
+          write_baseline:
+            type: boolean
+            default: false
+            description: write the scanned drift as the new baseline instead of checking
+          stepmod:
+            type: path
+            description: STEPmod root for closure schema resolution (default the documents path)
+          out:
+            type: path
+            description: path of the mapping drift report JSON (default <step_dir>/mapping_drift_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      validate-load:
+        description: >
+          `expressir validate load` parity (#96): every schema in the
+          manifest(s) parses and declares a version string.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest (bind a list to validate several)
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the load validation report
+        args:
+          out:
+            type: path
+            description: path of the load report JSON (default <step_dir>/load_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+      coverage:
+        description: >
+          Documentation coverage gate (#96): `expressir coverage` over the
+          schema manifest with the gate's exclusions and ignore-file
+          patterns, the threshold and the PR comment.
+        input:
+          manifest:
+            kind: express:schema-manifest@1
+            description: the EXPRESS schema manifest
+        output:
+          report:
+            kind: express:validation-report@1
+            description: the documentation coverage report
+        args:
+          exclude:
+            type: string
+            default: "TYPE:SELECT,TYPE:ENUMERATION,SUBTYPE_CONSTRAINT,VARIABLE,FUNCTION:INNER"
+            description: comma-separated EXPRESS entity types excluded from coverage
+          ignore_files:
+            type: path
+            description: YAML array of file patterns ignored from the overall coverage score
+          threshold:
+            type: integer
+            default: 100
+            description: required coverage percentage
+          max_files:
+            type: integer
+            default: 20
+            description: maximum number of files shown in the coverage comment
+          comment_style:
+            type: enum
+            values: [detailed, summary, minimal]
+            default: detailed
+            description: coverage comment style
+          fail_on_low_coverage:
+            type: boolean
+            default: true
+            description: fail the step when coverage is below the threshold
+          out:
+            type: path
+            description: path of the coverage report JSON (default <step_dir>/coverage_report.json)
+          comment:
+            type: path
+            description: write the coverage PR comment markdown to this path
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
   - name: lutaml
     description: >
       The LutaML plugin family (metanorma-plugin-lutaml): source file →
@@ -444,7 +840,7 @@
       ea-uml:
         description: Enterprise Architect UML model (XMI, QEA, LUR) → UML model.
         input:
-          source: {kind: [file:xmi, file:qea], description: the EA UML source file}
+          source: {kind: [file:xmi, file:qea, file:lur], description: the EA UML source file}
         output:
           model: {kind: uml:model@2, description: the UML model}
       gml-dictionary:
@@ -478,7 +874,7 @@
             kind: [file:lml, file:yaml, file:json, file:xml]
             description: the data instance file
         output:
-          text: {kind: file:metanorma+adoc, description: the rendered adoc/md fragment}
+          text: {kind: [file:metanorma+adoc, file:md], description: the rendered adoc/md fragment}
         args:
           template:
             type: path
@@ -488,6 +884,13 @@
             values: [adoc, md]
             default: adoc
             description: output text format
+          context:
+            type: string
+            default: lutaml_data
+            description: the Liquid context name the loaded data is exposed under
+          location:
+            type: path
+            description: the base directory for XSD imports and includes (defaults to the definitions file's directory)
 
   - name: datastruct
     description: Render structured data (JSON / YAML / CSV) through a Liquid template.
@@ -547,12 +950,256 @@
           the concept set.
         input:
           concepts:
-            kind: glossarist:managed-concept@3
+            kind: [glossarist:managed-concept@3, glossarist:concept-dataset@3]
             description: the Glossarist managed concepts
         output:
           concept-set:
             kind: glossarist:concept-set@1
             description: the Glossarist concept set
+
+  - name: terminology
+    description: >
+      The ISO 10303-2 terminology pipeline — schema manifest generation,
+      Glossarist v3 concept extraction, register generation, translation
+      overlay, URN artifact resolution, GCR archive packaging and the
+      dataset / term-reference gates (#78, #79).
+    methods:
+      generate-schemas:
+        description: >
+          Generate an EXPRESS schema manifest from a Metanorma site
+          manifest: collection manifests, their sibling schemas.yaml
+          files, paths relative to the output manifest, optional path
+          exclusions (e.g. '*_lf.exp').
+        input:
+          site_manifest:
+            kind: file:yaml
+            description: the Metanorma site manifest
+        output:
+          schema_manifest:
+            kind: express:schema-manifest@1
+            description: the generated EXPRESS schema manifest
+        args:
+          exclude_paths:
+            type: string
+            description: exclude schema paths matching this pattern ('*' wildcard)
+          out:
+            type: path
+            description: output schema manifest path (default <step_dir>/schemas.yaml)
+      extract-terms:
+        description: >
+          Extract every EXPRESS declaration into Glossarist v3 concept
+          documents (definitions with URN xrefs, notes from remarks,
+          domain/section classification, provenance, UUIDv5, edition and
+          linked language localizations).
+        input:
+          manifest:
+            kind: [express:schema-manifest@1, file:yaml]
+            description: the EXPRESS schema manifest
+        output:
+          concepts:
+            kind: glossarist:concept-dataset@3
+            description: the Glossarist v3 concept dataset directory
+        args:
+          urn:
+            type: string
+            description: dataset URN base (e.g. urn:iso:std:iso:10303:-2:ed-1:en)
+          language_code:
+            type: string
+            default: eng
+            description: primary language code
+          language_codes:
+            type: string
+            collection: true
+            description: additional linked localization languages
+          profile:
+            type: string
+            default: iso10303
+            description: schema profile (iso10303 | generic | ifc)
+          edition:
+            type: integer
+            description: owning edition recorded on each concept
+          out:
+            type: path
+            description: output concepts directory (default <step_dir>/concepts)
+      generate-register:
+        description: >
+          Generate the hierarchical register.yaml (Glossarist
+          DatasetRegister) from the schema manifest, in the profile's
+          category order (resources before modules).
+        input:
+          manifest:
+            kind: [express:schema-manifest@1, file:yaml]
+            description: the EXPRESS schema manifest
+        output:
+          register:
+            kind: glossarist:dataset-register@3
+            description: the generated dataset register
+        args:
+          urn:
+            type: string
+            description: URN prefix for the dataset (wildcard allowed)
+          id:
+            type: string
+            description: dataset identifier
+          ref:
+            type: string
+            description: human-readable reference label
+          language_code:
+            type: string
+            default: eng
+            description: language for section names
+          owner:
+            type: string
+            description: owner of the dataset
+          profile:
+            type: string
+            default: iso10303
+            description: schema profile (iso10303 | generic | ifc)
+          year:
+            type: integer
+            description: edition year for the register
+          supersedes:
+            type: string
+            description: URN/ref of the superseded edition
+          edition:
+            type: integer
+            description: edition number (tagged as edition:N)
+          out:
+            type: path
+            description: output directory for register.yaml (default <step_dir>)
+      ingest-translations:
+        description: >
+          Overlay translated localized-concept entries onto a concept
+          dataset keyed by concept_id or localized UUID: entry fields win,
+          omitted fields keep the source-language content, a new language
+          gets the UUIDv5 localization id.
+        input:
+          concepts:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3]
+            description: the concept dataset directory
+          translations:
+            kind: file:yaml
+            description: the translations YAML file
+        output:
+          concepts:
+            kind: glossarist:concept-dataset@3
+            description: the updated concept dataset directory
+        args:
+          out:
+            type: path
+            description: write updated concepts here (default update in place)
+      resolve:
+        description: >
+          Resolve tech: schema/element URNs, term: concept URNs and the
+          dataset URN to canonical JSON plus static HTML artifacts at
+          URN-derived paths.
+        input:
+          manifest:
+            kind: [express:schema-manifest@1, file:yaml]
+            description: the EXPRESS schema manifest
+          concepts:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3]
+            optional: true
+            description: the concept dataset directory
+          register:
+            kind: [glossarist:dataset-register@3, file:yaml]
+            optional: true
+            description: the dataset register.yaml
+        output:
+          artifacts:
+            kind: glossarist:urn-artifact-set@1
+            description: the resolved URN artifact tree
+        args:
+          urn:
+            type: string
+            description: corpus URN base (defaults to the register URN)
+          out:
+            type: path
+            description: artifact output directory (default <step_dir>)
+      package-gcr:
+        description: >
+          Package the concept dataset into a GCR archive (metadata.yaml,
+          register.yaml, concepts/ in the browser's canonical flat
+          format), byte-reproducible for a pinned created_at.
+        input:
+          concepts:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3]
+            description: the concept dataset directory
+          register:
+            kind: [glossarist:dataset-register@3, file:yaml]
+            description: the dataset register.yaml
+        output:
+          archive:
+            kind: glossarist:gcr-archive@1
+            description: the GCR archive files
+        args:
+          shortname:
+            type: string
+            description: dataset id
+          version:
+            type: string
+            description: semver of this dataset release
+          title:
+            type: string
+            description: human-readable dataset title
+          description:
+            type: string
+            description: dataset description
+          created_at:
+            type: string
+            description: package timestamp (ISO 8601); pin for reproducible archives
+          out:
+            type: path
+            description: output directory for the .gcr archives (default <step_dir>)
+      dataset-gate:
+        description: >
+          The derived dataset is never committed: fail when any dataset
+          path is tracked by git (staged or committed).
+        input:
+          dataset:
+            kind: [glossarist:concept-dataset@3, glossarist:managed-concept@3, file:yaml]
+            optional: true
+            description: the dataset directory (or pass args paths)
+        output:
+          report:
+            kind: glossarist:terminology-gate@1
+            description: the dataset gate report
+        args:
+          paths:
+            type: path
+            collection: true
+            description: dataset paths to check (default the dataset model's root)
+          repo_root:
+            type: path
+            description: repository root (default the workspace sample)
+          out:
+            type: path
+            description: path of the gate report JSON (default <step_dir>/gate_report.json)
+      term-reference-gate:
+        description: >
+          STANDOC_27 term-reference integrity over the compile log:
+          unresolved term references counted from the log, baseline 1,
+          gate > 100 fails.
+        input:
+          log:
+            kind: [file:text]
+            description: the metanorma compile log
+        output:
+          report:
+            kind: glossarist:terminology-gate@1
+            description: the term-reference gate report
+        args:
+          baseline:
+            type: integer
+            default: 1
+            description: baseline unresolved term references (informational)
+          max:
+            type: integer
+            default: 100
+            description: fail when unresolved term references exceed this gate
+          out:
+            type: path
+            description: path of the gate report JSON (default <step_dir>/gate_report.json)
 
   - name: plantuml
     description: PlantUML diagram source → rendered diagram.
@@ -569,6 +1216,12 @@
           figure:
             kind: metanorma:figure@1
             description: the rendered diagram figure
+        args:
+          format:
+            type: enum
+            values: [svg, png, pdf, txt, eps]
+            default: svg
+            description: rendered image format (Etassia fallback renders SVG only)
   - name: etassia
     description: Diagram renderer — diagram source (mermaid, plantuml) → SVG.
     methods:
@@ -604,6 +1257,45 @@
             kind: file:metanorma+adoc
             description: the rendered AsciiDoc source text (the Annex 1 body)
 
+  - name: delivery
+    description: >
+      Delivery verification — the built site held against the delivery
+      contract (links, fragments, svgmap hotspots, diagnostics census, site
+      inventory, page-shape census, per-page inventory) and its
+      expectations manifest.
+    methods:
+      verify:
+        description: >
+          Verify a built delivery site: every cross-file href resolves,
+          every fragment resolves to an anchor, the expectations manifest
+          thresholds hold, and the optional page-inventory baseline did not
+          drift. Writes the verify report JSON and typed diagnostics.
+        input:
+          site:
+            kind: [metanorma:site-spa@1, metanorma:site-static@1, metanorma:html-set@1]
+            description: the built delivery site directory
+        output:
+          report:
+            kind: metanorma:delivery-verify@1
+            description: the delivery verification report
+        args:
+          expectations:
+            type: path
+            description: YAML expectations manifest (thresholds)
+          check_fragments:
+            type: boolean
+            default: true
+            description: check cross-file fragments (false checks file existence only)
+          inventory_baseline:
+            type: path
+            description: YAML per-page inventory baseline (page => imgs/links)
+          out:
+            type: path
+            description: path of the verify report JSON (default <step_dir>/verify_report.json)
+          sarif:
+            type: path
+            description: write the typed diagnostics as a SARIF report to this path
+
   - name: files
     description: >
       The files engine — write the input file model at the destination as
@@ -614,11 +1306,11 @@
           Write the input file model's file at the destination as it is.
         input:
           model:
-            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1]
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
             description: "the file or directory model to write"
         output:
           artifact:
-            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1]
+            kind: [file:adoc, file:md, file:yaml, file:json, file:lml, file:xml, file:html, file:csv, file:xsd, file:exp, file:xmi, file:qea, file:gml, file:svg, file:png, file:text, file:metanorma+adoc, file:metanorma+xml, file:metanorma+html, file:metanorma+pdf, file:liquid+adoc, file:liquid+html, file:liquid+md, file:liquid+json, file:liquid+yaml, metanorma:site-spa@1, metanorma:site-static@1, express:plain-schema-set@1, metanorma:document-set@1, metanorma:html-set@1, glossarist:concept-dataset@3, glossarist:dataset-register@3, glossarist:gcr-archive@1, glossarist:urn-artifact-set@1, glossarist:terminology-gate@1]
             description: the written file or directory model at the destination
         args:
           destination:

@@ -9,8 +9,8 @@ module NextGraph
   class GraphOutput < GraphObject
     attr_reader :processor, :method, :input, :args
 
-    def initialize(id:, processor:, method:, input: nil, args: nil)
-      super(id: id)
+    def initialize(id:, processor:, method:, input: nil, args: nil, origin: nil)
+      super(id: id, origin: origin)
       @processor = processor
       @method = method
       @input = input || GraphRecord.new
@@ -21,6 +21,12 @@ module NextGraph
     def input_refs(port)
       val = @input[port]
       val.is_a?(Array) ? val : [val]
+    end
+
+    # the kind of the model an output artifact writes (the method's output
+    # kind; files.write actually writes its input model's kind)
+    def output_kind
+      method.output_kind
     end
 
     def required_targets

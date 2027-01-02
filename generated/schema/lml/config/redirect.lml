@@ -1,0 +1,25 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Redirect
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Redirect {
+  definition "A static redirect of the site block: from → to with status."
+
+  attribute from {
+    type String
+    cardinality 1
+  }
+
+  attribute to {
+    type String
+    cardinality 1
+  }
+
+  attribute status, Integer
+
+  mapping key_value {
+    map "from" from
+    map "to" to
+    map "status" status
+  }
+}

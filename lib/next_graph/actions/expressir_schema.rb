@@ -16,7 +16,7 @@ module NextGraph
         raise GraphActionError, "expressir.schema: schema #{schema_id.inspect} not found in collection"
       end
 
-      GraphModel.new(id: result_id, kind: process.method.output_kind,
+      GraphModel.new(id: result_id, kind: result_kind,
                      content: schema, provenance: provenance)
     end
   end

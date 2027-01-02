@@ -1,0 +1,10 @@
+---
+directives:
+  - documents-inline
+manifest:
+  level: collection
+  title: Site
+  documents:
+    - file: docs/part41/collection.yml
+  docref:
+    - file: docs/legacy/collection.yml

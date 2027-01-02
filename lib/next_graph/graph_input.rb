@@ -7,15 +7,15 @@ module NextGraph
   # location resolves against (the declaring file's source_root, or its
   # directory).
   class GraphInput < GraphObject
-    attr_reader :file, :root, :aliases, :base_dir, :config_dir
+    attr_reader :file, :root, :base_dir, :config_dir
 
-    def initialize(id:, kind:, file: nil, root: nil, base_dir: nil, config_dir: nil, attributes: nil, aliases: nil, attach_to: nil)
-      super(id: id, kind: kind, attributes: attributes, attach_to: attach_to)
+    def initialize(id:, kind:, file: nil, root: nil, base_dir: nil, config_dir: nil, attributes: nil, aliases: nil, attach_to: nil, origin: nil)
+      super(id: id, kind: kind, attributes: attributes, attach_to: attach_to,
+            aliases: aliases, origin: origin)
       @file = file
       @root = root
       @base_dir = base_dir
       @config_dir = config_dir
-      @aliases = aliases || []
     end
 
     def located?

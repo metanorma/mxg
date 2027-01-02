@@ -1,0 +1,34 @@
+// Generated from the lutaml-model declaration NextGraph::Projection::Emit
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Projection::Emit {
+  definition "The emit stage: artifact kind + layout + destination (+ optional profile and path template); one emit per artifact kind emitted from the same entries."
+
+  attribute kind, String
+
+  attribute layout {
+    type String
+    default = "one-entry-per-route"
+  }
+
+  attribute destination, String
+
+  attribute profile, String
+
+  attribute path_template {
+    type String
+    default = "{slug}.html"
+  }
+
+  attribute group_by, String
+
+  mapping key_value {
+    map "kind" kind
+    map "layout" layout
+    map "destination" destination
+    map "profile" profile
+    map "path_template" path_template
+    map "group_by" group_by
+  }
+}

@@ -1,0 +1,7 @@
+SCHEMA foo_bom;
+
+ENTITY foo;
+  name : STRING;
+END_ENTITY;
+
+END_SCHEMA;

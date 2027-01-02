@@ -1,0 +1,32 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Expansion
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Expansion {
+  definition "An expansion of a component over member descriptor ids. For each member, an instance id equals the member id; component input ports bind either from shared `bind` values or from child targets `<member>/<port>`."
+
+  attribute id {
+    type String
+    cardinality 1
+  }
+
+  attribute component {
+    type String
+    cardinality 1
+  }
+
+  attribute members {
+    type String
+    cardinality 0..n
+    default = []
+  }
+
+  attribute bind, Hash
+
+  mapping key_value {
+    map "id" id
+    map "component" component
+    map "members" members
+    map "bind" bind
+  }
+}

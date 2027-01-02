@@ -1,0 +1,207 @@
+{
+  "schema_version": "1",
+  "generator": "NextGraph::LmlSchemaGenerator",
+  "policy": {
+    "compatibility": "exact",
+    "migration": "none",
+    "description": "Exact schema_version match: any other schema_version is incompatible and emits a diagnostic. No automatic migration is defined."
+  },
+  "models": {
+    "Config::Component": {
+      "lml": "schema/lml/config/component.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:26265466fbc6516bb745c5072f70b4baa2a59b60e89933a0da4a98ebf9e2db74"
+    },
+    "Config::DataSource": {
+      "lml": "schema/lml/config/data_source.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:ebe7f7d7ce3fa3daad404748f97745800f41f2084a1698238a6fd9f577c0fe2d"
+    },
+    "Config::Expansion": {
+      "lml": "schema/lml/config/expansion.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:2df462ff645c79015d8cabb84ed2f2b3c83df29ad13bb5b00a6712bca2c4b231"
+    },
+    "Config::File": {
+      "lml": "schema/lml/config/file.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:593ddf5cd45552a147d0b979965e3b7b8a814826916e34787b4e4cec8cc1b90e"
+    },
+    "Config::Layout": {
+      "lml": "schema/lml/config/layout.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:7bf99644b04c0ac7b8ccaa6e59eb3029b2e6eb3f0023c812e82ab91ad244e025"
+    },
+    "Config::Model": {
+      "lml": "schema/lml/config/model.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:1d4d73b670a93023bb053b5f7da2a289f9cb78d57188f2d598f1a87db136c47d"
+    },
+    "Config::Output": {
+      "lml": "schema/lml/config/output.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:1ecbc64729eff72826956cfb7f26c7e087c5e5d393213744a4d68017be71be99"
+    },
+    "Config::Process": {
+      "lml": "schema/lml/config/process.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:e6190e9494ff23cb82518a67472a8eee8dd705dfe50d094809b0b26ca178f949"
+    },
+    "Config::Profile": {
+      "lml": "schema/lml/config/profile.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:8036379dffe354d5558234c209e947017892f632554a47bb8b5b82a860252eda"
+    },
+    "Config::Redirect": {
+      "lml": "schema/lml/config/redirect.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:6a06096352dedb01f5ace052330f0b34d0522c6bae751810e6ce22780309cd04"
+    },
+    "Config::Site": {
+      "lml": "schema/lml/config/site.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:94f1b6aaafda3e62347214468518be5bd2d86901bb5c718c491293c354186b87"
+    },
+    "Config::View": {
+      "lml": "schema/lml/config/view.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:dc0deafb492e76cdad697027ce809048cec6ceb5e274574a68030068271d526c"
+    },
+    "ExecutionProfile": {
+      "lml": "schema/lml/execution_profile.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:f573c3903cecedc935cd4f4682c404f79a7489e66cbeb7fdd0e0aba348310078"
+    },
+    "Projection::Compose": {
+      "lml": "schema/lml/projection/compose.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:8d1c19cab2d9e82f65accf799492482590330f6eb4bf2e52c97a30c3d7f8d3ef"
+    },
+    "Projection::Definition": {
+      "lml": "schema/lml/projection/definition.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:8a198a5cbe63111191d29332892d298e7b8b317e611a3f3484dc88e6f1d4a3be"
+    },
+    "Projection::Emit": {
+      "lml": "schema/lml/projection/emit.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:4f979e4d74cb785235c06113cda7f5642a525d606e223884efcc0c97e7535b09"
+    },
+    "Projection::Fidelity": {
+      "lml": "schema/lml/projection/fidelity.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:e0345ae87dc5cc3df722e48da128e65a687ec1c10846d52575cf8a07a791447e"
+    },
+    "Projection::Parameter": {
+      "lml": "schema/lml/projection/parameter.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:4eaee82636f3719ccb407a60ff8794a7aea5cce0806c4d18101afe2974a696d7"
+    },
+    "Projection::Predicate": {
+      "lml": "schema/lml/projection/predicate.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:eb603fe11d66f341fb075d4b562fdd505d0aaf0d89604e153b9c58a72b03df08"
+    },
+    "Projection::ProfileBinding": {
+      "lml": "schema/lml/projection/profile_binding.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:4c0a50abcad2ae6b0246b5d8aaf6aaed2c0da9172340c5f52eab8eebd47d92a6"
+    },
+    "Projection::Query": {
+      "lml": "schema/lml/projection/query.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:fbc06491599d076036e7830283194b009eeef818a17c1aa71c5ac8ab938f86cd"
+    },
+    "Projection::TransformDeclaration": {
+      "lml": "schema/lml/projection/transform_declaration.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:dc4c2db40392ef3bd7f321acdef8ccb74488c91619d3ce821a6010c815e7c4c4"
+    }
+  },
+  "documents": {
+    "data-source": {
+      "schema": "schema/json/data-source.schema.json",
+      "schema_version": "1",
+      "supported_versions": [
+        "1"
+      ],
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:e5d0586c7a173d404dea58f4e894432c3e462d38c3c1f25a58c3ab2b06295b31"
+    },
+    "processes": {
+      "schema": "schema/json/processes.schema.json",
+      "schema_version": "1",
+      "supported_versions": [
+        "1"
+      ],
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:b1f1f8461a9e9f9a9a10a4d45c27c1e39502a59134fff0db9f4089648a16f4e1"
+    },
+    "output": {
+      "schema": "schema/json/output.schema.json",
+      "schema_version": "1",
+      "supported_versions": [
+        "1"
+      ],
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:3239f58a14230d5143c5eb248b8b9456feaa3a77686c59386934f127c2c2b663"
+    },
+    "config": {
+      "schema": "schema/json/config.schema.json",
+      "schema_version": "1",
+      "supported_versions": [
+        "1"
+      ],
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:9f4bedc94fbb23ca159cf212d814bb5199e37e2f7c7f40706384095892fc6f94"
+    }
+  }
+}

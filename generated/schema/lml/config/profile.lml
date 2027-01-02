@@ -1,0 +1,28 @@
+// Generated from the lutaml-model declaration NextGraph::Config::Profile
+// by NextGraph::LmlSchemaGenerator — one model definition per file.
+lml "1.0"
+
+class Config::Profile {
+  definition "A profile reference of the composed build spec (#15): the profile name, kind (site / theme / pdf / document), version, source and options."
+
+  attribute name {
+    type String
+    cardinality 1
+  }
+
+  attribute kind, String
+
+  attribute version, String
+
+  attribute source, String
+
+  attribute options, Hash
+
+  mapping key_value {
+    map "name" name
+    map "kind" kind
+    map "version" version
+    map "source" source
+    map "options" options
+  }
+}

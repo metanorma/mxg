@@ -1,0 +1,5 @@
+schema_version: "1"
+default_locale: en
+locales:
+  - locale: en
+    path: i18n/i18n-en.yaml
