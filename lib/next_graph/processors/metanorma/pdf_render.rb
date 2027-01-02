@@ -17,6 +17,18 @@ module NextGraph
     #   PDFA stylesheet) fails in the XSL compiler without it;
     # - the asset base path anchors the relative assets of the XML.
     class PdfRender
+      # The mn2pdf JVM options set here when the caller did not set
+      # JAVA_OPTS: the renderer lays out the whole document in memory and
+      # mn2pdf's 3g default runs out of heap near the final page of a
+      # complete collection edition, while an uncapped heap lets the JVM
+      # grow far past what the layout needs. A 5g cap completes the
+      # 43-part SRL edition with a peak JVM RSS of about 6.1GB; the XML
+      # entity limits lift the JDK defaults a large presentation XML
+      # exceeds.
+      DEFAULT_JAVA_OPTS = "-Xss10m -Xmx5g -Djava.awt.headless=true " \
+                          "-Djdk.xml.maxGeneralEntitySizeLimit=0 " \
+                          "-Djdk.xml.totalEntitySizeLimit=0"
+
       # The document's own fonts from the parsed presentation metadata
       # (`<metanorma-extension><presentation-metadata><fonts>`).
       def self.presentation_fonts(root)
@@ -48,12 +60,39 @@ module NextGraph
         require "metanorma"
 
         main, override = stylesheets
-        Metanorma::Output::XslfoPdf.new.convert(
-          xml_path, pdf_path, main, mn2pdf_options(override),
-        )
+        with_java_opts do
+          Metanorma::Output::XslfoPdf.new.convert(
+            xml_path, pdf_path, main, mn2pdf_options(override),
+          )
+        end
       end
 
       private
+
+      # Bound the mn2pdf JVM's heap unless the caller chose their own
+      # JAVA_OPTS (mn2pdf reads its options from the environment). A
+      # worker Ractor cannot write ENV, so it keeps mn2pdf's default.
+      def with_java_opts
+        previous = ENV["JAVA_OPTS"]
+        return yield unless previous.to_s.strip.empty?
+        return yield unless main_ractor?
+
+        begin
+          ENV["JAVA_OPTS"] = DEFAULT_JAVA_OPTS
+          yield
+        ensure
+          ENV["JAVA_OPTS"] = previous
+        end
+      end
+
+      def main_ractor?
+        return true unless defined?(Ractor)
+        return true unless Ractor.respond_to?(:main)
+
+        Ractor.current == Ractor.main
+      rescue StandardError
+        true
+      end
 
       def mn2pdf_options(override)
         options = { "--param baseassetpath=" => @asset_path }

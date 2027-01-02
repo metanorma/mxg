@@ -167,6 +167,13 @@ module NextGraph
         content = File.read(resolved, encoding: "UTF-8")
         content = select_include_lines(content, options)
         expanded = expand_text(content, File.dirname(resolved), stack + [resolved])
+        # The included file's last line terminates the include directive's
+        # line: without a trailing newline the newline that ended the
+        # directive is lost, collapsing a following blank line and gluing
+        # the next parent line (e.g. a section heading) to the included
+        # content (AsciiDoc needs the blank line: a heading directly after
+        # a list item is list text, not a section title).
+        expanded = "#{expanded}\n" unless expanded.empty? || expanded.end_with?("\n")
         expanded
       end.join
     end

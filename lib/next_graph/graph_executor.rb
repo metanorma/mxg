@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "digest"
+require "fileutils"
+require "tmpdir"
 
 module NextGraph
   # The executor — runs a resolved GraphDag against the target store: for
@@ -65,6 +67,7 @@ module NextGraph
     end
 
     def run(dag)
+      @dag = dag
       prepare_consumers(dag)
       @node_keys = {}
       @skipped = lazy_cache_skips(dag)
@@ -659,6 +662,10 @@ module NextGraph
         name = queue.shift
         node = dag.node(name)
         next if node.nil? || node.process.nil? || cache_hit.call(node)
+        # a process-isolated step materializes its inputs inside its own
+        # child process: the build process does not need them, so a
+        # cached input is skipped (not decoded) instead of being pulled in
+        next if isolated_process_node?(node)
 
         node.process.required_targets.each { |ref| add.call(ref) }
       end
@@ -704,6 +711,22 @@ module NextGraph
         return
       end
 
+      if isolated_process_action?(action_class)
+        isolated = build_process_isolated(node, action_class, key)
+        if isolated
+          model, memory_kb = isolated
+          apply_target_aliases(model, node.target)
+          @cache_misses += 1
+          @cache_built += 1
+          @store << model
+          model_built(model)
+          record_step(node, started, status: "built", cache_status: "miss",
+                                      cache_key: key, memory_kb: memory_kb)
+          puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{model.kind}"
+          return
+        end
+      end
+
       model = StagedFigures.track(@workspace, node.id.to_s) do
         action_class.new(process, port_values(process), workspace).call
       end
@@ -715,6 +738,129 @@ module NextGraph
       record_step(node, started, status: "built", cache_status: cache_status,
                                   cache_key: key)
       puts "target #{node.id} (#{process.processor.name}.#{process.method.name}): #{model.kind}"
+    end
+
+    # --- process-isolated steps ------------------------------------------
+
+    # whether the node's action declares `process_isolated true`
+    def isolated_process_node?(node)
+      process = node.process
+      return false if process.nil?
+
+      action_class = process.method.action
+      action_class ? isolated_process_action?(action_class) : false
+    rescue StandardError
+      false
+    end
+
+    def isolated_process_action?(action_class)
+      action_class.respond_to?(:process_isolated) && action_class.process_isolated
+    end
+
+    # Build a process-isolated target in a forked child: the child
+    # materializes the target's inputs (the ones the build process still
+    # holds, from the store; the rest reloaded from the cache or resolved
+    # from their sources), runs the action, applies the target aliases,
+    # stores the model in the shared cache and exits with its heap. The
+    # parent adopts the cache entry the child wrote and reads the model
+    # back, so the input models' heap never becomes resident in the build
+    # process. Returns [model, memory_kb], or nil when the platform cannot
+    # fork, the cache is unavailable, or the child could not store the
+    # model (the caller then runs the action in-process).
+    def build_process_isolated(node, action_class, key)
+      return nil unless ProcessIsolation.forkable? && @cache&.enabled?
+
+      FileUtils.mkdir_p(@workspace.work)
+      dir = Dir.mktmpdir("mxg-isolated-", @workspace.work)
+      result_path = File.join(dir, "result.json")
+      status, result = ProcessIsolation.run_captured(dir, result_path) do |path|
+        isolated_child(node, action_class, key, path)
+      end
+      raise_isolated_error(node, result) unless status.success?
+      return nil unless result["cached"] == true
+
+      @cache.reload_index
+      model = read_cached(node, key)
+      if model.nil?
+        raise GraphExecutionError,
+              "process-isolated target #{node.id}: the child stored no cache entry"
+      end
+      [model, result["memory_kb"]]
+    rescue ProcessIsolation::Unavailable
+      nil
+    ensure
+      FileUtils.remove_entry(dir) if dir && File.directory?(dir)
+    end
+
+    # The forked child of a process-isolated target: materialize the
+    # inputs, run the action in this process's own heap, and store the
+    # produced model in the shared cache for the parent to read back.
+    def isolated_child(node, action_class, key, result_path)
+      process = node.process
+      materialize_isolated_inputs(process)
+      model = StagedFigures.track(@workspace, node.id.to_s) do
+        action_class.new(process, port_values(process), workspace).call
+      end
+      apply_target_aliases(model, node.target)
+      stored = store_in_cache(node, action_class, key, model)
+      @cache&.flush_index
+      ProcessIsolation.write_result(
+        result_path,
+        "cached" => stored == "miss",
+        "memory_kb" => GraphMetrics.peak_rss_kb,
+      )
+    end
+
+    # Materialize the inputs of a process-isolated target in its child:
+    # inputs the build process still holds in the store are reused, the
+    # others are read back from the cache under their DAG keys (a cached
+    # input the build process skipped decoding) or resolved from their
+    # data sources.
+    def materialize_isolated_inputs(process)
+      process.required_targets.each do |ref|
+        name = ref.to_s
+        next if @store.key?(name)
+
+        node = @dag&.node(name)
+        if node.nil?
+          raise GraphExecutionError, "target #{name.inspect} has not been built"
+        end
+
+        @store << isolated_input_model(node, name)
+      end
+    end
+
+    def isolated_input_model(node, name)
+      return source_model(node.target) if node.source?
+
+      key = @node_keys[name]
+      cached = key && read_cached(node, key)
+      if cached.nil?
+        raise GraphExecutionError, "target #{name.inspect} has not been built"
+      end
+
+      apply_target_aliases(cached, node.target)
+      cached
+    end
+
+    # Re-raise the failure the isolated child recorded: its error class
+    # when it is a known StandardError subclass, else GraphExecutionError.
+    def raise_isolated_error(node, result)
+      message = result["error_message"].to_s
+      message = "process-isolated target #{node.id}: child failed" if message.empty?
+      klass = isolated_error_class(result["error_class"].to_s)
+      raise klass, message if klass
+
+      raise GraphExecutionError, message
+    end
+
+    def isolated_error_class(name)
+      return nil if name.empty?
+
+      klass = Object.const_get(name)
+      klass if klass.is_a?(Class) && klass <= StandardError
+    rescue NameError
+      nil
     end
 
     def read_cached(node, key)
@@ -752,14 +898,14 @@ module NextGraph
     end
 
     def record_step(node, started, status:, cache_key:, cache_status:,
-                    duration_ms: nil)
+                    duration_ms: nil, memory_kb: nil)
       process = node.process
       @steps << GraphStep.new(
         target: node.id, kind: node.kind, source: process.nil?,
         processor: process&.processor&.name, method: process&.method&.name,
         status: status, cache_status: cache_status,
         duration_ms: duration_ms || GraphMetrics.ms_since(started),
-        cache_key: cache_key, memory_kb: step_memory_kb,
+        cache_key: cache_key, memory_kb: memory_kb || step_memory_kb,
       )
     end
 

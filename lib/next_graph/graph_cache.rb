@@ -88,6 +88,15 @@ module NextGraph
       kind.nil? || meta["kind"].to_s == kind.to_s
     end
 
+    # Re-read the compact index from disk: a forked child that stored
+    # entries through its inherited copy of the cache flushed the index,
+    # so the parent adopts the entries the child added before it flushes
+    # its own writes.
+    def reload_index
+      @index_entries = nil
+      true
+    end
+
     # write the compact index once (after the build's cache writes); no-op
     # when nothing was written since the index was loaded
     def flush_index

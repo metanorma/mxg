@@ -37,9 +37,14 @@ jobs:
       - name: Check generated TypeScript bindings
         run: bundle exec ruby script/generate_ts_bindings.rb --check
 
+      # The pilot configurations are part of the mxg stack: its branch carries
+      # the collection views and projection definitions the runner specs
+      # assert (the default branch lags until the stack's pilot-data PR
+      # merges).
       - uses: actions/checkout@v6
         with:
           repository: metanorma/mxg-pilot-data
+          ref: feat/mxg-stack
           path: pilot-data
 
       - name: Validate the pilot configurations

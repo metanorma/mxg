@@ -4,6 +4,9 @@ require "spec_helper"
 require "fileutils"
 require "tmpdir"
 require "metanorma/mirror/output/pipeline"
+require "metanorma/plugin/lutaml/ractor_store"
+require "metanorma/plugin/lutaml/express_remark_figures"
+require "expressir"
 
 RSpec.describe NextGraph::CollectionAction do
   let(:dir) { Dir.mktmpdir("collection-action") }
@@ -22,6 +25,10 @@ RSpec.describe NextGraph::CollectionAction do
 
     def payloads(payload: nil)
       leaf_payloads(payload: payload)
+    end
+
+    def restore!
+      restore_staged_figures!
     end
   end
 
@@ -99,5 +106,33 @@ RSpec.describe NextGraph::CollectionAction do
     inputs = NextGraph::GraphPortValues.new([["html", html_set]])
     payloads, = LeafPayloadAction.new(nil, inputs, nil).payloads
     expect(payloads.keys).to eq(["doc-a"])
+  end
+
+  it "restores the staged figures recorded on the leaves from their snapshots" do
+    snapshot = write("build/targets/parts/demo/preprocess/.staged-figures/" \
+                     "abc-fig.svg", "<svg>v1</svg>")
+    destination = File.join(dir, "documents/demo/images/fig.svg")
+    record = NextGraph::GraphRecord.new(
+      [["destination", destination], ["snapshot", snapshot]],
+    )
+    model = parsed_document
+    leaf_model = NextGraph::GraphModel.new(
+      id: "compiled/doc-a", kind: "file:metanorma+html", path: xml_path,
+      content: model,
+      attributes: NextGraph::GraphRecord.new(
+        [["source_id", "doc-a"], ["presentation_xml", xml_path],
+         ["flavor", "standoc"], ["base_dir", dir],
+         ["staged_figures", [record]]],
+      ),
+    )
+    html_set = NextGraph::GraphModel.new(
+      id: "compiled", kind: "metanorma:html-set@1",
+      children: [leaf_model],
+    )
+    inputs = NextGraph::GraphPortValues.new([["html", html_set]])
+    LeafPayloadAction.new(nil, inputs, nil).restore!
+
+    expect(File.file?(destination)).to be(true)
+    expect(File.binread(destination)).to eq("<svg>v1</svg>")
   end
 end

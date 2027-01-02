@@ -246,6 +246,12 @@ RSpec.describe NextGraph::ExpressirSchemaDocuments do
   describe "cached collection rehydration" do
     it "re-parses a cached collection whose source spans were lost" do
       cached = cached_collection(collection)
+      # Cache entries written before the span-preserving model lost the
+      # parser's positions on the round-trip; simulate one.
+      cached.content.schemas.each do |schema|
+        schema.source_offset = nil
+        schema.source_length = nil
+      end
       expect(cached.content.schemas.first.source_offset).to be_nil
 
       fresh = NextGraph::ExpressirCollection.rehydrate(cached)
