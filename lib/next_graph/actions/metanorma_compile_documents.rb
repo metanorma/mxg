@@ -3,6 +3,7 @@
 require "digest"
 require "fileutils"
 require "pathname"
+require "tmpdir"
 
 module NextGraph
   # metanorma.compile-documents — compile every document in a
@@ -18,11 +19,21 @@ module NextGraph
   # memory share (MXG_RACTOR_COMPILE_WORKER_MB overrides the source-size
   # estimate) and fewer workers under MXG_MEMORY_BUDGET_MB (default 8 GiB).
   # Ractor:: failures fall back to the caller Ractor for exact parity.
+  #
+  # On Ruby 4.1 Unix, multi-document compiles use forked processes by
+  # default (MXG_FORK_COMPILE=0 keeps them in the caller process):
+  # the first document warms the compile stack in the parent, then the
+  # rest run in bounded fork workers (MXG_FORK_COMPILE_WORKERS caps the
+  # count; the same memory budget and per-worker estimate size the pool).
+  # Each child exits with its own heap instead of copying models through
+  # a Ractor port; a refused fork falls back to the sequential path.
   class MetanormaCompileDocuments < GraphProcessAction
     method_name "compile-documents"
 
     COMPILE_ENV = "MXG_RACTOR_COMPILE"
     COMPILE_PER_WORKER_ENV = "MXG_RACTOR_COMPILE_WORKER_MB"
+    FORK_ENV = "MXG_FORK_COMPILE"
+    FORK_WORKERS_ENV = "MXG_FORK_COMPILE_WORKERS"
     DEFAULT_COMPILE_PER_WORKER_MB = 1024.0
     COMPILE_PER_WORKER_MAX_MB = 4096.0
     COMPILE_PER_WORKER_BYTES_FACTOR = 2500
@@ -112,9 +123,41 @@ module NextGraph
       def ractor_compile_enabled?(env = ENV)
         %w[1 true yes on].include?(env[COMPILE_ENV].to_s.strip.downcase)
       end
+
+      # Worker-Ractor compiles are opt-in; fork compiles default on Ruby
+      # 4.1 (a Unix fork gives each document process its own heap and COW
+      # memory without the Ractor model-copy cost). Explicit values always
+      # win, so MXG_FORK_COMPILE=0 keeps the caller-Ractor path.
+      def fork_compile_enabled?(env = ENV, ruby_version: RUBY_VERSION)
+        value = env[FORK_ENV].to_s.strip.downcase
+        return true if %w[1 true yes on].include?(value)
+        return false if %w[0 false off no].include?(value)
+
+        ruby_at_least_4_1?(ruby_version)
+      end
+
+      def ruby_at_least_4_1?(ruby_version)
+        parts = ruby_version.to_s.split(".").first(2).map(&:to_i)
+        (parts <=> [4, 1]) != -1
+      rescue StandardError
+        false
+      end
+
+      # The fork worker cap from MXG_FORK_COMPILE_WORKERS: nil when unset
+      # or "auto", 0 when disabled, a positive Integer when capped.
+      def fork_workers_env(env = ENV)
+        value = env[FORK_WORKERS_ENV].to_s.strip
+        return nil if value.empty? || value.casecmp?("auto")
+        return 0 if %w[0 false off no].include?(value.downcase)
+
+        number = Integer(value, 10)
+        number.negative? ? 0 : number
+      rescue ArgumentError
+        nil
+      end
     end
 
-    attr_reader :ractor_stats
+    attr_reader :ractor_stats, :compile_stats
 
     # the model front end is the compile identity: a cache entry from
     # another compile front end can never be reused for a model compile
@@ -397,10 +440,218 @@ module NextGraph
         return
       end
 
+      if fork_compile?(pending)
+        compile_pending_fork(pending)
+        return
+      end
+
       pending.each do |plan|
         run_compile!(plan)
         SchemaRenderKey.write(plan.out_dir, plan.key)
       end
+    end
+
+    # Fork-compiled documents run in separate processes: each child has
+    # its own compile heap (handed back to the OS on exit) and copies the
+    # parent's loaded gems copy-on-write, avoiding the per-document model
+    # copy of the Ractor path. Workers are capped by the same CPU and
+    # 8 GiB memory budget as the Ractor pool; a refused fork falls back to
+    # the sequential compile.
+    def fork_compile?(pending)
+      return false if pending.length <= 1
+      return false unless self.class.fork_compile_enabled?
+      return false unless workspace.compile_enabled?
+      return false unless ProcessIsolation.forkable?
+      return false if self.class.fork_workers_env == 0
+
+      fork_worker_count(pending) > 1
+    rescue StandardError
+      false
+    end
+
+    def fork_worker_count(pending)
+      formula = RactorPool.planned_size(
+        cores: RactorPool.cores,
+        memory_budget_kb: RactorPool.memory_budget_kb(env: ENV),
+        per_worker_kb: compile_per_worker_kb(pending),
+      )
+      caps = [pending.length]
+      requested = workspace.build_options.jobs
+      caps << Integer(requested) if requested && Integer(requested) > 0
+      env_cap = self.class.fork_workers_env
+      caps << env_cap if env_cap&.positive?
+      count = [formula, *caps].min
+      count.positive? ? count : 1
+    rescue ArgumentError, TypeError
+      1
+    end
+
+    def compile_pending_fork(pending)
+      pending.each { |plan| restore_staged_figures!(plan) }
+      workers = fork_worker_count(pending)
+      @compile_stats = {
+        "mode" => "fork",
+        "workers" => workers,
+        "items" => pending.length,
+        "warmup" => true,
+      }
+      # The first document compiles in the parent: its one-time lazy
+      # loads (the MML model graph and Ceradoc's native hydration plan)
+      # are then inherited copy-on-write by every fork child, so each
+      # child pays fork+compile instead of a per-child warmup.
+      warmup = pending.first
+      run_compile!(warmup)
+      SchemaRenderKey.write(warmup.out_dir, warmup.key)
+      rest = pending.drop(1)
+      return if rest.empty?
+
+      if rest.length == 1
+        tail = rest.first
+        run_compile!(tail)
+        SchemaRenderKey.write(tail.out_dir, tail.key)
+        return
+      end
+      results = run_fork_compiles(rest, [workers, rest.length].min)
+      if results == :unavailable
+        rest.each do |plan|
+          run_compile!(plan)
+          SchemaRenderKey.write(plan.out_dir, plan.key)
+        end
+        return
+      end
+
+      failures = []
+      results.each_with_index do |entry, index|
+        if entry[:ok]
+          SchemaRenderKey.write(rest[index].out_dir, rest[index].key)
+        else
+          failures << [index, entry]
+        end
+      end
+      return if failures.empty?
+
+      index, entry = failures.min_by(&:first)
+      raise fork_compile_error(rest[index], entry)
+    end
+
+    def run_fork_compiles(pending, workers)
+      dir = Dir.mktmpdir("mxg-compile-fork-", workspace.work)
+      queue = pending.each_with_index.sort_by do |plan, index|
+        [-fork_source_bytes(plan), index]
+      end
+      live = {}
+      completed = Array.new(pending.length)
+      spawn_failed = false
+      begin
+        until queue.empty? && live.empty?
+          while !spawn_failed && live.length < workers && !queue.empty?
+            plan, index = queue.shift
+            child_dir = File.join(dir, "child-#{index}")
+            FileUtils.mkdir_p(child_dir)
+            paths = fork_child_paths(child_dir)
+            begin
+              $stdout.flush
+              $stderr.flush
+              pid = ProcessIsolation.spawn do
+                fork_compile_child(plan, paths)
+              end
+            rescue ProcessIsolation::Unavailable
+              spawn_failed = true
+              break
+            end
+            live[pid] = { index: index, plan: plan, paths: paths }
+          end
+          break if spawn_failed && live.empty?
+
+          pid, status = Process.wait2
+          info = live.delete(pid)
+          result = ProcessIsolation.read_result(info[:paths][:result])
+          completed[info[:index]] = {
+            ok: status.success? && result["ok"] == true,
+            status: status,
+            result: result,
+            paths: info[:paths],
+          }
+        end
+        replay_fork_logs(completed)
+        if spawn_failed
+          return :unavailable if completed.compact.empty?
+
+          raise GraphActionError,
+                "metanorma.compile-documents: fork worker unavailable"
+        end
+        completed
+      ensure
+        finish_live_children(live) if live && !live.empty?
+        FileUtils.remove_entry(dir) if dir && Dir.exist?(dir)
+      end
+    end
+
+    def fork_child_paths(child_dir)
+      {
+        out: File.join(child_dir, "stdout.log"),
+        err: File.join(child_dir, "stderr.log"),
+        result: File.join(child_dir, "result.json"),
+      }
+    end
+
+    def fork_compile_child(plan, paths)
+      ProcessIsolation.capture_io(paths[:out], paths[:err])
+      CompileRun.call(compile_job(plan))
+      ProcessIsolation.write_result(paths[:result], "ok" => true)
+      exit!(0)
+    rescue Exception => e # rubocop:disable Lint/RescueException
+      ProcessIsolation.write_result(
+        paths[:result],
+        "ok" => false,
+        "error_class" => e.class.name,
+        "error_message" => e.message,
+        "backtrace" => Array(e.backtrace),
+      )
+      warn "#{e.class}: #{e.message}"
+      exit!(1)
+    end
+
+    def fork_source_bytes(plan)
+      File.file?(plan.src) ? File.size(plan.src) : 0
+    rescue SystemCallError
+      0
+    end
+
+    def replay_fork_logs(completed)
+      completed.each do |entry|
+        next unless entry
+
+        ProcessIsolation.replay_stream(entry[:paths][:out], $stdout)
+        ProcessIsolation.replay_stream(entry[:paths][:err], $stderr)
+      end
+    end
+
+    # reap any children still live after an unexpected error so no orphan
+    # worker outlives the action
+    def finish_live_children(live)
+      live.each_key do |pid|
+        Process.waitpid(pid)
+      rescue SystemCallError
+        nil
+      end
+      live.clear
+    end
+
+    def fork_compile_error(plan, entry)
+      result = entry[:result] || {}
+      message = result["error_message"].to_s
+      if message.empty?
+        status = entry[:status]
+        detail = status ? " (status #{status.exitstatus || status.inspect})" : ""
+        return GraphActionError.new(
+          "metanorma.compile-documents: compile worker for " \
+          "#{plan.child.id} failed#{detail}",
+        )
+      end
+      RactorPool.rebuild_error(
+        result["error_class"], message, result["backtrace"],
+      )
     end
 
     def ractor_compile?(pending)

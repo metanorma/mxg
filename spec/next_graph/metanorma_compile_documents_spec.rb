@@ -141,4 +141,138 @@ RSpec.describe NextGraph::MetanormaCompileDocuments do
     expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "1" })).to be(true)
     expect(described_class.ractor_compile_enabled?({ "MXG_RACTOR_COMPILE" => "true" })).to be(true)
   end
+
+  it "enables fork compiles by default on Ruby 4.1 with an env override" do
+    expect(described_class.fork_compile_enabled?({}, ruby_version: "4.1.0"))
+      .to be(true)
+    expect(described_class.fork_compile_enabled?({}, ruby_version: "3.4.8"))
+      .to be(false)
+    expect(described_class.fork_compile_enabled?(
+             { "MXG_FORK_COMPILE" => "0" }, ruby_version: "4.1.0",
+           )).to be(false)
+    expect(described_class.fork_compile_enabled?(
+             { "MXG_FORK_COMPILE" => "1" }, ruby_version: "3.4.8",
+           )).to be(true)
+  end
+
+  it "parses the fork worker cap" do
+    expect(described_class.fork_workers_env({})).to be_nil
+    expect(described_class.fork_workers_env({ "MXG_FORK_COMPILE_WORKERS" => "auto" }))
+      .to be_nil
+    expect(described_class.fork_workers_env({ "MXG_FORK_COMPILE_WORKERS" => "0" }))
+      .to eq(0)
+    expect(described_class.fork_workers_env({ "MXG_FORK_COMPILE_WORKERS" => "3" }))
+      .to eq(3)
+  end
+end
+
+RSpec.describe "NextGraph::MetanormaCompileDocuments fork compiles" do
+  let(:dir) { Dir.mktmpdir("mxg-fork-compile") }
+
+  after { FileUtils.remove_entry(dir) }
+
+  def write_adoc(name)
+    path = File.join(dir, name)
+    File.write(path, <<~ADOC)
+      = #{name}
+      :mn-document-class: standoc
+      :docfile: #{name}
+      :novalid:
+      :no-isobib:
+
+      == Scope
+
+      A paragraph for #{name}.
+    ADOC
+    path
+  end
+
+  def document_set(paths)
+    attributes = NextGraph::GraphRecord.new([["source_id", "docs"]])
+    children = paths.each_with_index.map do |path, index|
+      NextGraph::GraphModel.new(
+        id: "documents/doc-#{index}", kind: "file:metanorma+adoc",
+        path: path,
+        attributes: NextGraph::GraphRecord.new([
+          ["source_id", "doc-#{index}"],
+          ["relative_path", File.basename(path)],
+        ]),
+      )
+    end
+    NextGraph::GraphModel.new(
+      id: "documents", kind: "metanorma:document-set@1",
+      content: children, children: children, attributes: attributes,
+    )
+  end
+
+  def action_for(workspace, documents)
+    input = File.join(dir, "input.yml")
+    File.write(input, <<~YAML)
+      schema_version: "1"
+      id: fork-compile
+      data_sources: []
+    YAML
+    loader = NextGraph::GraphConfigLoader.new([input])
+    processor = loader.processors["metanorma"]
+    method = processor.method("compile-documents")
+    process = NextGraph::GraphProcess.new(
+      id: "compile-documents", processor: processor, method: method,
+      input: NextGraph::GraphRecord.from("documents" => "documents"),
+      args: method.resolve_args(NextGraph::GraphRecord.from({})),
+      output: "html",
+    )
+    NextGraph::MetanormaCompileDocuments.new(
+      process, NextGraph::GraphPortValues.new([["documents", documents]]),
+      workspace,
+    )
+  end
+
+  def with_env(values)
+    previous = values.keys.to_h { |key| [key, ENV[key]] }
+    values.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value }
+    yield
+  ensure
+    previous.each { |key, value| value.nil? ? ENV.delete(key) : ENV[key] = value }
+  end
+
+  it "compiles a multi-document set in fork workers after a parent warmup" do
+    skip "fork is unavailable on this runtime" unless NextGraph::ProcessIsolation.forkable?
+
+    paths = [write_adoc("doc-a.adoc"), write_adoc("doc-b.adoc"),
+             write_adoc("doc-c.adoc")]
+    documents = document_set(paths)
+    workspace = NextGraph::GraphWorkspace.new(
+      sample: dir, source_root: dir, out_root: dir,
+    )
+    workspace.build_options = NextGraph::BuildOptions.new
+    action = action_for(workspace, documents)
+    model = with_env("MXG_RACTOR_COMPILE" => nil,
+                     "MXG_FORK_COMPILE" => "1",
+                     "MXG_FORK_COMPILE_WORKERS" => "2") { action.call }
+
+    expect(action.compile_stats).to include(
+      "mode" => "fork", "workers" => 2, "items" => 3, "warmup" => true,
+    )
+    expect(model.children.map(&:path)).to all(satisfy { |path| File.file?(path) })
+    model.children.each_with_index do |child, index|
+      html = File.read(child.path)
+      expect(html).to include("Scope")
+      expect(html).to include(File.basename(paths[index]))
+    end
+  end
+
+  it "keeps the sequential compile when MXG_FORK_COMPILE=0" do
+    documents = document_set([write_adoc("doc-a.adoc"),
+                              write_adoc("doc-b.adoc")])
+    workspace = NextGraph::GraphWorkspace.new(
+      sample: dir, source_root: dir, out_root: dir,
+    )
+    workspace.build_options = NextGraph::BuildOptions.new
+    action = action_for(workspace, documents)
+    model = with_env("MXG_RACTOR_COMPILE" => nil,
+                     "MXG_FORK_COMPILE" => "0") { action.call }
+
+    expect(action.compile_stats).to be_nil
+    expect(model.children.map(&:path)).to all(satisfy { |path| File.file?(path) })
+  end
 end

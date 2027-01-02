@@ -31,15 +31,22 @@ module NextGraph
       false
     end
 
+    # Fork +block+ into a child and return its pid; the caller reaps it
+    # with Process.wait2. A fork the OS refuses raises Unavailable, which
+    # the caller handles by running the work in-process.
+    def spawn(&block)
+      Process.fork(&block)
+    rescue NotImplementedError, Errno::EAGAIN, Errno::ENOMEM => e
+      raise Unavailable, e.message
+    end
+
     # run +block+ in a forked child and wait for it; returns the
     # Process::Status. A fork the OS refuses raises Unavailable, which the
     # caller handles by running the work in-process.
     def run(&block)
-      pid = Process.fork(&block)
+      pid = spawn(&block)
       _, status = Process.wait2(pid)
       status
-    rescue NotImplementedError, Errno::EAGAIN, Errno::ENOMEM => e
-      raise Unavailable, e.message
     end
 
     # Run +work+ in a forked child whose stdout and stderr are captured to
