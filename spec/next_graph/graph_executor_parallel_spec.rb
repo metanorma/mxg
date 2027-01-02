@@ -150,6 +150,8 @@ RSpec.describe "NextGraph GraphExecutor parallel DAG scheduling" do
   end
 
   it "falls back to the caller Ractor when a worker raises a Ractor error" do
+    skip "Ractors are unavailable on this runtime" unless NextGraph::RactorPool.available?
+
     Dir.mktmpdir("mxg-parallel-dag-fallback") do |dir|
       _, _, dag = build_dag(dir, ParallelSpecFallbackProcessor.new(name: "parallel-fallback-spec"))
       executor = run_executor(
