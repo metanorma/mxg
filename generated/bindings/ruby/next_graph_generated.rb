@@ -222,6 +222,29 @@ module NextGraph
       end
     end
 
+    class ExecutionProfile < Lutaml::Model::Serializable
+      desc "The declarative execution profile and diagnostic policy block: on_level / on_category actions, warnings_as_errors, max_errors and console/structured sink configuration."
+      attribute :name, :string
+      attribute :on_level, :hash
+      attribute :on_category, :hash
+      attribute :warnings_as_errors, :boolean
+      attribute :max_errors, :integer
+      attribute :console, :string
+      attribute :structured, :string
+      attribute :suppression, :string
+
+      key_value do
+        map "name", to: :name
+        map "on_level", to: :on_level
+        map "on_category", to: :on_category
+        map "warnings_as_errors", to: :warnings_as_errors
+        map "max_errors", to: :max_errors
+        map "console", to: :console
+        map "structured", to: :structured
+        map "suppression", to: :suppression
+      end
+    end
+
     module Projection
       class Compose < Lutaml::Model::Serializable
         desc "The compose stage: ordered spine traversal, include/exclude kinds, derived context (ancestors / address / title) and subtree collapse."
@@ -413,6 +436,8 @@ module NextGraph
         attribute :schema_version, :string
         attribute :id, :string
         attribute :strict, :boolean
+        attribute :execution_profile, :string
+        attribute :diagnostics, ExecutionProfile
         attribute :includes, :string, collection: true
         attribute :source_root, :string
         attribute :data_sources, Config::DataSource, collection: true
@@ -434,6 +459,8 @@ module NextGraph
           map "schema_version", to: :schema_version
           map "id", to: :id
           map "strict", to: :strict
+          map "execution_profile", to: :execution_profile
+          map "diagnostics", to: :diagnostics
           map "include", to: :includes
           map "source_root", to: :source_root
           map "data_sources", to: :data_sources

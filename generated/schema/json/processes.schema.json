@@ -19,6 +19,12 @@
     "strict": {
       "type": "boolean"
     },
+    "execution_profile": {
+      "type": "string"
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/execution_profile"
+    },
     "include": {
       "type": "array",
       "items": {
@@ -188,6 +194,43 @@
         }
       },
       "description": "The emit stage: artifact kind + layout + destination (+ optional profile and path template); one emit per artifact kind emitted from the same entries."
+    },
+    "execution_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "on_level": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "on_category": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "warnings_as_errors": {
+          "type": "boolean"
+        },
+        "max_errors": {
+          "type": "integer"
+        },
+        "console": {
+          "type": "string"
+        },
+        "structured": {
+          "type": "string"
+        },
+        "suppression": {
+          "type": "string"
+        }
+      },
+      "description": "The declarative execution profile and diagnostic policy block: on_level / on_category actions, warnings_as_errors, max_errors and console/structured sink configuration."
     },
     "expansion": {
       "type": "object",

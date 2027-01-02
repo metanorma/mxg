@@ -18,11 +18,13 @@ module NextGraph
       load_document_flavor!(document)
       src = document.path || document.source_path or
         raise GraphActionError, "metanorma.html: document has no source"
+      logical_src = workspace.original_source(src)
+      prepared_src = workspace.prepared_source(logical_src)
       dir = step_dir
       base_dir = if process.args["base_dir"]
                    File.expand_path(process.args["base_dir"], workspace.sample)
                  else
-                   File.dirname(src)
+                   File.dirname(logical_src)
                  end
       html = File.join(dir, File.basename(src, File.extname(src)) + ".html")
       unless workspace.compile_enabled?
@@ -38,8 +40,15 @@ module NextGraph
       # destination from the recorded snapshot before compiling (#131)
       StagedFigures.restore(document.attributes)
       compiler = Metanorma::Compile.new
-      MathCache.with_dir(workspace) do
-        compiler.compile(src, **compile_options(out_dir: dir, base_dir: base_dir))
+      begin
+        MathCache.with_dir(workspace) do
+          compiler.compile(prepared_src, **compile_options(out_dir: dir, base_dir: base_dir))
+        end
+      rescue GraphError
+        raise
+      rescue StandardError => e
+        raise GraphActionError,
+              "metanorma.html failed: #{e.class}: #{e.message}"
       end
       raise GraphActionError, "metanorma.html failed: #{compiler.errors.inspect}" unless compiler.errors.empty?
 

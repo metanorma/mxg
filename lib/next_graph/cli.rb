@@ -76,10 +76,28 @@ module NextGraph
                     desc: "targets to build: artifact id or target name (default: all artifacts)"
     option :check, type: :boolean,
                    desc: "validate and print the plan, then stop"
+    option :profile, type: :string,
+                     desc: "execution profile: release (default), strict, preview, draft, editor, quiet"
+    option :strict, type: :boolean, default: false,
+                    desc: "treat warnings as errors (strict profile)"
+    option :warnings_as_errors, type: :boolean, default: false,
+                               desc: "escalate warning diagnostics to aborts"
+    option :max_errors, type: :numeric,
+                        desc: "maximum error diagnostics before forcing an abort"
+    option :console, type: :string,
+                     desc: "console sink: full | summary | quiet"
+    option :structured, type: :string,
+                        desc: "structured sink: precono | json | both | none"
+    option :abort_on_error, type: :boolean, default: false,
+                            desc: "force error diagnostics to abort"
+    option :keep_going, type: :boolean, default: false,
+                        desc: "continue with fallback rendering on document errors"
     def execute(*configs)
       Build.new(expand_paths(configs),
                 out_root: options[:out_root],
-                targets: target_list).run(check_only: options[:check])
+                targets: target_list, strict: options[:strict] ? true : nil,
+                execution_profile: options[:profile],
+                diagnostic_overrides: diagnostic_cli_overrides).run(check_only: options[:check])
     end
 
     # `mxg validate ...` is the ValidateCommand subcommand group: the
@@ -130,7 +148,25 @@ module NextGraph
     option :report, type: :string,
                     desc: "write the aggregated diagnostics report to FILE"
     option :strict, type: :boolean, default: false,
-                    desc: "treat warnings as errors"
+                    desc: "treat warnings as errors (strict profile)"
+    option :profile, type: :string,
+                     desc: "execution profile: release (default), strict, preview, draft, editor, quiet"
+    option :warnings_as_errors, type: :boolean, default: false,
+                               desc: "escalate warning diagnostics to aborts"
+    option :max_errors, type: :numeric,
+                        desc: "maximum error diagnostics before forcing an abort"
+    option :console, type: :string,
+                     desc: "console sink: full | summary | quiet"
+    option :structured, type: :string,
+                        desc: "structured sink: precono | json | both | none"
+    option :abort_on_error, type: :boolean, default: false,
+                            desc: "force error diagnostics to abort"
+    option :keep_going, type: :boolean, default: false,
+                        desc: "continue with fallback rendering on document errors"
+    option :diagnostics_json, type: :string,
+                              desc: "write the Diagnostic#to_json diagnostics file to FILE"
+    option :diagnostics_precono, type: :string,
+                                 desc: "write the Precono diagnostic events (JSONL) to FILE"
     option :cache, type: :boolean, default: true,
                    desc: "use the content-addressed target cache (--no-cache runs clean)"
     option :lock, type: :string,
@@ -181,6 +217,8 @@ module NextGraph
       build = Build.new(
         paths, out_root: options[:out_root], targets: target_list,
         cache: options[:cache], strict: options[:strict] ? true : nil,
+        execution_profile: options[:profile],
+        diagnostic_overrides: diagnostic_cli_overrides,
         lock: options[:lock], parity: options[:parity],
         budget: options[:budget],
         staged: staged_build,
@@ -193,10 +231,16 @@ module NextGraph
         sign: options[:sign], sign_key: options[:sign_key],
       )
       error = nil
+      quiet_console = build.profile&.console.to_s == "quiet" &&
+                      !machine_format?(format)
+      original_stdout = $stdout
+      $stdout = StringIO.new if quiet_console
       begin
         build.run(check_only: options[:check])
       rescue GraphError => e
         error = e
+      ensure
+        $stdout = original_stdout if quiet_console
       end
 
       diagnostics = error ? (error.diagnostics || build.all_diagnostics) : build.all_diagnostics
@@ -205,15 +249,19 @@ module NextGraph
         diagnostics: diagnostics, config_paths: paths, strict: build.strict?
       )
       emit_report(report, format: format, report_path: options[:report])
+      evaluation = evaluation_for_cli(diagnostics, build)
+      write_cli_structured_sinks(evaluation)
       if error
-        unless machine_format?(format) || options[:check]
-          diagnostics.each { |diagnostic| puts diagnostic.to_s }
+        console = DiagnosticSink.console(evaluation)
+        unless machine_format?(format) || options[:check] || console.empty?
+          puts console
         end
         raise error
       end
-      return if options[:check] || machine_format?(format)
-
-      diagnostics.each { |diagnostic| puts diagnostic.to_s }
+      if options[:check] || machine_format?(format)
+        return
+      end
+      puts DiagnosticSink.console(evaluation) unless build.profile&.console.to_s == "quiet"
     end
 
     desc "preview CONFIG...",
@@ -236,11 +284,34 @@ module NextGraph
                     desc: "performance budget policy file (YAML)"
     option :json, type: :boolean,
                   desc: "output the preview result as a machine-readable JSON document"
+    option :profile, type: :string,
+                     desc: "execution profile: release (default), strict, preview, draft, editor, quiet"
+    option :strict, type: :boolean, default: false,
+                    desc: "treat warnings as errors (strict profile)"
+    option :warnings_as_errors, type: :boolean, default: false,
+                               desc: "escalate warning diagnostics to aborts"
+    option :max_errors, type: :numeric,
+                        desc: "maximum error diagnostics before forcing an abort"
+    option :console, type: :string,
+                     desc: "console sink: full | summary | quiet"
+    option :structured, type: :string,
+                        desc: "structured sink: precono | json | both | none"
+    option :abort_on_error, type: :boolean, default: false,
+                            desc: "force error diagnostics to abort"
+    option :keep_going, type: :boolean, default: false,
+                        desc: "continue with fallback rendering on document errors"
+    option :diagnostics_json, type: :string,
+                              desc: "write the Diagnostic#to_json diagnostics file to FILE"
+    option :diagnostics_precono, type: :string,
+                                 desc: "write the Precono diagnostic events (JSONL) to FILE"
     def preview(*configs)
       paths = expand_paths(configs)
       preview = GraphPreview.new(
         paths, out_root: options[:out_root], targets: target_list,
         cache: options[:cache], budget: options[:budget],
+        execution_profile: options[:profile],
+        diagnostic_overrides: diagnostic_cli_overrides,
+        strict: options[:strict] ? true : nil,
         options: preview_options,
       )
       io = $stdout
@@ -253,6 +324,15 @@ module NextGraph
         end
       else
         result = run_preview(preview, io)
+      end
+      if result && !options[:json]
+        diagnostics = result.diagnostics
+        build = result.build
+        evaluation = DiagnosticPolicy.evaluate(
+          build&.profile || ExecutionProfile.builtin("release"),
+          diagnostics, suppression: build&.suppression,
+        )
+        write_cli_structured_sinks(evaluation)
       end
       fail_preview(result) if result&.failed?
     end
@@ -1165,7 +1245,16 @@ module NextGraph
         result.artifacts.each do |artifact|
           io.puts "preview: artifact #{artifact.id} (#{artifact.kind}) -> #{artifact.destination}"
         end
-        result.diagnostics.each { |diagnostic| io.puts diagnostic.to_s }
+        if result.build&.profile
+          evaluation = DiagnosticPolicy.evaluate(
+            result.build.profile, result.diagnostics,
+            suppression: result.build.suppression,
+          )
+          text = DiagnosticSink.console(evaluation)
+          io.puts(text) unless text.empty?
+        else
+          result.diagnostics.each { |diagnostic| io.puts diagnostic.to_s }
+        end
       end
 
       def fail_preview(result)
@@ -1207,6 +1296,50 @@ module NextGraph
 
       def valid_diagnostics?(diagnostics)
         diagnostics.none?(&:error?)
+      end
+
+      # The CLI diagnostic overrides passed to ExecutionProfile resolution
+      # (precedence CLI > project config > built-in).
+      def diagnostic_cli_overrides
+        overrides = {}
+        overrides["name"] = options[:profile] if options[:profile] && !options[:profile].to_s.empty?
+        overrides["warnings_as_errors"] = true if options[:warnings_as_errors]
+        overrides["max_errors"] = options[:max_errors].to_i if options[:max_errors]
+        overrides["console"] = options[:console].to_s if options[:console] && !options[:console].to_s.empty?
+        overrides["structured"] = options[:structured].to_s if options[:structured] && !options[:structured].to_s.empty?
+        level = {}
+        if options[:abort_on_error]
+          level["error"] = "abort"
+          level["fatal"] = "abort"
+        end
+        if options[:keep_going]
+          level["error"] = "fallback"
+          level["fatal"] = "abort"
+        end
+        overrides["on_level"] = level unless level.empty?
+        overrides["name"] = "strict" if options[:strict] && !overrides.key?("name")
+        overrides
+      end
+
+      def evaluation_for_cli(diagnostics, build)
+        build&.diagnostic_evaluation ||
+          DiagnosticPolicy.evaluate(
+            build&.profile || ExecutionProfile.builtin("release"),
+            diagnostics, suppression: build&.suppression,
+          )
+      end
+
+      def write_cli_structured_sinks(evaluation)
+        if options[:diagnostics_json] && !options[:diagnostics_json].to_s.empty?
+          path = File.expand_path(options[:diagnostics_json].to_s)
+          FileUtils.mkdir_p(File.dirname(path))
+          File.write(path, DiagnosticSink.json_report(evaluation))
+        end
+        return unless options[:diagnostics_precono] && !options[:diagnostics_precono].to_s.empty?
+
+        path = File.expand_path(options[:diagnostics_precono].to_s)
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, DiagnosticSink.precono_jsonl(evaluation))
       end
 
       def report_format(value)

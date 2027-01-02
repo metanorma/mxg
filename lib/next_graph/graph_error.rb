@@ -8,12 +8,13 @@ module NextGraph
     DEFAULT_CODE = "mxg:error/general"
 
     attr_reader :origin, :detail, :code
-    attr_accessor :diagnostics
+    attr_accessor :diagnostics, :exit_code
 
     def initialize(message = nil, origin: nil, code: nil)
       @origin = origin
       @detail = message
       @code = code.to_s.empty? ? self.class.default_code : code.to_s
+      @exit_code = 1
       super(positioned(message, origin))
     end
 
@@ -35,6 +36,11 @@ module NextGraph
   # output port)
   class GraphConfigError < GraphError
     DEFAULT_CODE = "mxg:config/error"
+
+    def initialize(message = nil, origin: nil, code: nil)
+      super
+      @exit_code = 2
+    end
   end
 
   # the graph failed validation (kinds, ports, args, targets, cycles)

@@ -18,7 +18,8 @@ module NextGraph
     def parse_source_document(source)
       require "ceradoc"
 
-      path = source.path or raise GraphActionError, "ceradoc: source model has no file"
+      original_path = source.path or raise GraphActionError, "ceradoc: source model has no file"
+      path = workspace.prepared_source(original_path)
       resolved, needs, provides = CeradocSourceParser.parse_document(
         path: path,
         aliases: source.aliases,
@@ -26,9 +27,9 @@ module NextGraph
         missing_include: process.args.fetch("missing_include"),
         max_depth: process.args.fetch("max_depth"),
         allow_unsafe: process.args.fetch("allow_unsafe"),
-        parse_copy_path: File.join(step_dir, "parse-#{File.basename(path)}"),
+        parse_copy_path: File.join(step_dir, "parse-#{File.basename(original_path)}"),
       )
-      [resolved, needs, provides, path, source.source_path || path]
+      [resolved, needs, provides, path, source.source_path || original_path]
     end
 
     # the document header's own attributes (the ceradoc CoreModel Metadata)

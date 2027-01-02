@@ -17,16 +17,17 @@ module NextGraph
 
     def call
       document = inputs.fetch("document")
-      path = document.path or
+      original_path = document.path or
         raise GraphActionError, "metanorma.preprocess: document has no file"
+      path = workspace.prepared_source(original_path)
       collection = ExpressirCollection.rehydrate(inputs.fetch("collection")) or
         raise GraphActionError, "metanorma.preprocess: collection has no content"
       base_dir = if process.args["base_dir"]
                    File.expand_path(process.args["base_dir"], workspace.sample)
                  else
-                   File.dirname(path)
+                   File.dirname(original_path)
                  end
-      out = File.join(step_dir, File.basename(path))
+      out = File.join(step_dir, File.basename(original_path))
       preprocessor = MetanormaDocumentPreprocessor.new(collection: collection)
       text = preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
       source_id = document.attributes["source_id"].to_s
@@ -36,7 +37,7 @@ module NextGraph
       )
 
       GraphModel.new(id: result_id, kind: result_kind,
-                     content: text, path: out, source_path: path,
+                     content: text, path: out, source_path: original_path,
                      attributes: attributes, aliases: document.aliases,
                      provenance: provenance)
     end

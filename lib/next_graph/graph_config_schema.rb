@@ -19,8 +19,8 @@ module NextGraph
   class GraphConfigSchema
     ROOT_KEYS = %w[
       schema_version id include source_root data_sources components
-      expansions models processes outputs strict views layouts profiles site
-      variants parameters transforms projections
+      expansions models processes outputs strict execution_profile diagnostics views
+      layouts profiles site variants parameters transforms projections
     ].freeze
 
     SECTION_KEYS = {
@@ -38,6 +38,10 @@ module NextGraph
       "projections" => %w[name description schema_version parameters select
                           compose derive label present emit fidelity],
     }.freeze
+
+    DIAGNOSTICS_KEYS = %w[
+      name on_level on_category warnings_as_errors max_errors console structured suppression
+    ].freeze
 
     SITE_KEYS = %w[
       base_url base_path start_route routing_policy redirects nav_override
@@ -127,6 +131,8 @@ module NextGraph
       check_scalar(pairs, "source_root", "config")
       check_include(pairs)
       check_strict(pairs)
+      check_execution_profile(pairs)
+      check_diagnostics_block(pairs)
       check_site_block(pairs)
       check_variants_block(pairs)
       SECTION_KEYS.each_key { |section| check_section(section, pairs[section]) }
@@ -263,6 +269,57 @@ module NextGraph
       end
       %w[parameters derive present emit].each do |key|
         check_sequence(pairs, key, "projections", origin)
+      end
+    end
+
+
+    def check_execution_profile(pairs)
+      entry = pairs["execution_profile"] or return
+      value = scalar_value(entry[:value])
+      return if value.is_a?(String) && !value.empty?
+
+      add_error("\"execution_profile\" must be a profile name (release, strict, preview, editor, quiet)",
+                line: entry[:line], code: "mxg:config/invalid-type",
+                section: "config")
+    end
+
+    def check_diagnostics_block(pairs)
+      entry = pairs["diagnostics"] or return
+      unless mapping?(entry[:value])
+        add_error("\"diagnostics\" must be a mapping", line: entry[:line],
+                  code: "mxg:config/invalid-type", section: "diagnostics")
+        return
+      end
+      diagnostics_pairs = pairs_of(entry[:value])
+      origin = { section: "diagnostics", line: entry[:line] }
+      check_keys(diagnostics_pairs, DIAGNOSTICS_KEYS, "diagnostics", origin)
+      %w[console structured suppression].each do |key|
+        check_scalar(diagnostics_pairs, key, "diagnostics", origin)
+      end
+      %w[on_level on_category].each do |key|
+        item = diagnostics_pairs[key] or next
+        check_mapping(diagnostics_pairs, key, "diagnostics", origin)
+      end
+      warnings = diagnostics_pairs["warnings_as_errors"] or nil
+      if warnings
+        value = scalar_value(warnings[:value])
+        unless value == true || value == false
+          add_error("\"diagnostics.warnings_as_errors\" must be a boolean, got #{value.inspect}",
+                    **origin_kwargs(origin, line: warnings[:line]),
+                    code: "mxg:config/invalid-type")
+        end
+      end
+      max_errors = diagnostics_pairs["max_errors"] or nil
+      if max_errors
+        value = scalar_value(max_errors[:value])
+        numeric = value.is_a?(Integer) ||
+                  (value.is_a?(String) && value.match?(/\A\d+\z/))
+        parsed = numeric ? value.to_i : nil
+        unless parsed && parsed.positive?
+          add_error("\"diagnostics.max_errors\" must be a positive integer, got #{value.inspect}",
+                    **origin_kwargs(origin, line: max_errors[:line]),
+                    code: "mxg:config/invalid-type")
+        end
       end
     end
 

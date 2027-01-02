@@ -28,6 +28,20 @@ export interface Emit {
 }
 
 /**
+ * The declarative execution profile and diagnostic policy block: on_level / on_category actions, warnings_as_errors, max_errors and console/structured sink configuration.
+ */
+export interface ExecutionProfile {
+  name?: string;
+  on_level?: { [key: string]: string };
+  on_category?: { [key: string]: string };
+  warnings_as_errors?: boolean;
+  max_errors?: number;
+  console?: string;
+  structured?: string;
+  suppression?: string;
+}
+
+/**
  * A projection's fidelity contract: what node identities, anchors, links, text and semantics it preserves, and what reshaping it allows — parity is declared rather than assumed.
  */
 export interface Fidelity {
@@ -222,6 +236,8 @@ export interface OutputDocument {
   schema_version: "1";
   id: Id;
   strict?: boolean;
+  execution_profile?: string;
+  diagnostics?: ExecutionProfile;
   /**
    * Config files composed into this one (relative to this file): maps merge, lists append.
    */
@@ -331,6 +347,76 @@ export function validateEmit(value: unknown, path: string, diagnostics: Diagnost
     if (hasKey(value, "group_by")) {
       if (typeof value["group_by"] !== "string") {
         addDiagnostic(diagnostics, path + "." + "group_by", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["group_by"]));
+      } else {
+      }
+    }
+  }
+}
+
+export function validateExecutionProfile(value: unknown, path: string, diagnostics: Diagnostic[]): void {
+  if (!isObject(value)) {
+    addDiagnostic(diagnostics, path, "mxg:schema/invalid-type", "expected object, got " + describeValue(value));
+  } else {
+    validateAdditionalKeys(value, ["name", "on_level", "on_category", "warnings_as_errors", "max_errors", "console", "structured", "suppression"], path, diagnostics);
+    if (hasKey(value, "name")) {
+      if (typeof value["name"] !== "string") {
+        addDiagnostic(diagnostics, path + "." + "name", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["name"]));
+      } else {
+      }
+    }
+    if (hasKey(value, "on_level")) {
+      if (!isObject(value["on_level"])) {
+        addDiagnostic(diagnostics, path + "." + "on_level", "mxg:schema/invalid-type", "expected object, got " + describeValue(value["on_level"]));
+      } else {
+        for (const key of Object.keys(value["on_level"])) {
+          const additionalValue = value["on_level"][key];
+          const additionalPath = path + "." + "on_level" + "." + key;
+          if (typeof additionalValue !== "string") {
+            addDiagnostic(diagnostics, additionalPath, "mxg:schema/invalid-type", "expected string, got " + describeValue(additionalValue));
+          } else {
+          }
+        }
+      }
+    }
+    if (hasKey(value, "on_category")) {
+      if (!isObject(value["on_category"])) {
+        addDiagnostic(diagnostics, path + "." + "on_category", "mxg:schema/invalid-type", "expected object, got " + describeValue(value["on_category"]));
+      } else {
+        for (const key of Object.keys(value["on_category"])) {
+          const additionalValue = value["on_category"][key];
+          const additionalPath = path + "." + "on_category" + "." + key;
+          if (typeof additionalValue !== "string") {
+            addDiagnostic(diagnostics, additionalPath, "mxg:schema/invalid-type", "expected string, got " + describeValue(additionalValue));
+          } else {
+          }
+        }
+      }
+    }
+    if (hasKey(value, "warnings_as_errors")) {
+      if (typeof value["warnings_as_errors"] !== "boolean") {
+        addDiagnostic(diagnostics, path + "." + "warnings_as_errors", "mxg:schema/invalid-type", "expected boolean, got " + describeValue(value["warnings_as_errors"]));
+      }
+    }
+    if (hasKey(value, "max_errors")) {
+      if (typeof value["max_errors"] !== "number" || !Number.isInteger(value["max_errors"])) {
+        addDiagnostic(diagnostics, path + "." + "max_errors", "mxg:schema/invalid-type", "expected integer, got " + describeValue(value["max_errors"]));
+      }
+    }
+    if (hasKey(value, "console")) {
+      if (typeof value["console"] !== "string") {
+        addDiagnostic(diagnostics, path + "." + "console", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["console"]));
+      } else {
+      }
+    }
+    if (hasKey(value, "structured")) {
+      if (typeof value["structured"] !== "string") {
+        addDiagnostic(diagnostics, path + "." + "structured", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["structured"]));
+      } else {
+      }
+    }
+    if (hasKey(value, "suppression")) {
+      if (typeof value["suppression"] !== "string") {
+        addDiagnostic(diagnostics, path + "." + "suppression", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["suppression"]));
       } else {
       }
     }
@@ -1029,7 +1115,7 @@ export function validateRoot(value: unknown, path: string, diagnostics: Diagnost
     addDiagnostic(diagnostics, path, "mxg:schema/invalid-type", "expected object, got " + describeValue(value));
   } else {
     validateRequired(value, ["schema_version", "id"], path, diagnostics);
-    validateAdditionalKeys(value, ["schema_version", "id", "strict", "include", "outputs", "views", "layouts", "profiles", "parameters", "transforms", "projections", "site", "variants"], path, diagnostics);
+    validateAdditionalKeys(value, ["schema_version", "id", "strict", "execution_profile", "diagnostics", "include", "outputs", "views", "layouts", "profiles", "parameters", "transforms", "projections", "site", "variants"], path, diagnostics);
     if (hasKey(value, "schema_version")) {
       validateConst(value["schema_version"], "1", path + "." + "schema_version", diagnostics);
     }
@@ -1040,6 +1126,15 @@ export function validateRoot(value: unknown, path: string, diagnostics: Diagnost
       if (typeof value["strict"] !== "boolean") {
         addDiagnostic(diagnostics, path + "." + "strict", "mxg:schema/invalid-type", "expected boolean, got " + describeValue(value["strict"]));
       }
+    }
+    if (hasKey(value, "execution_profile")) {
+      if (typeof value["execution_profile"] !== "string") {
+        addDiagnostic(diagnostics, path + "." + "execution_profile", "mxg:schema/invalid-type", "expected string, got " + describeValue(value["execution_profile"]));
+      } else {
+      }
+    }
+    if (hasKey(value, "diagnostics")) {
+      validateExecutionProfile(value["diagnostics"], path + "." + "diagnostics", diagnostics);
     }
     if (hasKey(value, "include")) {
       if (!Array.isArray(value["include"])) {

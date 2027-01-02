@@ -26,6 +26,12 @@ module NextGraph
     # renders). Set by Build from the BuildPlan.
     attr_accessor :incremental_rebuild
 
+    # The active execution profile, suppression config and diagnostic
+    # preflight for this build; set by Build before the DAG runs. Actions
+    # read prepared_source(path) when a preview/editor fallback replaced a
+    # broken source with a visible placeholder or repaired SVG copy.
+    attr_accessor :execution_profile, :suppression_config
+
     def initialize(sample:, source_root:, out_root:)
       @sample = sample
       @source_root = source_root
@@ -34,6 +40,37 @@ module NextGraph
       @reinflate_slice = nil
       @build_options = nil
       @incremental_rebuild = nil
+      @execution_profile = nil
+      @suppression_config = nil
+      @diagnostic_preflight = nil
+      @reported_diagnostics = []
+    end
+
+    def diagnostic_preflight
+      @diagnostic_preflight ||= DiagnosticPreflight.new(workspace: self)
+    end
+
+    def prepared_source(path)
+      diagnostic_preflight.prepared_source(path)
+    end
+
+    def original_source(path)
+      diagnostic_preflight.original_source(path)
+    end
+
+    def report_diagnostic(diagnostic)
+      @reported_diagnostics << diagnostic
+      diagnostic
+    end
+
+    def report_diagnostics(diagnostics)
+      Array(diagnostics).each { |diagnostic| report_diagnostic(diagnostic) }
+    end
+
+    def drain_reported_diagnostics
+      items = @reported_diagnostics
+      @reported_diagnostics = []
+      items
     end
 
     def build_options

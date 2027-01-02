@@ -33,7 +33,7 @@
       "schema_version": "1",
       "compatibility": "exact",
       "migration": "none",
-      "checksum": "sha256:b706486bcb39dbb6a6d41c5cda9125e43a5f760be8b68bc5bee8991cb6936f38"
+      "checksum": "sha256:593ddf5cd45552a147d0b979965e3b7b8a814826916e34787b4e4cec8cc1b90e"
     },
     "Config::Layout": {
       "lml": "schema/lml/config/layout.lml",
@@ -90,6 +90,13 @@
       "compatibility": "exact",
       "migration": "none",
       "checksum": "sha256:dc0deafb492e76cdad697027ce809048cec6ceb5e274574a68030068271d526c"
+    },
+    "ExecutionProfile": {
+      "lml": "schema/lml/execution_profile.lml",
+      "schema_version": "1",
+      "compatibility": "exact",
+      "migration": "none",
+      "checksum": "sha256:f573c3903cecedc935cd4f4682c404f79a7489e66cbeb7fdd0e0aba348310078"
     },
     "Projection::Compose": {
       "lml": "schema/lml/projection/compose.lml",
@@ -164,7 +171,7 @@
       ],
       "compatibility": "exact",
       "migration": "none",
-      "checksum": "sha256:f2e68426d2119c952e37b61e01ea10458f3e1dea05555d8d7932a5b8f02bc8e1"
+      "checksum": "sha256:e5d0586c7a173d404dea58f4e894432c3e462d38c3c1f25a58c3ab2b06295b31"
     },
     "processes": {
       "schema": "schema/json/processes.schema.json",
@@ -174,7 +181,7 @@
       ],
       "compatibility": "exact",
       "migration": "none",
-      "checksum": "sha256:0595027fc085ef8f2a431c15d099238963286b7c18f0c315526664cede4c3f24"
+      "checksum": "sha256:b1f1f8461a9e9f9a9a10a4d45c27c1e39502a59134fff0db9f4089648a16f4e1"
     },
     "output": {
       "schema": "schema/json/output.schema.json",
@@ -184,7 +191,7 @@
       ],
       "compatibility": "exact",
       "migration": "none",
-      "checksum": "sha256:7f33e6fd7df13cd7e9c152fa117c24d326ddb6eeb83f4e9320ab35f894ad975a"
+      "checksum": "sha256:3239f58a14230d5143c5eb248b8b9456feaa3a77686c59386934f127c2c2b663"
     },
     "config": {
       "schema": "schema/json/config.schema.json",
@@ -194,7 +201,7 @@
       ],
       "compatibility": "exact",
       "migration": "none",
-      "checksum": "sha256:44065be578e8dccbb0d8bdacc433258c6a42d7ca50fc1999bcacfa07ee17d369"
+      "checksum": "sha256:9f4bedc94fbb23ca159cf212d814bb5199e37e2f7c7f40706384095892fc6f94"
     }
   }
 }

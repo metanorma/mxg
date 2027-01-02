@@ -21,7 +21,14 @@ require "next_graph"
 
 begin
   NextGraph::CLI.start(ARGV)
+rescue NextGraph::GraphConfigError => e
+  warn "error: #{e.message}"
+  exit(e.exit_code || 2)
 rescue NextGraph::GraphError => e
-  warn "#{e.class}: #{e.message}"
-  exit 1
+  warn "error: #{e.message}"
+  exit(e.exit_code || 1)
+rescue StandardError => e
+  diagnostic = NextGraph::Diagnostic.from_exception(e)
+  warn "internal error: #{diagnostic.message} [#{diagnostic.rule_id}]"
+  exit 3
 end

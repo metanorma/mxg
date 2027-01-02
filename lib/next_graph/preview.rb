@@ -130,8 +130,12 @@ module NextGraph
                 :last_result, :options, :budget
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
-                   budget: nil, options: nil)
+                   budget: nil, options: nil, execution_profile: nil,
+                   diagnostic_overrides: nil, strict: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
+      @execution_profile = execution_profile
+      @diagnostic_overrides = diagnostic_overrides
+      @strict = strict
       @sample = File.dirname(@config_paths.first)
       @options = normalize_options(out_root: out_root, targets: targets,
                                    cache: cache, budget: budget, options: options)
@@ -271,7 +275,8 @@ module NextGraph
       begin
         build = Build.new(
           @config_paths, out_root: @out_root, targets: @targets,
-          cache: @cache_enabled,
+          cache: @cache_enabled, execution_profile: @execution_profile,
+          diagnostic_overrides: @diagnostic_overrides, strict: @strict,
         )
         build.run
         status = build.build_report&.status || "ok"

@@ -390,6 +390,47 @@ of an MXG config file; it is not the Metanorma flavor document profile — see
 `script/generate_ts_bindings.rb --check` (the TypeScript bindings derived
 from the same JSON Schemas) are CI cleanliness gates.
 
+### 2.2.1 Execution profiles, diagnostics and sinks (#121)
+
+Root config keys `execution_profile:` (name) and `diagnostics:` (policy
+overrides) select diagnostics behavior. `ExecutionProfile` is a LutaML model
+with `name`, `on_level` (`fatal|error|warning|info` → `abort|fallback|warn|
+report|info|ignore`), `on_category` (rule id, category, wildcard or family),
+`warnings_as_errors`, `max_errors`, `console` (`full|summary|quiet`),
+`structured` (`precono|json|both|none`) and `suppression` (path to a
+`metanorma-validation-suppression/1` file). Resolution precedence is CLI
+overrides > project config > built-in profile. Built-ins: `release`
+(fatal/error abort, warning warn, info report; default), `strict` (warning
+also aborts; equivalent to `--strict`), `preview`/`draft` (fatal abort,
+recoverable data errors fallback, warning warn, nonzero exit), `editor`/`lsp`
+(never abort document diagnostics, console quiet, structured only), and
+`quiet` (release actions, console quiet). `max_errors` exceeding the limit
+forces an abort while keeping every diagnostic in the evaluation.
+
+Diagnostic taxonomy categories are `data.*`, `parse.*`, `presentation.*`,
+`validate.*` and `internal.*`; flavor rule codes map to
+`validate.<flavor_code>`. Severity scale: 0 fatal (abort), 1 error (release
+abort, preview fallback, editor report), 2 warning (strict escalates), 3
+info. Suppression applies before policy; suppressed diagnostics stay in the
+evaluation/payload with policy `suppressed` and an audit entry (rule,
+action, reason, original policy/severity).
+
+Source preflight emits typed diagnostics for `data.missing_asset`,
+`data.missing_include`, `data.missing_anchor`/`data.broken_xref`,
+`data.svg_repaired` (deterministic repaired copy under
+`build/diagnostics/repaired_svg/`), `data.invalid_svg`,
+`data.invalid_yaml`/`data.invalid_json`/`data.invalid_lml`. Release/strict
+abort before artifacts; preview/editor compile sanitized working copies with
+visible placeholders/markers (`build/diagnostics/placeholders/`), never raw
+stack traces.
+
+Structured sinks: `Diagnostic#to_json` via the LutaML `DiagnosticReport` in
+`build/diagnostics.json` and Precono JSONL events in
+`build/diagnostics.precono.jsonl` (explicit `--diagnostics-json FILE` /
+`--diagnostics-precono FILE` paths). Console defaults to a per-level/rule-id
+summary; `full` prints detail, `quiet` suppresses it. Exit codes: 0 no
+abort; 1 diagnostic abort/fallback; 2 CLI/config usage; 3 internal error.
+
 ## 2.3 `models:` — the model graph (produced targets and kinds)
 
 The model graph declares the targets the workflow produces, each with its
@@ -849,6 +890,8 @@ build directory:
 │  ├─ cache/                       content-addressed target cache
 │  ├─ lineage/<output>.json        per-artifact lineage records
 │  ├─ targets/<target-name>/       per-target work directory
+│  ├─ diagnostics.json             Diagnostic#to_json structured report
+│  ├─ diagnostics.precono.jsonl    Precono structured events
 │  └─ collection/
 │     ├─ diagnostics.json          errors, warnings, unresolved needs
 │     └─ emissions/<output>.json   emission summary per site/PDF output

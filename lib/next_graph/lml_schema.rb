@@ -128,6 +128,17 @@ module NextGraph
           "variants" => { "$ref" => "#/$defs/variant" },
         },
       },
+      "ExecutionProfile" => {
+        def_name: "execution_profile",
+        definition: "The declarative execution profile and diagnostic policy block: on_level / on_category " \
+                    "actions, warnings_as_errors, max_errors and console/structured sink configuration.",
+        property_overrides: {
+          "on_level" => { "type" => "object", "additionalProperties" => { "type" => "string" } },
+          "on_category" => { "type" => "object", "additionalProperties" => { "type" => "string" } },
+          "console" => { "type" => "string" },
+          "structured" => { "type" => "string" },
+        },
+      },
       "Config::DataSource" => {
         def_name: "data_source",
         definition: "A data-source entry of input.yml — the data declaration: its id (the target name), " \
@@ -360,8 +371,8 @@ module NextGraph
         description: "The static data declaration. Every entry is a data source — a model; documents are " \
                      "models too. Paths are relative to the config file. No YAML anchors/aliases/merge keys.",
         properties: %w[
-          schema_version id strict includes source_root data_sources views layouts profiles
-          parameters transforms projections site variants
+          schema_version id strict execution_profile diagnostics includes source_root
+          data_sources views layouts profiles parameters transforms projections site variants
         ],
         required: %w[schema_version id data_sources],
         min_items: { "data_sources" => 1 },
@@ -373,8 +384,8 @@ module NextGraph
                      "id = target name, kind + location), the process steps (Graph Process interface: id, " \
                      "processor, method, input, args, output), reusable components and expansions.",
         properties: %w[
-          schema_version id strict includes models processes components expansions views layouts
-          profiles parameters transforms projections site variants
+          schema_version id strict execution_profile diagnostics includes models processes
+          components expansions views layouts profiles parameters transforms projections site variants
         ],
         required: %w[schema_version id],
       },
@@ -384,8 +395,8 @@ module NextGraph
                      "graph processor method — a processor + method, the method's declared input ports bound " \
                      "to targets, and the method's args (the files.write engine: model port → destination arg).",
         properties: %w[
-          schema_version id strict includes outputs views layouts profiles parameters
-          transforms projections site variants
+          schema_version id strict execution_profile diagnostics includes outputs views layouts
+          profiles parameters transforms projections site variants
         ],
         required: %w[schema_version id],
       },
@@ -395,8 +406,9 @@ module NextGraph
                      "components, expansions, models, processes, outputs and the strict diagnostic policy. " \
                      "Composes with include (maps merge, lists append).",
         properties: %w[
-          schema_version id strict includes source_root data_sources components expansions models
-          processes outputs views layouts profiles site variants parameters transforms projections
+          schema_version id strict execution_profile diagnostics includes source_root data_sources
+          components expansions models processes outputs views layouts profiles site variants
+          parameters transforms projections
         ],
         required: %w[schema_version id],
       },

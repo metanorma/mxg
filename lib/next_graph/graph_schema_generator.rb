@@ -289,6 +289,38 @@ module NextGraph
         }
       end
 
+      def execution_profile_def
+        {
+          "type" => "string",
+          "minLength" => 1,
+          "description" => "Execution profile name: release (default), strict, preview, draft, editor, lsp or quiet.",
+        }
+      end
+
+      def diagnostics_def
+        {
+          "type" => "object",
+          "additionalProperties" => false,
+          "properties" => {
+            "name" => { "type" => "string" },
+            "on_level" => {
+              "type" => "object",
+              "additionalProperties" => { "type" => "string" },
+            },
+            "on_category" => {
+              "type" => "object",
+              "additionalProperties" => { "type" => "string" },
+            },
+            "warnings_as_errors" => { "type" => "boolean" },
+            "max_errors" => { "type" => "integer", "minimum" => 1 },
+            "console" => { "type" => "string", "enum" => %w[full summary quiet] },
+            "structured" => { "type" => "string", "enum" => %w[precono json both none] },
+            "suppression" => { "type" => "string" },
+          },
+          "description" => "The declarative execution profile overrides: level/category policy actions, warnings_as_errors, max_errors and sink configuration.",
+        }
+      end
+
       def strict_def
         {
           "type" => "boolean",
@@ -463,6 +495,8 @@ module NextGraph
           "schema_version" => { "const" => SCHEMA_VERSION },
           "id" => { "$ref" => "#/$defs/id" },
           "strict" => { "$ref" => "#/$defs/strict" },
+          "execution_profile" => { "$ref" => "#/$defs/execution_profile" },
+          "diagnostics" => { "$ref" => "#/$defs/diagnostics" },
           "include" => { "$ref" => "#/$defs/include" },
           "views" => {
             "type" => "array",
@@ -496,6 +530,8 @@ module NextGraph
       def common_root_defs(extra = {})
         {
           "strict" => strict_def,
+          "execution_profile" => execution_profile_def,
+          "diagnostics" => diagnostics_def,
           "include" => include_def,
           "view" => view_def,
           "layout" => layout_def,

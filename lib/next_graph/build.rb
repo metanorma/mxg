@@ -34,7 +34,8 @@ module NextGraph
                 :diagnostics, :strict, :config_paths, :projection_plan,
                 :projection_results, :projection_cache, :retain, :history,
                 :build_options, :incremental_plan, :provenance_manifest,
-                :selection, :budget, :budget_evaluation
+                :selection, :budget, :budget_evaluation, :profile,
+                :diagnostic_evaluation, :exit_code, :suppression
 
     def initialize(config_paths, out_root: nil, targets: nil, cache: true,
                    strict: nil, lock: nil, parity: false, lockfile: nil,
@@ -43,7 +44,8 @@ module NextGraph
                    no_valid: false, unresolved_eref_markers: false,
                    jobs: nil, incremental: false, state_file: nil,
                    provenance: nil, sign: nil, sign_key: nil,
-                   budget: nil, options: nil)
+                   budget: nil, options: nil, execution_profile: nil,
+                   diagnostic_overrides: nil)
       @config_paths = Array(config_paths).map { |path| File.expand_path(path) }
       @staged = staged
       @staged_steps = []
@@ -92,6 +94,43 @@ module NextGraph
       @selection = nil
       @budget = load_budget(budget)
       @budget_evaluation = nil
+      @diagnostic_overrides = diagnostic_overrides || {}
+      @profile_name_option = execution_profile
+      @profile = resolve_profile(@profile_name_option)
+      @suppression = load_suppression
+      @workspace.execution_profile = @profile
+      @workspace.suppression_config = @suppression
+      @diagnostic_evaluation = nil
+      @exit_code = 0
+    end
+
+    # Resolve the execution profile: built-in < project diagnostics block
+    # < CLI overrides. strict: true (CLI --strict or config strict:) is
+    # equivalent to the strict profile.
+    def resolve_profile(name = nil)
+      ExecutionProfile.resolve(
+        name: name || @resolver.execution_profile,
+        config: @resolver.diagnostics_config,
+        cli: @diagnostic_overrides,
+        strict: @strict == true ? true : nil,
+      )
+    end
+
+    def load_suppression
+      value = @profile.suppression
+      value = @diagnostic_overrides[:suppression] ||
+              @diagnostic_overrides["suppression"] if value.to_s.empty?
+      return nil if value.nil? || value.to_s.empty?
+
+      path = File.expand_path(value.to_s, @sample)
+      raise GraphConfigError, "diagnostics suppression file not found: #{path}" unless File.file?(path)
+
+      DiagnosticSuppression.from_file(path)
+    end
+
+    def evaluate_diagnostics(diagnostics = @diagnostics)
+      DiagnosticPolicy.evaluate(@profile, diagnostics,
+                                suppression: @suppression)
     end
 
     def strict?
@@ -117,6 +156,8 @@ module NextGraph
                                      projection_plan: @projection_plan)
       @diagnostics = validator.diagnostics.dup
       fail_before_run(validator, started) unless validation_passes?(validator)
+
+      run_preflight!(started)
 
       puts "validate: ok (#{@resolver.processes.size} steps, #{@resolver.targets.size} targets)"
       dag = @resolver.dag(@targets)
@@ -310,6 +351,38 @@ module NextGraph
       end.map { |target| target.id.to_s }
     end
 
+    # Preflight the configured sources for missing assets/includes/anchors,
+    # invalid SVG and malformed YAML/JSON/LML at the stage boundary before
+    # any action runs. Preview/editor profiles get sanitized source copies
+    # (visible placeholders / deterministic repaired SVG); abort profiles
+    # fail cleanly here before any artifact is written.
+    def run_preflight!(started)
+      preflight = @workspace.diagnostic_preflight
+      preflight.scan_inputs(@resolver)
+      @diagnostics.concat(preflight.diagnostics)
+      @diagnostics.concat(@workspace.drain_reported_diagnostics)
+      @diagnostic_evaluation = evaluate_diagnostics
+      return unless @diagnostic_evaluation.aborted?
+
+      message = preflight_failure_message
+      error = GraphValidationError.new(message)
+      error.diagnostics = @diagnostics
+      error.exit_code = @diagnostic_evaluation.exit_code
+      write_failed_report(started, error)
+      @exit_code = error.exit_code
+      raise error
+    end
+
+    def preflight_failure_message
+      errors = @diagnostics.count { |diagnostic| diagnostic.error? }
+      if errors.positive?
+        "build failed before execution: #{errors} error(s) " \
+          "(#{@diagnostics.find(&:error?)&.code})"
+      else
+        "build failed before execution under #{@profile.name} profile"
+      end
+    end
+
     def validation_passes?(validator)
       return false unless validator.valid?
       return false if @strict && validator.warnings.any?
@@ -371,6 +444,7 @@ module NextGraph
 
     def run_resolved(dag)
       @executor.run(dag)
+      @diagnostics.concat(@workspace.drain_reported_diagnostics)
     rescue GraphError => e
       record_error_diagnostic(e)
       write_failed_report(GraphMetrics.now, e)
@@ -943,10 +1017,13 @@ module NextGraph
       steps = report_steps
       duration_ms = GraphMetrics.ms_since(started)
       memory_kb = GraphMetrics.sample_rss!
+      @diagnostics.concat(@workspace.drain_reported_diagnostics)
       @budget_evaluation = evaluate_budget(steps: steps,
                                             duration_ms: duration_ms,
                                             memory_kb: memory_kb)
       @diagnostics.concat(@budget_evaluation.diagnostics) if @budget_evaluation
+      @diagnostic_evaluation = evaluate_diagnostics
+      @exit_code = @diagnostic_evaluation.exit_code
       @diagnostic_report = GraphDiagnosticReport.new(
         diagnostics: @diagnostics, config_paths: @config_paths, strict: @strict
       )
@@ -956,9 +1033,12 @@ module NextGraph
                                        budget: @budget_evaluation)
       @build_report.write(report_path)
       write_diagnostics_artifact
-      unless @diagnostic_report.passed?
+      write_structured_diagnostics
+      if @diagnostic_evaluation.aborted? ||
+         (@exit_code.positive? && !@profile.name.to_s.match?(/\A(?:editor|lsp)\z/))
         error = GraphValidationError.new(failure_message)
         error.diagnostics = @diagnostics
+        error.exit_code = @exit_code
         raise error
       end
       puts "build: ok"
@@ -982,13 +1062,43 @@ module NextGraph
     def failure_message
       counts = @diagnostic_report.counts
       if counts["error"].positive?
-        "build failed: #{counts['error']} error(s), #{counts['warning']} warning(s)"
+        message = "build failed: #{counts['error']} error(s), #{counts['warning']} warning(s)"
+        if @diagnostic_evaluation&.fallback? && !@diagnostic_evaluation.aborted?
+          message += " (fallback rendered under #{@profile.name} profile)"
+        end
+        message
       else
         "build failed: #{counts['warning']} warning(s) under strict policy"
       end
     end
 
+    # write the structured diagnostic channels beside the report:
+    # build/diagnostics.json (Diagnostic#to_json via the Lutaml report)
+    # and, when the profile selects it, build/diagnostics.precono.jsonl.
+    def write_structured_diagnostics
+      evaluation = @diagnostic_evaluation ||
+                   evaluate_diagnostics
+      dir = File.dirname(report_path)
+      FileUtils.mkdir_p(dir)
+      @structured_diagnostics_paths = []
+      structured = @profile.structured.to_s
+      if %w[json both none].include?(structured) && structured != "none"
+        path = File.join(dir, "diagnostics.json")
+        File.write(path, DiagnosticSink.json_report(evaluation))
+        @structured_diagnostics_paths << path
+      end
+      if %w[precono both].include?(structured)
+        path = File.join(dir, "diagnostics.precono.jsonl")
+        File.write(path, DiagnosticSink.precono_jsonl(evaluation))
+        @structured_diagnostics_paths << path
+      end
+      @structured_diagnostics_paths
+    rescue SystemCallError
+      []
+    end
+
     def write_failed_report(started, error)
+      @diagnostic_evaluation ||= evaluate_diagnostics
       @diagnostic_report = GraphDiagnosticReport.new(
         diagnostics: @diagnostics, config_paths: @config_paths, strict: @strict
       )
@@ -996,6 +1106,7 @@ module NextGraph
                                        status: "failed", error: error.message)
       @build_report.write(report_path)
       write_diagnostics_artifact
+      write_structured_diagnostics
     rescue SystemCallError
       nil
     end
@@ -1004,7 +1115,9 @@ module NextGraph
                          duration_ms: nil, memory_kb: nil, budget: nil)
       GraphBuildReport.new(
         config_paths: @config_paths, strict: @strict,
-        status: status || (report.passed? ? "ok" : "failed"),
+        status: status || (@diagnostic_evaluation ?
+          (@exit_code.zero? ? "ok" : "failed") :
+          (report.passed? ? "ok" : "failed")),
         steps: steps || report_steps, artifacts: @artifacts,
         cache: @executor.cache_stats.merge(
           "projections" => @projection_cache.stats,

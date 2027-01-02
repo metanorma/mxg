@@ -27,10 +27,11 @@ module NextGraph
       output_children = children.map do |child|
         relative = relative_path(child, documents)
         out = File.join(step_dir, relative)
+        original_path = child.path
         base_dir = if process.args["base_dir"]
                      File.expand_path(process.args["base_dir"], workspace.sample)
                    else
-                     File.dirname(child.path)
+                     File.dirname(original_path)
                    end
         schema_id = child.attributes["schema_id"]
         text = preprocess_child(preprocessor, child, collection, out, base_dir)
@@ -75,19 +76,20 @@ module NextGraph
 
     def preprocess_child(preprocessor, child, collection, out, base_dir)
       schema_id = child.attributes["schema_id"]
+      path = workspace.prepared_source(child.path)
       unless schema_id
-        return preprocessor.preprocess(child.path, out_path: out, base_dir: base_dir)
+        return preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
       end
 
       require "expressir"
       schema = Array(collection.schemas).find { |candidate| candidate.id == schema_id }
       unless schema
-        return preprocessor.preprocess(child.path, out_path: out, base_dir: base_dir)
+        return preprocessor.preprocess(path, out_path: out, base_dir: base_dir)
       end
 
       filtered = Expressir::Model::Repository.new(schemas: [schema])
       MetanormaDocumentPreprocessor.new(collection: filtered)
-        .preprocess(child.path, out_path: out, base_dir: base_dir)
+        .preprocess(path, out_path: out, base_dir: base_dir)
     end
 
     def relative_path(child, documents)

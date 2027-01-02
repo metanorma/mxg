@@ -400,6 +400,11 @@ module NextGraph
         child: child, relative: relative, base_dir: base_dir,
         step_dir: step_dir,
       ).prepare
+      prepared = workspace.prepared_source(src)
+      if prepared == src && child.source_path
+        prepared = workspace.prepared_source(child.source_path)
+      end
+      src = prepared
       extensions = compile_extensions(child)
       base = File.basename(src, ".adoc")
       expected = expected_outputs(extensions, out_dir, base)

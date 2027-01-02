@@ -155,6 +155,20 @@ module NextGraph
       @config.strict?
     end
 
+    # the execution profile name declared by the config (nil when none)
+    def execution_profile
+      @config.execution_profile
+    end
+
+    # the declared diagnostics profile overrides
+    def diagnostics_config
+      @config.diagnostics_config
+    end
+
+    def diagnostics_declared?
+      @config.diagnostics_declared?
+    end
+
     def views
       @config.views
     end

@@ -43,6 +43,51 @@ module NextGraph
       @documents.any? { |document| document.declaration.strict == true }
     end
 
+    # the execution profile name declared by the composed config, if any
+    def execution_profile
+      found = nil
+      @documents.each do |document|
+        value = document.declaration.execution_profile
+        found = value.to_s unless value.to_s.empty?
+      end
+      found
+    end
+
+    # the merged diagnostics profile overrides declared across the
+    # composed config documents (later declarations override earlier keys)
+    def diagnostics_config
+      merged = ExecutionProfile.new(
+        on_level: {}, on_category: {}, warnings_as_errors: nil,
+        max_errors: nil, console: nil, structured: nil, suppression: nil,
+      )
+      @documents.each do |document|
+        declaration = document.declaration.diagnostics
+        next unless declaration
+
+        data = declaration.respond_to?(:to_override_hash) ? declaration.to_override_hash : declaration
+        next if data.nil? || data.empty?
+
+        hashes = (merged.on_level || {}).merge(data["on_level"] || data[:on_level] || {})
+        cats = (merged.on_category || {}).merge(data["on_category"] || data[:on_category] || {})
+        merged = ExecutionProfile.new(
+          name: data["name"] || data[:name] || merged.name,
+          on_level: hashes,
+          on_category: cats,
+          warnings_as_errors: data.key?("warnings_as_errors") || data.key?(:warnings_as_errors) ? data["warnings_as_errors"] || data[:warnings_as_errors] : merged.warnings_as_errors,
+          max_errors: data["max_errors"] || data[:max_errors] || merged.max_errors,
+          console: data["console"] || data[:console] || merged.console,
+          structured: data["structured"] || data[:structured] || merged.structured,
+          suppression: data["suppression"] || data[:suppression] || merged.suppression,
+        )
+      end
+      merged
+    end
+
+    # the diagnostics block explicitly declared (nil when none)
+    def diagnostics_declared?
+      @documents.any? { |document| !document.declaration.diagnostics.nil? }
+    end
+
     # the source root: the first declared source_root (expanded) or the
     # sample directory
     def source_root

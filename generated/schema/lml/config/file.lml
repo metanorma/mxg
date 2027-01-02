@@ -11,6 +11,10 @@ class Config::File {
 
   attribute strict, Boolean
 
+  attribute execution_profile, String
+
+  attribute diagnostics, ExecutionProfile
+
   includes: String [0..n] {
     definition "Config files composed into this one (relative to this file): maps merge, lists append."
   }
@@ -85,6 +89,8 @@ class Config::File {
     map "schema_version" schema_version
     map "id" id
     map "strict" strict
+    map "execution_profile" execution_profile
+    map "diagnostics" diagnostics
     map "include" includes
     map "source_root" source_root
     map "data_sources" data_sources

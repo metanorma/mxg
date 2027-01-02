@@ -1434,6 +1434,41 @@ additively, by the generated LML JSON Schema + `LmlSchemaVersionPolicy`
 `mxg build` also writes `build/report.json` and
 `build/collection/diagnostics.json`.
 
+**Execution profiles and fail-nice diagnostics (#121).** Diagnostics are
+`NextGraph::Diagnostic` LutaML models (`rule_id`, `category`, `stage`,
+`source_span`, `node_anchor`/`node_id`, `severity` 0 fatal / 1 error /
+2 warning / 3 info, `policy`, `message_ref`, `params`, `message`,
+`remediation`, `context`, `causes`) serialized with lutaml-model. The
+taxonomy maps `data.*` (missing asset/include/anchor/broken xref, repaired
+or invalid SVG, malformed YAML/JSON/LML), `parse.*`, `presentation.*`,
+`validate.*` (including flavor codes such as `STANDOC_44`/`ISO_69`) and
+`internal.*` (always abort). `ExecutionProfile` (`lib/next_graph/execution_profile.rb`)
+is declarative data plus `on_level`/`on_category` policy maps,
+`warnings_as_errors`, `max_errors`, `console` (`full|summary|quiet`) and
+`structured` (`precono|json|both|none`) sinks; built-ins are `release`
+(default), `strict`, `preview`/`draft`, `editor`/`lsp` and `quiet`.
+Precedence is CLI overrides (`--profile`, `--strict`,
+`--warnings-as-errors`, `--max-errors`, `--console`, `--structured`,
+`--abort-on-error`, `--keep-going`) > project `execution_profile:` /
+`diagnostics:` config > built-in. Suppression rules
+(`diagnostics.suppression:` or `metanorma-validation-suppression/1`)
+evaluate before policy; suppressed findings remain in the structured
+payload with `policy: suppressed` and an audit entry in `summary.audit`.
+
+A preflight at the stage boundary turns missing images/includes/anchors,
+invalid SVG (Claricle/Eikogram repair; repaired copy recorded under
+`build/diagnostics/repaired_svg/`) and malformed YAML/JSON/LML into typed
+diagnostics instead of stack traces: `release`/`strict` abort before any
+artifact, `preview` transparently renders visible placeholders/markers
+(placeholder SVGs under `build/diagnostics/placeholders/`) and exits 1,
+`editor` is console-silent and reports structured only (exit 0 on document
+diagnostics). Structured output is written to `build/diagnostics.json`
+(`Diagnostic#to_json` via the LutaML `DiagnosticReport`) and
+`build/diagnostics.precono.jsonl` (Precono events carrying all diagnostic
+fields); `--diagnostics-json FILE` / `--diagnostics-precono FILE` also write
+explicit paths. Exit codes: 0 no abort (warnings/info allowed), 1 diagnostic
+abort/fallback, 2 CLI/config usage, 3 internal error.
+
 **Build report, cache, lineage, lock, GC.** `mxg build` runs the DAG with a
 content-addressed target cache (`build/cache/`, per-source and per-process
 content keys), records each step's status (`built`/`cached`/`source`),
