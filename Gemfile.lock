@@ -1030,7 +1030,7 @@ GEM
       lutaml (~> 0.12.48)
       thor
     logger (1.7.0)
-    lutaml (0.12.84)
+    lutaml (0.12.85)
       base64 (>= 0.1.1)
       bigdecimal
       canon
@@ -1043,7 +1043,7 @@ GEM
       rb_sys (~> 0.9.130)
       rubyzip (~> 3.7)
       thor (~> 1.4)
-    lutaml (0.12.84-arm64-darwin)
+    lutaml (0.12.85-arm64-darwin)
       base64 (>= 0.1.1)
       bigdecimal
       canon
@@ -1055,7 +1055,7 @@ GEM
       precono (~> 0.1)
       rubyzip (~> 3.7)
       thor (~> 1.4)
-    lutaml (0.12.84-x86_64-linux-gnu)
+    lutaml (0.12.85-x86_64-linux-gnu)
       base64 (>= 0.1.1)
       bigdecimal
       canon
@@ -1646,9 +1646,9 @@ CHECKSUMS
   loc_marc (0.2.4) sha256=b13141954ba7e68f883da407ced818ee7f9aa557a6f945500a4052486bcff99a
   loc_mods (0.3.3) sha256=83bdd307ef7682bcd38775c175efdd665b98c9c42bfe9a4510fbd5c379ea70fd
   logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
-  lutaml (0.12.84) sha256=3def9f7044b74f8de0c42f8dc4961b92dbf952644e6255c39580a2e4d238c822
-  lutaml (0.12.84-arm64-darwin) sha256=adc1ec5c2e6f6b75f3ee21247ec501ca23e26d8f0507bfd44afb6e263a121587
-  lutaml (0.12.84-x86_64-linux-gnu) sha256=6f2066433d16e5a9721d0c14d3af0fc3ab24a524d2ff7d81b286703cb5ad970a
+  lutaml (0.12.85) sha256=2911eb4e3df81209233039bc95f6ea642ac453db5ea9eba12e4d4974806a1fcf
+  lutaml (0.12.85-arm64-darwin) sha256=d12dd479da496b66780e202a816871ab775bf52ac8e471df689f979a5d8f6b93
+  lutaml (0.12.85-x86_64-linux-gnu) sha256=f73ef8facd9f096f0189dfba30c63f76fdf0ed441817cdf0cdb172e002fa1c7b
   lutaml-graphviz (0.1.0) sha256=790188290e17a044f8d85abe5be2a8e51f34376e0dedbfbffae58c6f40f8f267
   lutaml-hal (0.2.13) sha256=7cdd5e21e441bf77bed3f7f25e8b829b6f0021b733afd252a50e42a589f6d8c8
   lutaml-jsonschema (0.1.35) sha256=76e89232e2b2069ba2c7c11e95d380b53f0b31b475969aa82dfd7eb45974ddeb

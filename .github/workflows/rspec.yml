@@ -13,6 +13,14 @@ jobs:
   rspec:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Ruby 3.4 is the compatibility floor (no Ractor::Port, so the
+        # bounded Ractor pool falls back to the sequential path) and Ruby
+        # 4.1 is the development/optimization runtime with real Ractor
+        # workers.
+        ruby: ['3.4', '4.1']
     steps:
       - uses: actions/checkout@v6
 
@@ -25,7 +33,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.4'
+          ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
 
       - name: Check generated schemas

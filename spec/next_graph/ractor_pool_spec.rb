@@ -103,6 +103,8 @@ RSpec.describe NextGraph::RactorPool do
   end
 
   it "falls back to the caller Ractor when a worker raises a Ractor error" do
+    skip "Ractors are unavailable on this runtime" unless described_class.available?
+
     pool = described_class.new(worker: RactorPoolSpecIsolationWorker, size: 2,
                                per_worker_kb: generous_per_worker,
                                memory_budget_kb: generous_budget)
@@ -144,6 +146,17 @@ RSpec.describe NextGraph::RactorPool do
 
   it "disables the pool through the environment" do
     pool = described_class.new(worker: RactorPoolSpecWorker, size: 4,
+                               env: { "MXG_RACTOR_WORKERS" => "0" },
+                               per_worker_kb: generous_per_worker,
+                               memory_budget_kb: generous_budget)
+    expect(pool.map([1, 2, 3])).to eq([2, 4, 6])
+    expect(pool.mode).to eq(:sequential)
+    expect(pool.stats["fallback_reason"]).to include("MXG_RACTOR_WORKERS")
+  end
+
+  it "reports an explicit environment disable over runtime unavailability" do
+    pool = described_class.new(worker: RactorPoolSpecWorker, available: false,
+                               size: 4,
                                env: { "MXG_RACTOR_WORKERS" => "0" },
                                per_worker_kb: generous_per_worker,
                                memory_budget_kb: generous_budget)
