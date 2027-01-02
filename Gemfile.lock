@@ -1,4 +1,47 @@
 GIT
+  remote: https://github.com/lutaml/lutaml.git
+  revision: a217de15953773f1e63a68b6632d1a338f22e02c
+  ref: a217de15953773f1e63a68b6632d1a338f22e02c
+  specs:
+    lutaml (0.12.85)
+      base64 (>= 0.1.1)
+      bigdecimal
+      canon
+      concurrent-ruby
+      liquid (~> 5.14)
+      moxml (~> 0.6.55)
+      ostruct
+      parsanol (~> 1.7)
+      precono (~> 0.1)
+      rb_sys (~> 0.9.130)
+      rubyzip (~> 3.7)
+      thor (~> 1.4)
+    lutaml (0.12.85-arm64-darwin)
+      base64 (>= 0.1.1)
+      bigdecimal
+      canon
+      concurrent-ruby
+      liquid (~> 5.14)
+      moxml (~> 0.6.55)
+      ostruct
+      parsanol (~> 1.7)
+      precono (~> 0.1)
+      rubyzip (~> 3.7)
+      thor (~> 1.4)
+    lutaml (0.12.85-x86_64-linux-gnu)
+      base64 (>= 0.1.1)
+      bigdecimal
+      canon
+      concurrent-ruby
+      liquid (~> 5.14)
+      moxml (~> 0.6.55)
+      ostruct
+      parsanol (~> 1.7)
+      precono (~> 0.1)
+      rubyzip (~> 3.7)
+      thor (~> 1.4)
+
+GIT
   remote: https://github.com/metanorma/html2doc.git
   revision: 66328ad88f5baa56470e1f7b582d1568f8ff317e
   branch: feat/mxg-stack
@@ -1030,43 +1073,6 @@ GEM
       lutaml (~> 0.12.48)
       thor
     logger (1.7.0)
-    lutaml (0.12.85)
-      base64 (>= 0.1.1)
-      bigdecimal
-      canon
-      concurrent-ruby
-      liquid (~> 5.14)
-      moxml (~> 0.6.55)
-      ostruct
-      parsanol (~> 1.7)
-      precono (~> 0.1)
-      rb_sys (~> 0.9.130)
-      rubyzip (~> 3.7)
-      thor (~> 1.4)
-    lutaml (0.12.85-arm64-darwin)
-      base64 (>= 0.1.1)
-      bigdecimal
-      canon
-      concurrent-ruby
-      liquid (~> 5.14)
-      moxml (~> 0.6.55)
-      ostruct
-      parsanol (~> 1.7)
-      precono (~> 0.1)
-      rubyzip (~> 3.7)
-      thor (~> 1.4)
-    lutaml (0.12.85-x86_64-linux-gnu)
-      base64 (>= 0.1.1)
-      bigdecimal
-      canon
-      concurrent-ruby
-      liquid (~> 5.14)
-      moxml (~> 0.6.55)
-      ostruct
-      parsanol (~> 1.7)
-      precono (~> 0.1)
-      rubyzip (~> 3.7)
-      thor (~> 1.4)
     lutaml-graphviz (0.1.0)
       lutaml
       ruby-graphviz
@@ -1495,6 +1501,7 @@ DEPENDENCIES
   ceradoc
   edoxen
   html2doc!
+  lutaml!
   metanorma!
   metanorma-bipm!
   metanorma-bsh!
@@ -1646,9 +1653,9 @@ CHECKSUMS
   loc_marc (0.2.4) sha256=b13141954ba7e68f883da407ced818ee7f9aa557a6f945500a4052486bcff99a
   loc_mods (0.3.3) sha256=83bdd307ef7682bcd38775c175efdd665b98c9c42bfe9a4510fbd5c379ea70fd
   logger (1.7.0) sha256=196edec7cc44b66cfb40f9755ce11b392f21f7967696af15d274dde7edff0203
-  lutaml (0.12.85) sha256=2911eb4e3df81209233039bc95f6ea642ac453db5ea9eba12e4d4974806a1fcf
-  lutaml (0.12.85-arm64-darwin) sha256=d12dd479da496b66780e202a816871ab775bf52ac8e471df689f979a5d8f6b93
-  lutaml (0.12.85-x86_64-linux-gnu) sha256=f73ef8facd9f096f0189dfba30c63f76fdf0ed441817cdf0cdb172e002fa1c7b
+  lutaml (0.12.85)
+  lutaml (0.12.85-arm64-darwin)
+  lutaml (0.12.85-x86_64-linux-gnu)
   lutaml-graphviz (0.1.0) sha256=790188290e17a044f8d85abe5be2a8e51f34376e0dedbfbffae58c6f40f8f267
   lutaml-hal (0.2.13) sha256=7cdd5e21e441bf77bed3f7f25e8b829b6f0021b733afd252a50e42a589f6d8c8
   lutaml-jsonschema (0.1.35) sha256=76e89232e2b2069ba2c7c11e95d380b53f0b31b475969aa82dfd7eb45974ddeb
