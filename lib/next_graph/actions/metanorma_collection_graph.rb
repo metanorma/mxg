@@ -11,6 +11,11 @@ module NextGraph
 
     method_name "collection-graph"
 
+    # loading every member's attached document model to build the graph
+    # grows this process by gigabytes Ruby keeps resident; the graph is
+    # built in an isolated child that exits with its heap
+    process_isolated true
+
     def call
       require_metanorma!
 

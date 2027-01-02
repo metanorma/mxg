@@ -45,6 +45,21 @@ module NextGraph
         nil
       end
 
+      # Whether the action's target is built in its own forked process:
+      # the executor materializes the target's inputs and runs the action
+      # in a child that stores the produced model in the shared cache and
+      # exits with its heap, then reloads the cached model — a step that
+      # would hold the whole collection's inputs in memory
+      # (metanorma.collection-graph loads every member's attached
+      # document model) never grows the build process, whose heap Ruby
+      # does not return to the OS. Needs an enabled target cache; the
+      # executor falls back to the in-process run when the platform cannot
+      # fork, the cache is unavailable, or the model is not cacheable.
+      def process_isolated(flag = nil)
+        @process_isolated = flag unless flag.nil?
+        @process_isolated == true
+      end
+
       # Whether the action may run in a worker Ractor for an independent
       # DAG node. The executor builds a shareable job from the process,
       # its resolved inputs and a workspace descriptor and runs it through
