@@ -198,6 +198,7 @@ The composed file types (`{type}+{syntax}` — the type over the syntax):
 | kind | mime | file model |
 |---|---|---|
 | `file:metanorma+adoc` | `text/vnd.metanorma.asciidoc` | Metanorma document source (.adoc with its include:: tree) |
+| `file:metanorma+selagraph` | `text/vnd.selagraph` | Metanorma document source (.sel authored in Selagraph) |
 | `file:metanorma+xml` | `application/vnd.metanorma+xml` | Metanorma XML |
 | `file:metanorma+html` | `text/vnd.metanorma.html` | Metanorma HTML |
 | `file:liquid+adoc` | `text/vnd.metanorma.liquid+asciidoc` | Liquid template that generates AsciiDoc |
@@ -418,8 +419,9 @@ models:
 
 ## 2.4 The graph first — ceradoc and its includes
 
-The data source model node (`file:metanorma+adoc`) is built from the
-file before any workflow step runs: ceradoc parses the adoc and resolves its
+The data source model node (`file:metanorma+adoc` or
+`file:metanorma+selagraph`) is built from the file before any workflow step
+runs: ceradoc parses the source in its declared syntax and resolves its
 `include::` directives, so the node is the whole source file with the include
 tree spliced in — its sections, blocks, bibliography, and its native
 `needs`/`provides` read out of the content.
@@ -630,6 +632,21 @@ Referenceable entities: a need and its provide share the same class object
 kind; `InformationNodeNeed` / `InformationNodeProvide` are roles over that
 shared `GraphReference`. `GraphLinker` matches a need to a provide of the
 same reference class and id.
+
+### 2.9.1 Selagraph config documents
+
+`input`, `processes`, `output` and composed config documents may be authored in
+Selagraph (`.sel`). A config document is one top-level `mxg.config` typed
+block; nested typed blocks name the config sections (`mxg.data-source`,
+`mxg.model`, `mxg.process`, `mxg.output`, `mxg.view`, `mxg.layout`,
+`mxg.profile`, `mxg.parameter`, `mxg.transform`, `mxg.projection`, `mxg.site`,
+`mxg.variants`, `mxg.component`, `mxg.expansion`). Scalar entries fill fields,
+`key { ... }` entries fill map fields, and nested typed blocks fill collection
+fields. `include: ["base.sel"]` or the Ceradoc `include "base.sel"` directive
+composes another config file. The syntax adapter constructs the key/value hash
+and `Config::File.from_hash` materializes the typed config through lutaml-model;
+the resulting `Config::File` feeds the same validator, resolver and executor as
+the YAML path.
 
 ## 2.10 Components and expansions — parameterized subgraphs
 

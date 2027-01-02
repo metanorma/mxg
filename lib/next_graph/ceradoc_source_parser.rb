@@ -22,12 +22,12 @@ module NextGraph
     # Returns [resolved, needs, provides].
     def parse_document(path:, aliases: [], resolve_includes:,
                        missing_include:, max_depth:, allow_unsafe:,
-                       parse_copy_path: nil)
+                       parse_copy_path: nil, format: :asciidoc)
       resolved = NextGraph::Plugins.with_context(
         base_dir: File.dirname(path), docfile: path,
         defer_postprocess: true,
       ) do
-        doc = parse_file(path, parse_copy_path)
+        doc = parse_file(path, parse_copy_path, format: format)
         resolved_doc = if resolve_includes
                          Ceradoc.resolve_includes(
                            doc,
@@ -40,13 +40,24 @@ module NextGraph
                        else
                          doc
                        end
-        NextGraph::Plugins.postprocess_core(resolved_doc, :asciidoc,
+        NextGraph::Plugins.postprocess_core(resolved_doc, format,
                                             final: true)
       end
       needs, provides = document_needs_provides(resolved)
       provides = (provides + document_alias_provides(resolved, aliases))
                  .uniq { |provide| [provide.reference.class, provide.reference.id] }
       [resolved, needs, provides]
+    end
+
+    # The source syntax is declared on the data source kind; a source that
+    # declares a Selagraph kind is read by the Selagraph spoke, every other
+    # document source by the AsciiDoc spoke.
+    def source_document_format(kind:, path:)
+      kind = kind.to_s
+      return :selagraph if kind.include?("metanorma+selagraph")
+      return :selagraph if File.extname(path.to_s).downcase == ".sel"
+
+      :asciidoc
     end
 
     # the document header's own attributes (the ceradoc CoreModel Metadata)
@@ -127,10 +138,13 @@ module NextGraph
       [needs, provides]
     end
 
-    def parse_file(path, parse_copy_path)
-      Ceradoc.parse_file(path)
+    def parse_file(path, parse_copy_path, format: :asciidoc)
+      Ceradoc.parse_file(path, format: format)
     rescue Lutaml::Model::InvalidFormatError
-      Ceradoc.parse_file(commentless_parse_source(path, parse_copy_path))
+      raise unless format == :asciidoc
+
+      Ceradoc.parse_file(commentless_parse_source(path, parse_copy_path),
+                         format: format)
     end
 
     # Ceradoc's rich-model materializer currently emits a scalar child for

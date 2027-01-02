@@ -86,6 +86,7 @@ module NextGraph
       {
         path: path,
         aliases: Array(source.aliases).map(&:to_s),
+        format: CeradocSourceParser.source_document_format(kind: source.kind, path: path),
         resolve_includes: process.args.fetch("resolve_includes"),
         missing_include: process.args.fetch("missing_include").to_s,
         max_depth: process.args.fetch("max_depth"),

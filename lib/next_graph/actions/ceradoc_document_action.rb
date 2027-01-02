@@ -22,6 +22,7 @@ module NextGraph
       resolved, needs, provides = CeradocSourceParser.parse_document(
         path: path,
         aliases: source.aliases,
+        format: CeradocSourceParser.source_document_format(kind: source.kind, path: path),
         resolve_includes: process.args.fetch("resolve_includes"),
         missing_include: process.args.fetch("missing_include"),
         max_depth: process.args.fetch("max_depth"),

@@ -145,6 +145,8 @@ RSpec.describe NextGraph::RactorPool do
   end
 
   it "disables the pool through the environment" do
+    skip "Ractors are unavailable on this runtime" unless described_class.available?
+
     pool = described_class.new(worker: RactorPoolSpecWorker, size: 4,
                                env: { "MXG_RACTOR_WORKERS" => "0" },
                                per_worker_kb: generous_per_worker,
@@ -185,6 +187,8 @@ RSpec.describe NextGraph::RactorPool do
   end
 
   it "enforces the memory budget before dispatching to Ractors" do
+    skip "Ractors are unavailable on this runtime" unless described_class.available?
+
     pool = described_class.new(worker: RactorPoolSpecWorker, size: 2,
                                per_worker_kb: 1, memory_budget_kb: 2)
     expect(pool.map([1, 2, 3])).to eq([2, 4, 6])
@@ -209,6 +213,8 @@ RSpec.describe NextGraph::RactorPool do
   end
 
   it "caps the pool size by the requested jobs" do
+    skip "Ractors are unavailable on this runtime" unless described_class.available?
+
     pool = described_class.new(worker: RactorPoolSpecWorker, size: 6,
                                requested: 2, cores: 8,
                                per_worker_kb: generous_per_worker,

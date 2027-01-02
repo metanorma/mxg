@@ -473,11 +473,11 @@ RSpec.describe "collection site fragment payload pages" do
       expect(layout.path_template).to eq("{ancestor_path}/{slug}.html")
     end
 
-    it "selects the SMOL clause/schema page grain at depth 3" do
+    it "selects the SMOL section and annex page grain at depth 3" do
       path = pilot_path("3-suma-iso-10303/smol-views.yaml")
       query = view_query(path, "site-pages")
       kinds = query.predicates.find { |predicate| predicate.field == "kind" }
-      expect(kinds.values).to include("publication", "part", "clause")
+      expect(kinds.values).to include("publication", "part", "section", "annex")
       expect(query.depth).to eq(3)
     end
   end

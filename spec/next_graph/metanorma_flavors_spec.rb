@@ -187,6 +187,41 @@ RSpec.describe NextGraph::MetanormaFlavors do
       expect(described_class.document_flavor("")).to eq("")
       expect(described_class.document_flavor(nil)).to eq("")
     end
+
+    it "reads the flavor from a Selagraph source metadata block" do
+      source = <<~SEL
+        meta {
+          mn-document-class: generic
+          docnumber: 17301
+        }
+
+        = Rice
+      SEL
+      expect(described_class.document_flavor(source)).to eq("generic")
+      Dir.mktmpdir("mxg-flavor-selagraph") do |dir|
+        path = File.join(dir, "document.sel")
+        File.write(path, source)
+        expect(described_class.document_flavor(nil, path: path)).to eq("generic")
+      end
+    end
+
+    it "reads the flavor from a Selagraph profile module import" do
+      require "ceradoc"
+      core = Ceradoc.parse("use iso-standard\n\n= Title\n", format: :selagraph)
+      expect(described_class.document_flavor(core)).to eq("iso")
+    end
+
+    it "reads the flavor from a Selagraph CoreModel metadata path" do
+      require "ceradoc"
+      core = Ceradoc.parse(<<~SEL, format: :selagraph)
+        meta {
+          mn-document-class: iso
+        }
+
+        = Title
+      SEL
+      expect(described_class.document_flavor(core)).to eq("iso")
+    end
   end
 
   it "resolves the PDFA taste profiles from the configuration without diagnostics" do

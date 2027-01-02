@@ -119,6 +119,39 @@ data_sources:
 - No `position` in data sources — ordering is handled on the output side.
 - **No YAML anchors / aliases / merge keys.**
 
+## Selagraph configuration documents
+
+Configuration documents may also be authored in Selagraph (`.sel`) and passed to
+`mxg validate`, `mxg plan` and `mxg build`. A config is one top-level
+`mxg.config` typed block; each declaration is a nested typed block named by its
+section (`mxg.data-source`, `mxg.component`, `mxg.expansion`, `mxg.model`,
+`mxg.process`, `mxg.output`, `mxg.view`, `mxg.layout`, `mxg.profile`,
+`mxg.parameter`, `mxg.transform`, `mxg.projection`, `mxg.site`,
+`mxg.variants`). Scalar entries fill fields, `key { ... }` entries fill map
+fields, and nested typed blocks fill collection fields (`mxg.model` children,
+component models/processes, `mxg.redirect`, projection parameters/derives/
+present/emit). `include: ["base.sel"]` (or the Ceradoc `include "base.sel"`
+directive) composes other config files.
+
+```sel
+{
+type: mxg.config
+schema_version: "1"
+id: demo
+
+{
+type: mxg.data-source
+id: doc
+file: doc.sel
+kind: "file:metanorma+selagraph"
+}
+}
+```
+
+The adapter (`NextGraph::Config::SelagraphLoader`) builds the hash shape and
+`Config::File.from_hash` constructs the typed declaration through
+lutaml-model; YAML remains the compatibility carrier.
+
 ## Fixed rules
 
 - **`kind` — the model type.** `kind` is what something is — the type of the
@@ -129,9 +162,10 @@ data_sources:
   family holds file models — syntax types (`file:yaml`, `file:json`,
   `file:lml`, `file:adoc`, `file:xml`, `file:html`, `file:csv`, `file:xsd`,
   `file:exp`, …) and composed types `{family}:{type}+{syntax}`
-  (`file:metanorma+adoc`, `file:metanorma+xml`, `file:metanorma+html`,
-  `file:liquid+adoc` — a Liquid template over the adoc syntax, declared at
-  the source file in `input.yml`: `kind: file:liquid+adoc`). `A+B` is one
+  (`file:metanorma+adoc`, `file:metanorma+selagraph`, `file:metanorma+xml`,
+  `file:metanorma+html`, `file:liquid+adoc` — a Liquid template over the
+  adoc syntax, declared at the source file in `input.yml`:
+  `kind: file:liquid+adoc`). `A+B` is one
   type: the atoms are orthogonal, no per-combination kinds. Every reference
   spells the key `kind:`; there is no separate `schema` key.
 - **Metanorma XML is a target rendering model, not the model.** The models
@@ -337,8 +371,9 @@ kind reference (`kind: file:yaml`, `kind: ladl:label-style@1`,
 
 Two producers yield a sub-graph that carries model and document text together:
 
-- **ceradoc** — document text + resolved models: parse the AsciiDoc into the
-  document model — inner sections, blocks, figures — plus the bibliography
+- **ceradoc** — document text + resolved models: parse the source syntax
+  (AsciiDoc or Selagraph) into the document model — inner sections, blocks,
+  figures — plus the bibliography
   models (bibdata, bib items), the resolved references (catalog edges), the
   `metanorma-plugin-*` LutaML models resolved into the text (express, xsd,
   jsonschema, gml, UML/XMI/QEA, …) and data (YAML/JSON via the datastruct /

@@ -395,7 +395,7 @@ module NextGraph
         step_dir: step_dir,
       ).prepare
       extensions = compile_extensions(child)
-      base = File.basename(src, ".adoc")
+      base = File.basename(src, File.extname(src))
       expected = extensions.map { |ext| File.join(out_dir, "#{base}.#{ext}") }
       key = render_key(child, documents, src, base_dir, extensions)
       reused = reuse_render?(child, out_dir, key, expected)
@@ -762,7 +762,11 @@ module NextGraph
               "metanorma.compile-documents: missing output for #{child.id} under #{out_dir}"
       end
 
-      output_relative = plan.relative.sub(/\.adoc\z/, File.extname(primary))
+      output_relative = if File.extname(plan.relative).empty?
+                          plan.relative
+                        else
+                          plan.relative.sub(/\.[^.]+\z/, File.extname(primary))
+                        end
       presentation = File.join(out_dir, "#{plan.base}.presentation.xml")
       presentation = primary.sub(/\.(html|xml)\z/, ".presentation.xml") unless File.exist?(presentation)
       flavor = MetanormaFlavors.document_flavor(child.content, path: child.path)

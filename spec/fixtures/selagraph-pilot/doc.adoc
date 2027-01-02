@@ -1,0 +1,13 @@
+= Rice
+:docnumber: 17301
+:language: en
+:mn-document-class: generic
+
+[[scope]]
+[type=scope]
+== Scope
+
+This document specifies *rice* footnote:[A footnote.] and let stem:[t_90] be the time.
+
+* one
+* two
