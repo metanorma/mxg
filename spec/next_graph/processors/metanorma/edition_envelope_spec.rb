@@ -197,4 +197,26 @@ RSpec.describe NextGraph::MetanormaProcessor::EditionEnvelope do
     expect(root.bibdata.edition.content).to eq("2.0")
     expect(xml.scan("<edition").length).to eq(1)
   end
+
+  it "escapes entity-like text so the edition XML stays well formed" do
+    path = write("entity.xml", document_xml(
+      title: "Entity", identifier: "DOC-ENT",
+      body: %(<clause id="_sec_ent" obligation="normative">\
+<title>Section</title><fmt-title depth="1" id="_ft_ent">Section</fmt-title>\
+<p id="_p_ent">Names such as &amp;Alpha; and &amp;euro; stay literal text.</p></clause>),
+    ))
+    entries = [entry(id: "ent-en", title: "Entity", ref: "ent")]
+    xml = described_class.new(
+      entries: entries, xmls: { "ent" => path },
+      bibdata: bibdata, stylesheet: "unused", work_dir: dir,
+    ).xml
+
+    aggregate_failures do
+      expect(xml).to include("&amp;Alpha;")
+      expect(xml).to include("&amp;euro;")
+      expect(xml).not_to include("&Alpha;")
+      expect(xml).not_to include("&euro;")
+      expect { parse_standoc(xml) }.not_to raise_error
+    end
+  end
 end

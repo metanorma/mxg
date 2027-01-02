@@ -80,7 +80,12 @@ module NextGraph
         assign_sections(root, compose_sections(root, leaves))
         root.annex = leaf_annexes(leaves) if root.class.attributes.key?(:annex)
 
-        root.to_xml(declaration: true, encoding: "UTF-8")
+        # escape_entities: true writes literal character data: without it
+        # lutaml's legacy default passes any entity-like text (&Alpha;
+        # from a corpus character-name table) through raw, and the
+        # edition XML is not well formed for the XSLT/FO parser.
+        root.to_xml(declaration: true, encoding: "UTF-8",
+                    escape_entities: true)
       end
 
       private
