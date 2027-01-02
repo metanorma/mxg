@@ -781,6 +781,19 @@ preprocess step and the serialized compile copy rebase the header's file
 references (the `imagesdir`, the LutaML express index) to absolute paths
 against that directory.
 
+**Semantic XML is lazy and opt-in.** `metanorma.compile-documents` compiles
+each document to HTML only by default; with the core lazy semantic XML front
+end the semantic XML document is not serialized or written unless `xml` is
+actually requested. A build requests it with `--ext html,xml` (or `--ext
+xml`), a step's `args: {extensions: "html,xml"}` in the process
+configuration, or a document's declared extensions (the schema templates'
+`:mn-output-extensions: xml,html` / `xml`); the standalone `metanorma.html`
+step requests HTML only. The collection graph, site, PDF, lineage and parity
+steps consume the parsed models or the compile's `presentation.xml`, never
+the semantic `document.xml`, so HTML-only collection builds skip it.
+Presentation XML is still produced implicitly for HTML and is recorded on
+each compiled leaf (`presentation_xml`) for the collection payloads.
+
 **The outputs.** Each is a step over the graph, the configuration and the
 parts' compiled HTML sets (`$expansion.parts.html`):
 

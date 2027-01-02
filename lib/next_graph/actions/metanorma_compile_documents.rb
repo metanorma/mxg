@@ -8,9 +8,11 @@ require "tmpdir"
 module NextGraph
   # metanorma.compile-documents — compile every document in a
   # metanorma:document-set@1 (or a single ceradoc document model) to
-  # Metanorma HTML (and XML); each compiled child carries its source id,
-  # relative path and presentation XML, so a collection's site and PDF
-  # steps find the leaf's outputs.
+  # Metanorma HTML (and, only when requested, semantic XML); each compiled
+  # child carries its source id, relative path and presentation XML, so a
+  # collection's site and PDF steps find the leaf's outputs. Semantic XML
+  # is lazy/opt-in: the default is HTML only, with XML requested by --ext,
+  # the process `extensions` arg, or the document's declared extensions.
   #
   # Independent documents over the bounded Ractor pool are opt-in via
   # MXG_RACTOR_COMPILE=1 (default sequential). Worker compiles copy their
@@ -159,10 +161,14 @@ module NextGraph
 
     attr_reader :ractor_stats, :compile_stats
 
-    # the model front end is the compile identity: a cache entry from
-    # another compile front end can never be reused for a model compile
-    def self.cache_variant(_workspace)
-      "model"
+    # The model front end and the --ext build override are the compile
+    # identity: a cache entry from another compile front end or another
+    # requested extension set can never be reused. (A step's `extensions`
+    # arg and a document's declared extensions are already part of the
+    # process/input keys; the workspace --ext flag is not.)
+    def self.cache_variant(workspace)
+      ext = workspace&.build_options&.ext.to_s.strip
+      ext.empty? ? "model" : "model:ext=#{ext.downcase}"
     end
 
     # a cached compile output drops the parsed presentation models carried
@@ -396,7 +402,7 @@ module NextGraph
       ).prepare
       extensions = compile_extensions(child)
       base = File.basename(src, ".adoc")
-      expected = extensions.map { |ext| File.join(out_dir, "#{base}.#{ext}") }
+      expected = expected_outputs(extensions, out_dir, base)
       key = render_key(child, documents, src, base_dir, extensions)
       reused = reuse_render?(child, out_dir, key, expected)
       CompilePlan.new(
@@ -785,28 +791,64 @@ module NextGraph
                      provenance: provenance)
     end
 
-    # the output extensions of one compiled document: the --ext build flag
-    # (schema-doc output formats) overrides; else the document's declared
-    # extensions (a schema template's xml,html / xml); else the default
-    # html + xml pair
-    def compile_extensions(child)
+    # The output extensions of one compiled document. Semantic XML is
+    # lazy and opt-in: the collection site/PDF, collection graph, lineage
+    # and parity consumers use the presentation XML or parsed models, not
+    # the semantic document XML, so the default is HTML only (the core
+    # compile derives presentation XML implicitly for HTML and, with the
+    # lazy semantic XML front end, never materialises the semantic XML
+    # text unless :xml is actually requested). Precedence:
+    #   1. the --ext build flag (global runtime override)
+    #   2. the process `extensions` (or `ext`) arg (pilot/process config)
+    #   3. the document's declared extensions (schema template xml,html/xml)
+    #   4. the default: [html]
+    def compile_extensions(child = nil)
       override = workspace.build_options.ext.to_s.strip
-      unless override.empty?
-        return override.split(",").map { |ext| ext.strip.downcase.to_sym }
-                       .reject(&:empty?)
+      return parse_extensions(override) unless override.empty?
+
+      configured = configured_extensions
+      return configured unless configured.empty?
+
+      declared = child && child.attributes["extensions"]
+      return parse_extensions(declared) unless declared.to_s.strip.empty?
+
+      BuildOptions::DEFAULT_COMPILE_EXTENSIONS.dup
+    end
+
+    def configured_extensions
+      value = process.args["extensions"]
+      value = process.args["ext"] if value.to_s.strip.empty?
+      parse_extensions(value)
+    end
+
+    def parse_extensions(value)
+      list = value.is_a?(Array) ? value : value.to_s.split(",")
+      list.map { |ext| ext.to_s.strip.downcase.to_sym }
+          .reject(&:empty?).uniq
+    end
+
+    # The output files a compile must produce for reuse/verification: the
+    # requested extensions plus the implicit presentation XML that the
+    # core emits for presentation-backed formats (HTML/Word/PDF). The
+    # semantic XML file is only expected when :xml is requested.
+    def expected_outputs(extensions, out_dir, base)
+      paths = extensions.map { |ext| File.join(out_dir, "#{base}.#{ext}") }
+      if presentation_extension?(extensions)
+        presentation = File.join(out_dir, "#{base}.presentation.xml")
+        paths << presentation unless paths.include?(presentation)
       end
+      paths
+    end
 
-      declared = child.attributes["extensions"]
-      return %i[html xml] if declared.nil? || declared.to_s.strip.empty?
-
-      declared.to_s.split(",").map { |ext| ext.strip.to_sym }.reject(&:empty?)
+    def presentation_extension?(extensions)
+      extensions.any? { |ext| %i[html doc docx pdf presentation].include?(ext.to_sym) }
     end
 
     # Options handed to Metanorma::Compile for one document. Public so the
     # build-flag contract (--ext, --no-valid, --unresolved-eref-markers) is
     # spec-able without compiling.
     def compile_options(out_dir:, base_dir:, extensions: nil, child: nil)
-      extensions ||= child ? compile_extensions(child) : workspace.compile_extensions
+      extensions ||= compile_extensions(child)
       options = {
         extension_keys: extensions,
         frontend: "model",

@@ -12,7 +12,7 @@ module NextGraph
   # One typed value is handed to Build and carried on the GraphWorkspace,
   # so the compile actions read the flags without re-parsing options.
   class BuildOptions < Lutaml::Model::Serializable
-    DEFAULT_COMPILE_EXTENSIONS = %i[html xml].freeze
+    DEFAULT_COMPILE_EXTENSIONS = %i[html].freeze
 
     attribute :compile, :boolean, default: true
     attribute :ext, :string
@@ -57,7 +57,11 @@ module NextGraph
     end
 
     # The compile extension keys: the comma-separated --ext override, or
-    # the html+xml default pair.
+    # the HTML-only default. Semantic XML (`xml`) is lazy/opt-in: a
+    # collection site/PDF and the standalone HTML renderer consume the
+    # presentation model/HTML, not the semantic XML document, so XML is
+    # requested only by --ext, a process `extensions` arg, or a document's
+    # declared extensions.
     def compile_extensions
       list = ext.to_s.split(",")
                 .map { |value| value.strip.downcase }

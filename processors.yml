@@ -117,12 +117,16 @@
       compile-documents:
         description: >
           Compile every document in a metanorma:document-set@1 — or a single
-          ceradoc document model — to Metanorma HTML (and XML). A source with
-          include:: directives whose include tree stays inside the document
-          directory compiles as the original file (Asciidoctor resolves the
-          in-tree includes); an include leaving the directory compiles from
-          the ceradoc-resolved serialization only after a fidelity gate
-          (parse → serialize → parse gives the same model) passes.
+          ceradoc document model — to Metanorma HTML (and, when requested,
+          semantic XML). HTML is the default: semantic XML is lazy and
+          opt-in, emitted only when requested by --ext, the step's
+          `extensions` arg, or the document's declared extensions. A source
+          with include:: directives whose include tree stays inside the
+          document directory compiles as the original file (Asciidoctor
+          resolves the in-tree includes); an include leaving the directory
+          compiles from the ceradoc-resolved serialization only after a
+          fidelity gate (parse → serialize → parse gives the same model)
+          passes.
         input:
           documents:
             kind: [metanorma:document-set@1, ceradoc:document@1]
@@ -139,6 +143,15 @@
           base_dir:
             type: path
             description: base directory for relative includes (default the document directory)
+          extensions:
+            type: string
+            description: >
+              Output extensions for this step, comma-separated (e.g.
+              "html,xml" or "xml"). Defaults to the document's declared
+              extensions, else HTML only; semantic XML is opt-in. The --ext
+              build flag overrides this. Collection site/PDF, collection
+              graph, lineage and parity consume presentation XML or parsed
+              models, not the semantic XML file.
 
       collection-graph:
         description: >

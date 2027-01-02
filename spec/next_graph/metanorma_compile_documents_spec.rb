@@ -276,3 +276,132 @@ RSpec.describe "NextGraph::MetanormaCompileDocuments fork compiles" do
     expect(model.children.map(&:path)).to all(satisfy { |path| File.file?(path) })
   end
 end
+
+RSpec.describe "lazy semantic XML in compile-documents and metanorma.html" do
+  let(:dir) { Dir.mktmpdir("lazy-semantic-xml") }
+
+  after { FileUtils.remove_entry(dir) }
+
+  def write(relative, content)
+    path = File.join(dir, relative)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+    path
+  end
+
+  def source_path
+    @source_path ||= write("demo/document.adoc", <<~ADOC)
+      = Example
+      :mn-document-class: standoc
+      :docfile: document.adoc
+      :novalid:
+      :no-isobib:
+      :mn-output-extensions: xml,html
+
+      == Scope
+
+      A paragraph.
+    ADOC
+  end
+
+  def workspace(options = {})
+    ws = NextGraph::GraphWorkspace.new(sample: dir, source_root: dir,
+                                       out_root: dir)
+    ws.build_options = NextGraph::BuildOptions.new(options)
+    ws
+  end
+
+  def loader
+    @loader ||= begin
+      input = write("input.yml",
+                    "schema_version: \"1\"\nid: lazy-xml\ndata_sources: []\n")
+      NextGraph::GraphConfigLoader.new([input])
+    end
+  end
+
+  def process(method_name:, args: {}, input: {}, output:)
+    processor = loader.processors["metanorma"]
+    method = processor.method(method_name)
+    NextGraph::GraphProcess.new(
+      id: method_name, processor: processor, method: method,
+      input: NextGraph::GraphRecord.from(input),
+      args: method.resolve_args(NextGraph::GraphRecord.from(args)),
+      output: output,
+    )
+  end
+
+  def document_set
+    child = NextGraph::GraphModel.new(
+      id: "documents/demo", kind: "file:metanorma+adoc", path: source_path,
+      attributes: NextGraph::GraphRecord.new(
+        [["relative_path", "demo/document.adoc"], ["source_id", "demo"]],
+      ),
+    )
+    NextGraph::GraphModel.new(
+      id: "documents", kind: "metanorma:document-set@1",
+      root: dir, children: [child], content: [child],
+    )
+  end
+
+  def compile_documents(ws, args: {})
+    ports = NextGraph::GraphPortValues.new([["documents", document_set]])
+    process = process(method_name: "compile-documents", args: args,
+                      input: { "documents" => "documents" },
+                      output: "compiled")
+    NextGraph::MetanormaCompileDocuments.new(process, ports, ws).call
+  end
+
+  def step_files(ws, target)
+    Dir.glob(File.join(ws.target_dir(target), "**", "*"))
+       .select { |path| File.file?(path) }
+       .map { |path| File.basename(path) }
+  end
+
+  it "writes HTML and presentation XML but no semantic XML by default" do
+    ws = workspace
+    model = compile_documents(ws, args: { "validate" => false })
+
+    leaf = model.children.first
+    expect(leaf.path).to end_with("document.html")
+    expect(File.file?(leaf.path)).to be(true)
+    presentation = leaf.attributes["presentation_xml"]
+    expect(presentation).to end_with("document.presentation.xml")
+    expect(File.file?(presentation)).to be(true)
+    expect(step_files(ws, "compiled")).not_to include("document.xml")
+  end
+
+  it "writes semantic XML when the process extensions config requests it" do
+    ws = workspace
+    model = compile_documents(ws, args: { "validate" => false,
+                                          "extensions" => "html,xml" })
+
+    leaf = model.children.first
+    expect(File.file?(leaf.path)).to be(true)
+    expect(step_files(ws, "compiled")).to include("document.xml")
+  end
+
+  it "writes semantic XML when --ext requests it" do
+    ws = workspace(ext: "xml,html")
+    model = compile_documents(ws, args: { "validate" => false })
+
+    expect(step_files(ws, "compiled")).to include("document.html", "document.xml")
+    expect(File.file?(model.children.first.attributes["presentation_xml"]))
+      .to be(true)
+  end
+
+  it "renders standalone metanorma.html without writing semantic XML" do
+    ws = workspace
+    document = NextGraph::GraphModel.new(
+      id: "document", kind: "ceradoc:document@1", path: source_path,
+      source_path: source_path,
+    )
+    ports = NextGraph::GraphPortValues.new([["document", document]])
+    process = process(method_name: "html",
+                      input: { "document" => "document" }, output: "html")
+    model = NextGraph::MetanormaHtml.new(process, ports, ws).call
+
+    expect(File.file?(model.path)).to be(true)
+    expect(model.path).to end_with("document.html")
+    expect(step_files(ws, "html")).not_to include("document.xml")
+  end
+end

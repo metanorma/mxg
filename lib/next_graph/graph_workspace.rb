@@ -46,7 +46,7 @@ module NextGraph
       build_options.compile?
     end
 
-    # the schema-doc compile output formats (--ext override or html+xml)
+    # the compile output formats (--ext override or the HTML-only default)
     def compile_extensions
       build_options.compile_extensions
     end

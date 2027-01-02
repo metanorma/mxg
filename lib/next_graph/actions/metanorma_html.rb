@@ -50,8 +50,11 @@ module NextGraph
     end
 
     # Options handed to Metanorma::Compile for the HTML document — always
-    # the model front end. Public so the build-flag contract is spec-able
-    # without compiling.
+    # the model front end. Only HTML is requested (the core derives the
+    # presentation XML implicitly but never materialises semantic XML
+    # unless :xml is requested), so a standalone HTML render writes no
+    # semantic document.xml. Public so the build-flag contract is
+    # spec-able without compiling.
     def compile_options(out_dir:, base_dir:)
       {
         extension_keys: [:html],

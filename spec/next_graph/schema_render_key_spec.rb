@@ -120,10 +120,12 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
     )
   end
 
-  def document_child(schema_source: nil, render_required: nil)
+  def document_child(schema_source: nil, render_required: nil,
+                     extensions: nil)
     pairs = [["schema_id", "demo"], ["relative_path", "demo/doc_demo.adoc"]]
     pairs << ["schema_source", schema_source] if schema_source
     pairs << ["render_required", render_required] unless render_required.nil?
+    pairs << ["extensions", extensions] if extensions
     NextGraph::GraphModel.new(
       id: "documents/demo", kind: "file:metanorma+adoc",
       path: File.join(dir, "doc_demo.adoc"),
@@ -140,11 +142,11 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
   end
 
   describe "#compile_options" do
-    it "compiles html and xml by default with validation on" do
+    it "compiles html only by default (semantic XML is lazy/opt-in)" do
       options = action(workspace).compile_options(
         out_dir: dir, base_dir: dir,
       )
-      expect(options[:extension_keys]).to eq(%i[html xml])
+      expect(options[:extension_keys]).to eq([:html])
       expect(options[:novalid]).to be(false)
       expect(options).not_to have_key(:unresolved_eref_markers)
     end
@@ -159,6 +161,35 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
         out_dir: dir, base_dir: dir,
       )
       expect(xml_only[:extension_keys]).to eq([:xml])
+
+      both = action(workspace(ext: "html,xml")).compile_options(
+        out_dir: dir, base_dir: dir,
+      )
+      expect(both[:extension_keys]).to eq(%i[html xml])
+    end
+
+    it "honors a process extensions arg and --ext overrides it" do
+      configured = action(workspace, "extensions" => "xml,html")
+                   .compile_options(out_dir: dir, base_dir: dir)
+      expect(configured[:extension_keys]).to eq(%i[xml html])
+
+      overridden = action(workspace(ext: "html"),
+                          "extensions" => "xml,html")
+                   .compile_options(out_dir: dir, base_dir: dir)
+      expect(overridden[:extension_keys]).to eq([:html])
+    end
+
+    it "honors the document's declared extensions unless overridden" do
+      child = document_child(extensions: "xml,html")
+      options = action(workspace).compile_options(
+        out_dir: dir, base_dir: dir, child: child,
+      )
+      expect(options[:extension_keys]).to eq(%i[xml html])
+
+      overridden = action(workspace(ext: "html")).compile_options(
+        out_dir: dir, base_dir: dir, child: child,
+      )
+      expect(overridden[:extension_keys]).to eq([:html])
     end
 
     it "honors --no-valid and --unresolved-eref-markers" do
@@ -192,6 +223,8 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
         .to eq("model")
       expect(NextGraph::MetanormaCompileDocuments.cache_variant(workspace(compile: false)))
         .to eq("model")
+      expect(NextGraph::MetanormaCompileDocuments.cache_variant(workspace(ext: "html,xml")))
+        .to eq("model:ext=html,xml")
       expect(NextGraph::MetanormaHtml.cache_variant(workspace)).to eq("model")
       expect(NextGraph::MetanormaHtml.cache_variant(nil)).to eq("model")
     end
@@ -255,7 +288,7 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
       expect(key_for(ws, child, documents, adoc)).not_to eq(base)
       File.write(schema, "SCHEMA demo; END_SCHEMA;\n")
 
-      expect(key_for(workspace(ext: "html"), child, documents, adoc))
+      expect(key_for(workspace(ext: "xml"), child, documents, adoc))
         .not_to eq(base)
       expect(key_for(workspace(no_valid: true), child, documents, adoc))
         .not_to eq(base)
@@ -303,7 +336,7 @@ RSpec.describe "render reuse and build flags (MetanormaCompileDocuments)" do
 
       config = lambda do |frontend|
         NextGraph::GraphCanonical.json(
-          "extensions" => %w[html xml],
+          "extensions" => %w[html],
           "frontend" => frontend,
           "validate" => true,
           "base_dir" => dir,
