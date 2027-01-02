@@ -194,7 +194,8 @@ module NextGraph
       @worker = worker
       @available = available.nil? ? self.class.available? : available == true
       env_workers = self.class.workers_env(env)
-      @disabled = !@available || env_workers == 0
+      @env_disabled = env_workers == 0
+      @disabled = !@available || @env_disabled
       @cores = cores.nil? ? self.class.cores : [Integer(cores), 1].max
       @memory_budget_kb = memory_budget_kb.nil? ? self.class.memory_budget_kb(env: env) : Integer(memory_budget_kb)
       @per_worker_kb = per_worker_kb.nil? ? self.class.per_worker_kb(env: env) : Integer(per_worker_kb)
@@ -215,6 +216,12 @@ module NextGraph
       reset_run(list.length)
       return finish_run(started) if list.empty?
 
+      if !@memory_capped && over_memory_budget?
+        @memory_capped = true
+        @fallback_reason = "memory budget exceeded before dispatch"
+        @mode = :fallback
+        return finish_run(started, run_sequential(list))
+      end
       if sequential_only?
         results = run_sequential(list)
         @mode = :sequential
@@ -234,12 +241,6 @@ module NextGraph
       if parallel.length <= 1
         @mode = :sequential
         @fallback_reason = "fewer than two shareable items"
-        return finish_run(started, run_sequential(list))
-      end
-      if over_memory_budget?
-        @memory_capped = true
-        @fallback_reason = "memory budget exceeded before dispatch"
-        @mode = :fallback
         return finish_run(started, run_sequential(list))
       end
 
@@ -269,7 +270,7 @@ module NextGraph
       caps = [explicit_size, requested].compact
       caps << env_workers if env_workers&.positive?
       planned = caps.empty? ? formula : [formula, *caps.map { |v| [Integer(v), 1].max }].min
-      planned = 1 if @disabled
+      planned = 1 if env_workers == 0
       [planned, 1].max
     rescue ArgumentError, TypeError
       1
@@ -282,8 +283,10 @@ module NextGraph
       @memory_capped = @memory_budget_kb < @per_worker_kb
       if @memory_capped
         @fallback_reason = "memory budget below one worker"
-      elsif @disabled
-        @fallback_reason = @available ? "disabled by #{WORKERS_ENV}" : "Ractors unavailable"
+      elsif @env_disabled
+        @fallback_reason = "disabled by #{WORKERS_ENV}"
+      elsif !@available
+        @fallback_reason = "Ractors unavailable"
       end
       @ractor_fallback_message = nil
       @items = item_count

@@ -1,5 +1,8 @@
 source "https://rubygems.org"
 
+# LutaML main contains #2170 declared-model/map_all hydration fix (0.12.86 pending release).
+gem "lutaml", github: "lutaml/lutaml", ref: "a217de15953773f1e63a68b6632d1a338f22e02c"
+
 # The mxg stack: the metanorma gems this runner works with are carried as
 # one PR per repository, cross-linked — the set is listed in this
 # repository's MXG-STACK.md. Nothing is released for it.

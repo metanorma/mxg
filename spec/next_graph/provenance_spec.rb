@@ -31,7 +31,19 @@ RSpec.describe NextGraph::Provenance do
       expect(toolchain.ruby).to eq(RUBY_VERSION)
       expect(toolchain.expressir).to eq(Expressir::VERSION)
       expect(toolchain.mxg).to eq(NextGraph::VERSION)
-      expect(toolchain.render).to all(match(/\A(?:metanorma|isodoc)/))
+      expect(toolchain.render).to all(
+        match(/\A(?:metanorma|isodoc|ceradoc|lutaml|moxml|leptris|yeptris|parsanol|plurimath|relaton)/),
+      )
+    end
+
+    it "records the pinned revision of a git-sourced render gem" do
+      spec = Gem.loaded_specs["metanorma"]
+      skip "metanorma is not git-sourced" unless spec&.source.respond_to?(:revision)
+
+      toolchain = described_class.render_toolchain
+      expect(toolchain.render).to include(
+        "metanorma-#{spec.version}@#{spec.source.revision}",
+      )
     end
   end
 

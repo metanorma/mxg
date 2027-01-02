@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "digest"
 require "fileutils"
 require "json"
+require "rbconfig"
 require "stringio"
 require "tmpdir"
 
@@ -319,6 +321,95 @@ RSpec.describe NextGraph::StagedBuild do
       expect do
         stage(described_class.new, resolver, workspace, config, dag)
       end.to raise_error(NextGraph::GraphExecutionError, /\[staged\] 1 batch render/)
+    end
+  end
+
+  describe "concurrent legs on one out-root (#134)" do
+    it "isolates batch files, attributes reports and preserves the cache index" do
+      resolver, workspace, config, dag = context_for(
+        member_sizes: { "m1" => 200, "m2" => 100 },
+      )
+      barrier = File.join(dir, "barrier")
+      FileUtils.mkdir_p(barrier)
+      lib_dir = File.expand_path("../../lib", __dir__)
+      script = <<~RUBY
+        require "next_graph"
+        # this lightweight fixture resolves but does not type-check against
+        # the real metanorma collection ports; only its staging runs here
+        class NextGraph::GraphValidator
+          def diagnostics
+            []
+          end
+        end
+        class NextGraph::StagedBuild::Worker
+          alias_method :original_run, :run
+          def run
+            dir = ENV.fetch("MXG_TEST_STAGED_BARRIER")
+            slug = ENV.fetch("MXG_TEST_STAGED_SLUG")
+            other = ENV.fetch("MXG_TEST_STAGED_OTHER")
+            File.write(File.join(dir, "\#{slug}.ready"), Process.pid.to_s)
+            deadline = Time.now + 30
+            until File.exist?(File.join(dir, "\#{other}.ready"))
+              raise "timed out waiting for staged sibling worker" if Time.now > deadline
+              sleep 0.01
+            end
+            original_run
+          end
+        end
+        build = NextGraph::Build.new([ARGV[0]], out_root: ARGV[1],
+                                     targets: ["site"],
+                                     staged: NextGraph::StagedBuild.new(isolate: ARGV[2]))
+        $stdout.reopen(File::NULL, "w")
+        build.run
+      RUBY
+      pids = %w[m1 m2].map do |slug|
+        other = slug == "m1" ? "m2" : "m1"
+        log = File.join(dir, "leg-#{slug}.log")
+        pid = Process.spawn(
+          { "MXG_TEST_STAGED_BARRIER" => barrier,
+            "MXG_TEST_STAGED_SLUG" => slug,
+            "MXG_TEST_STAGED_OTHER" => other },
+          RbConfig.ruby, "-I#{lib_dir}", "-e", script,
+          config, workspace.out_root, slug,
+          out: log, err: [:child, :out],
+        )
+        [slug, pid, log]
+      end
+      pids.each do |slug, pid, log|
+        _, status = Process.wait2(pid)
+        expect(status.success?).to be(true),
+          "leg #{slug} failed:\n#{File.read(log)}"
+      end
+
+      %w[m1 m2].each do |slug|
+        other = slug == "m1" ? "m2" : "m1"
+        report_path = File.join(dir, "build", "report-isolate-#{slug}.json")
+        expect(File.file?(report_path)).to be(true)
+        report = JSON.parse(File.read(report_path))
+        expect(report["status"]).to eq("ok")
+        expect(report["staged"]).to eq(
+          "isolate" => slug, "members" => [slug],
+        )
+        targets = Array(report["steps"]).map { |step| step["target"] }
+        expect(targets).to include("parts/#{slug}/rendered")
+        expect(targets).not_to include("parts/#{other}/rendered")
+      end
+      expect(Dir.glob(File.join(dir, "build/staged/*"))).to be_empty
+
+      cache = NextGraph::GraphCache.new(workspace.cache_dir)
+      keys = NextGraph::GraphExecutor.new(resolver, workspace, cache: cache).keys(dag)
+      %w[m1 m2].each do |slug|
+        key = keys.fetch("parts/#{slug}/rendered")
+        expect(cache.index_entries).to have_key(key)
+        expect(cache.read(key)).not_to be_nil
+      end
+      expect(cache.invalid_reads).to eq(0)
+      cache.index_entries.each do |key, meta|
+        path = cache.entry_path(key)
+        next unless File.file?(path)
+
+        expect(meta["digest"]).to eq(Digest::SHA256.hexdigest(File.read(path)))
+      end
     end
   end
 

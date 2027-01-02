@@ -78,8 +78,14 @@ module NextGraph
       end
     end
 
-    # Gems whose versions determine rendered document bytes.
-    RENDER_GEM_PREFIXES = %w[metanorma- isodoc].freeze
+    # Gems whose versions and pinned revisions determine rendered document
+    # bytes: the Metanorma/Isodoc gems plus the AsciiDoc parser (ceradoc),
+    # the model/XML/engine stack (lutaml, moxml, leptris, yeptris,
+    # parsanol, plurimath) and the bibliographic model (relaton).
+    RENDER_GEM_PREFIXES = %w[
+      metanorma- isodoc ceradoc lutaml moxml leptris yeptris parsanol
+      plurimath relaton
+    ].freeze
 
     class << self
       # Toolchain versions that determine the build output.
@@ -232,7 +238,27 @@ module NextGraph
       def render_gems
         gem_specs.select { |spec| render_gem?(spec.name) }
                  .sort_by { |spec| [spec.name, spec.version.to_s] }
-                 .map { |spec| "#{spec.name}-#{spec.version}" }
+                 .map { |spec| render_gem_identity(spec) }
+      end
+
+      # A render gem's identity: its version, and for a git-sourced pin its
+      # revision — a stack pin keeps the gem VERSION (3.6.17) across its
+      # commits, so the version alone would not change when the pin moves
+      # and a stale render would be reused.
+      def render_gem_identity(spec)
+        identity = "#{spec.name}-#{spec.version}"
+        revision = render_gem_revision(spec)
+        revision ? "#{identity}@#{revision}" : identity
+      end
+
+      def render_gem_revision(spec)
+        source = spec.source
+        return nil unless source.respond_to?(:revision)
+
+        revision = source.revision.to_s
+        revision.empty? ? nil : revision
+      rescue StandardError
+        nil
       end
 
       def render_gem?(name)
@@ -241,9 +267,7 @@ module NextGraph
       end
 
       def gem_specs
-        Gem::Specification.select do |spec|
-          spec.name.match?(/\A(?:metanorma|isodoc)/)
-        end
+        Gem::Specification.select { |spec| render_gem?(spec.name) }
       end
 
       def base_dir(base)

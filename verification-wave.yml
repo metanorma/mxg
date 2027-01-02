@@ -185,6 +185,159 @@ repositories:
       - spec/metanorma/**/*_spec.rb
       - spec/isodoc/**/*_spec.rb
 
+  - repository: metanorma/html2doc
+    branch: feat/mxg-stack
+    pull_request: #136
+    kind: core
+    paths:
+      - ~/src/wt/html2doc-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-bsi
+    branch: feat/mxg-stack
+    pull_request: #695
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-bsi-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-cc
+    branch: feat/mxg-stack
+    pull_request: #641
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-cc-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-cie
+    branch: feat/mxg-stack
+    pull_request: #34
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-cie-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-en
+    branch: feat/mxg-stack
+    pull_request: #26
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-en-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-gb
+    branch: feat/mxg-stack
+    pull_request: #430
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-gb-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-iala
+    branch: feat/mxg-stack
+    pull_request: #3
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-iala-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-ieee
+    branch: feat/mxg-stack
+    pull_request: #927
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-ieee-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-jcgm
+    branch: feat/mxg-stack
+    pull_request: ""
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-jcgm-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-m3aawg
+    branch: feat/mxg-stack
+    pull_request: #317
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-m3aawg-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-un
+    branch: feat/mxg-stack
+    pull_request: #368
+    kind: flavor
+    paths:
+      - ~/src/wt/metanorma-un-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-plantuml
+    branch: feat/mxg-stack
+    pull_request: #83
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-plantuml-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-datastruct
+    branch: feat/mxg-stack
+    pull_request: #103
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-datastruct-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-lutaml
+    branch: feat/mxg-stack
+    pull_request: #518
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-lutaml-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-glossarist
+    branch: feat/mxg-stack
+    pull_request: #133
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-glossarist-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-openapi
+    branch: feat/mxg-stack
+    pull_request: #43
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-openapi-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
+  - repository: metanorma/metanorma-plugin-etassia
+    branch: feat/mxg-stack
+    pull_request: #24
+    kind: core
+    paths:
+      - ~/src/wt/metanorma-plugin-etassia-mxg-stack
+    specs:
+      - spec/**/*_spec.rb
+
   - repository: metanorma/mxg
     branch: feat/mxg-stack
     pull_request: ""
